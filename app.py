@@ -9,7 +9,7 @@ import plotly.graph_objects as go
 # Configuración de página
 st.set_page_config(page_title="INTEGRA PMO", layout="wide", page_icon="🏗️")
 
-# --- INYECCIÓN DE CSS ---
+# --- INYECCIÓN DE CSS PERSONALIZADO ---
 def local_css():
     st.markdown("""
     <style>
@@ -17,14 +17,14 @@ def local_css():
         [data-testid="stSidebar"] { background-color: #03303A; color: white; }
         [data-testid="stSidebar"] * { color: white !important; }
         
-        /* Selector de proyectos legible */
+        /* ARREGLO: Selector de proyectos en la barra lateral */
         [data-testid="stSidebar"] div[data-baseweb="select"] > div {
             background-color: #ffffff !important;
             color: #03303A !important;
             font-weight: 600;
         }
-        
-        /* Expanders del menú */
+
+        /* ARREGLO: Expanders (Desplegables del menú) */
         [data-testid="stSidebar"] div[data-testid="stExpander"] details {
             background-color: transparent !important;
             border: none !important;
@@ -41,11 +41,15 @@ def local_css():
             background-color: #0B2D35 !important;
             border-color: #4FB2A3 !important;
         }
-        [data-testid="stSidebar"] div[data-testid="stExpander"] summary svg { fill: white !important; }
+        [data-testid="stSidebar"] div[data-testid="stExpander"] summary svg {
+            fill: white !important;
+        }
         
+        /* Botones */
         .stButton>button { background-color: #4FB2A3; color: white; border-radius: 8px; border: none; font-weight: bold; }
         .stButton>button:hover { background-color: #3a8a7d; color: white; }
         
+        /* Hero Section */
         .hero-container {
             background: linear-gradient(135deg, #03303A 0%, #0B2D35 100%);
             color: white; padding: 40px; border-radius: 15px; margin-bottom: 30px; box-shadow: 0 10px 20px rgba(0,0,0,0.15);
@@ -65,6 +69,7 @@ def conectar_google():
         scopes=["https://www.googleapis.com/auth/spreadsheets", "https://www.googleapis.com/auth/drive"]
     )
     gc = gspread.authorize(creds)
+    # Asegúrate de que este sea tu ID de Google Sheet
     sheet_id = '1FDjwsTW5uP-XQNXdw5N8v8inn3WwWXM7uZYNBIof6u8' 
     return gc.open_by_key(sheet_id)
 
@@ -75,41 +80,46 @@ try:
     df_proyectos = pd.DataFrame(libro.worksheet("Maestro_Proyectos").get_all_records())
     lista_todos_proyectos = df_proyectos["Nombre_Proyecto"].tolist() if not df_proyectos.empty else []
     
-    # Cargar Usuarios
+    # Cargar Usuarios (Manejo de error si no existe la pestaña)
     try:
         df_usuarios = pd.DataFrame(libro.worksheet("Usuarios_Roles").get_all_records())
     except:
         df_usuarios = pd.DataFrame(columns=["Email", "Nombre", "Rol", "Proyecto_Asignado"])
 
     # =========================================================================
-    # SISTEMA DE LOGIN
+    # SISTEMA DE LOGIN (CONTROL DE ACCESO)
     # =========================================================================
     if "usuario" not in st.session_state:
-        st.markdown("<div class='hero-container'><h1>Acceso al Sistema PMO</h1><p>Plataforma Integral de Control - INTEGRA</p></div>", unsafe_allow_html=True)
+        st.markdown("<div class='hero-container'><h1>Acceso al Sistema PMO</h1><p>Por favor, identifícate para continuar.</p></div>", unsafe_allow_html=True)
         
         col1, col2, col3 = st.columns([1, 2, 1])
         with col2:
             email_input = st.text_input("Ingresa tu correo corporativo:")
             if st.button("🔑 Ingresar", use_container_width=True):
                 if not df_usuarios.empty:
+                    # Buscar al usuario ignorando mayúsculas/minúsculas
                     user_data = df_usuarios[df_usuarios['Email'].str.lower() == email_input.strip().lower()]
                     
                     if not user_data.empty:
+                        # Manejo seguro de valores nulos (NaN) para el proyecto
+                        proy_raw = user_data.iloc[0].get('Proyecto_Asignado', '')
+                        proy_limpio = str(proy_raw).strip() if pd.notna(proy_raw) else ""
+
                         st.session_state.usuario = {
                             "email": user_data.iloc[0]['Email'],
                             "nombre": user_data.iloc[0]['Nombre'],
                             "rol": user_data.iloc[0]['Rol'],
-                            "proyecto_asignado": user_data.iloc[0].get('Proyecto_Asignado', 'Portafolio')
+                            "proyecto_asignado": proy_limpio
                         }
                         st.rerun()
                     else:
                         st.error("Correo no registrado. Contacta al administrador de la PMO.")
                 else:
                     st.error("La base de datos de usuarios está vacía.")
-        st.stop()
+        st.stop() # Detiene la ejecución hasta que se loguee
 
     # =========================================================================
-    # APP AUTENTICADA
+    # APP AUTENTICADA (A PARTIR DE AQUÍ SE MUESTRA LA APP)
     # =========================================================================
     rol_actual = st.session_state.usuario["rol"]
     nombre_actual = st.session_state.usuario["nombre"]
@@ -117,7 +127,7 @@ try:
 
     # --- BARRA LATERAL ---
     try:
-        st.sidebar.image("Logotipo INTEGRA.png", use_column_width=True)
+        st.sidebar.image("logo.png", use_column_width=True)
     except:
         st.sidebar.title("🏗️ INTEGRA")
 
@@ -129,11 +139,15 @@ try:
         # Gerencia y PMO ven todo el portafolio
         opciones_selector = ["📊 Portafolio Global (Todos)"] + lista_todos_proyectos
     else:
-        # Campo y Logística solo ven su proyecto asignado
-        if proyecto_asignado in lista_todos_proyectos:
-            opciones_selector = [proyecto_asignado]
+        # Buscamos coincidencias ignorando mayúsculas, espacios, etc.
+        match = [p for p in lista_todos_proyectos if p.strip().lower() == proyecto_asignado.strip().lower()]
+        
+        if match:
+            # Si lo encuentra, bloquea el selector a ese único proyecto
+            opciones_selector = [match[0]]
         else:
-            opciones_selector = ["Sin Proyecto Asignado"]
+            # Si no lo encuentra o está vacío, muestra una alerta
+            opciones_selector = ["⚠️ Sin Proyecto Asignado (Revisar Excel)"]
 
     proyecto_global = st.sidebar.selectbox("🌐 Vista de Proyecto:", opciones_selector)
     st.sidebar.markdown("---")
@@ -195,7 +209,11 @@ try:
         </div>
         """, unsafe_allow_html=True)
         
-        if es_portafolio:
+        # VALIDACIÓN: Si el proyecto no está asignado o hay error en el Excel
+        if "⚠️" in proyecto_global:
+            st.error("⚠️ Tu usuario no tiene un proyecto válido asignado. Pide a la PMO que verifique la hoja 'Usuarios_Roles' y escriba el nombre exacto del proyecto (respetando mayúsculas).")
+            
+        elif es_portafolio:
             st.subheader("Resumen del Portafolio Global")
             col1, col2, col3, col4 = st.columns(4)
             col1.metric("Proyectos Activos", len(lista_todos_proyectos))
@@ -204,7 +222,8 @@ try:
             col4.metric("PPC Global", "71%", "-4%", delta_color="inverse")
 
             st.markdown("<br>", unsafe_allow_html=True)
-            # Gráfico global
+            
+            # Gráfico de Burbujas Global
             df_burbujas = pd.DataFrame({
                 'Proyecto': ['P01 Almare', 'P02 Mar Azul', 'P03 Lince', 'P04 Parque Real'],
                 'SPI': [0.93, 0.87, 0.98, 0.96], 'CPI': [0.97, 0.99, 1.01, 0.94],
@@ -218,7 +237,7 @@ try:
             st.plotly_chart(fig, use_container_width=True)
         
         else:
-            # Resumen de un solo proyecto
+            # Resumen de un solo proyecto (para gerencia o campo)
             st.subheader(f"Resumen del Proyecto: {proyecto_global}")
             col1, col2, col3, col4 = st.columns(4)
             col1.metric("Avance Físico", "77%", "2%")
@@ -231,12 +250,17 @@ try:
     elif pagina == "plan_rs":
         st.header(f"📝 Reporte Diario de Avance (RS)")
         st.write(f"Proyecto Activo: **{proyecto_global}**")
-        st.info("Formulario de Reporte Semanal (RS).")
+        st.info("Formulario de Reporte Semanal (RS) para ingenieros de campo.")
         
+    elif pagina == "plan_th":
+        st.header(f"⏱️ Tareo Diario (TH)")
+        st.write(f"Proyecto Activo: **{proyecto_global}**")
+        st.info("Formulario de registro de Horas Hombre.")
+
     elif pagina == "alm_kardex":
         st.header(f"📦 Kardex Valorizado")
         st.write(f"Proyecto Activo: **{proyecto_global}**")
-        st.info("Tabla de control de almacén.")
+        st.info("Tabla de control de almacén (Ingresos y Salidas).")
 
     # --- OTRAS VISTAS (Placeholders) ---
     elif pagina == "plan_cronograma":
@@ -248,7 +272,8 @@ try:
         st.info(f"Mostrando RO para: {proyecto_global}")
 
     else:
-        st.info("Módulo en construcción.")
+        st.info("Módulo en construcción o no tienes permisos para verlo.")
 
 except Exception as e:
-    st.error(f"Error de conexión: {e}")
+    st.error(f"Error de conexión o datos: {e}")
+    st.info("Revisa que las pestañas en Google Sheets existan y que las credenciales sean correctas.")
