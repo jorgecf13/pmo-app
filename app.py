@@ -59,31 +59,35 @@ try:
         # Cargar datos maestros
         proyectos = pd.DataFrame(libro.worksheet("Maestro_Proyectos").get_all_records())
         fases = pd.DataFrame(libro.worksheet("Plan_Fases").get_all_records())
-        
-        # --- MEJORA UX: Combinar Código y Descripción para el selector ---
-        # Creamos una columna virtual "Opcion_Visible"
-        fases['Opcion_Visible'] = fases['Codigo_Subfase'].astype(str) + " - " + fases['Descripcion'].astype(str)
-        lista_fases_amigable = fases['Opcion_Visible'].tolist()
-
         hoja_cs = libro.worksheet("Registro_CS")
 
         with st.form("form_cs", clear_on_submit=True):
             st.subheader("1. Datos del Documento")
             col1, col2, col3 = st.columns(3)
+            
             with col1:
                 fecha_doc = st.date_input("Fecha del documento", date.today())
                 tipo_doc = st.selectbox("Tipo de documento", ["FACTURA", "RECIBO", "NOTA DE CRÉDITO"])
                 nro_doc = st.text_input("N° de documento (ej. F001-3000)")
+            
             with col2:
                 ruc = st.text_input("RUC")
                 proveedor = st.text_input("Proveedor")
                 proyecto_sel = st.selectbox("Proyecto", proyectos["Nombre_Proyecto"].tolist())
+            
             with col3:
                 tipo_gasto = st.selectbox("Tipo de gasto", ["Servicio", "Concreto premezclado", "Alquiler de equipo", "Material directo"])
                 
-                # AQUÍ APLICAMOS LA MEJORA: Mostramos la lista amigable
-                subfase_seleccionada = st.selectbox("Subfase (Plan de Fases)", lista_fases_amigable)
+                # --- LÓGICA DE PREFIJO DINÁMICO ---
+                # 1. Buscamos el prefijo del proyecto seleccionado
+                prefijo_proyecto = proyectos[proyectos["Nombre_Proyecto"] == proyecto_sel]["Prefijo"].values[0]
                 
+                # 2. Creamos la lista de opciones agregando el prefijo delante del código de fase
+                # Quedaría algo como: "01.07.02 - Coloc. concreto"
+                fases['Opcion_Visible'] = prefijo_proyecto.astype(str) + "." + fases['Codigo_Subfase'].astype(str) + " - " + fases['Descripcion'].astype(str)
+                lista_fases_amigable = fases['Opcion_Visible'].tolist()
+                
+                subfase_seleccionada = st.selectbox("Subfase (Plan de Fases)", lista_fases_amigable)
                 recurso = st.selectbox("Recurso", ["SC (Servicios)", "MAT (Material)", "EQ (Equipo)"])
 
             st.subheader("2. Montos y Condiciones")
@@ -103,9 +107,9 @@ try:
             if submit_cs:
                 if proveedor and nro_doc and monto_sin_igv > 0:
                     
-                    # --- EXTRAER SOLO EL CÓDIGO DE LA SELECCIÓN ---
-                    # Ejemplo: de "07.02 - Coloc. concreto" sacamos solo "07.02"
-                    subfase_codigo = subfase_seleccionada.split(" - ")[0]
+                    # --- EXTRAER EL CÓDIGO COMPLETO DE LA SELECCIÓN ---
+                    # Ejemplo: de "01.07.02 - Coloc. concreto" sacamos "01.07.02"
+                    codigo_completo = subfase_seleccionada.split(" - ")[0]
 
                     # --- CÁLCULOS AUTOMÁTICOS ---
                     igv = monto_sin_igv * 0.18 if afecto_igv == "SI" else 0.0
@@ -131,9 +135,9 @@ try:
                         nro_doc,
                         ruc,
                         proveedor,
-                        f"{tipo_gasto} - {subfase_codigo}", 
+                        f"{tipo_gasto} - {codigo_completo}", 
                         tipo_gasto,
-                        subfase_codigo, # Guardamos solo el código limpio
+                        codigo_completo, # Guardamos el código completo (ej. 01.07.02)
                         recurso_corto,
                         str(monto_sin_igv),
                         afecto_igv,
@@ -151,4 +155,4 @@ try:
 
 except Exception as e:
     st.error(f"Error de conexión: {e}")
-    st.info("Verifica que las pestañas Maestro_Proyectos, Plan_Fases y Registro_CS tengan los encabezados correctos.")
+    st.info("Verifica que las pestañas y encabezados estén correctos.")
