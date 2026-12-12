@@ -18,7 +18,6 @@ def conectar_google():
         scopes=["https://www.googleapis.com/auth/spreadsheets", "https://www.googleapis.com/auth/drive"]
     )
     gc = gspread.authorize(creds)
-    # REEMPLAZA ESTO CON EL ID DE TU HOJA
     sheet_id = '1FDjwsTW5uP-XQNXdw5N8v8inn3WwWXM7uZYNBIof6u8' 
     return gc.open_by_key(sheet_id)
 
@@ -36,21 +35,17 @@ try:
     if rol == "PMO (Gerencia)":
         st.header("📊 Dashboard Ejecutivo - Compras y Servicios")
         
-        # Leer la pestaña de Registro_CS
         hoja_cs = libro.worksheet("Registro_CS")
         df_compras = pd.DataFrame(hoja_cs.get_all_records())
         
         if not df_compras.empty:
-            # Convertir a números para sumar
             df_compras['Total_con_IGV'] = pd.to_numeric(df_compras['Total_con_IGV'], errors='coerce')
             
-            # Métricas
             col1, col2, col3 = st.columns(3)
             col1.metric("Total Compras (con IGV)", f"S/ {df_compras['Total_con_IGV'].sum():,.2f}")
             col2.metric("N° de Documentos", len(df_compras))
             
-            # Gráfico de Gastos por Recurso
-            fig = px.pie(df_compras, names='Recurso', values='Total_con_IGV', title='Distribución de Gastos por Recurso (MAT, EQ, SC)')
+            fig = px.pie(df_compras, names='Recurso', values='Total_con_IGV', title='Distribución de Gastos por Recurso')
             st.plotly_chart(fig, use_container_width=True)
             
             st.dataframe(df_compras, use_container_width=True)
@@ -65,6 +60,11 @@ try:
         proyectos = pd.DataFrame(libro.worksheet("Maestro_Proyectos").get_all_records())
         fases = pd.DataFrame(libro.worksheet("Plan_Fases").get_all_records())
         
+        # --- MEJORA UX: Combinar Código y Descripción para el selector ---
+        # Creamos una columna virtual "Opcion_Visible"
+        fases['Opcion_Visible'] = fases['Codigo_Subfase'].astype(str) + " - " + fases['Descripcion'].astype(str)
+        lista_fases_amigable = fases['Opcion_Visible'].tolist()
+
         hoja_cs = libro.worksheet("Registro_CS")
 
         with st.form("form_cs", clear_on_submit=True):
@@ -80,7 +80,10 @@ try:
                 proyecto_sel = st.selectbox("Proyecto", proyectos["Nombre_Proyecto"].tolist())
             with col3:
                 tipo_gasto = st.selectbox("Tipo de gasto", ["Servicio", "Concreto premezclado", "Alquiler de equipo", "Material directo"])
-                subfase_sel = st.selectbox("Subfase (Plan de Fases)", fases["Codigo_Subfase"].tolist())
+                
+                # AQUÍ APLICAMOS LA MEJORA: Mostramos la lista amigable
+                subfase_seleccionada = st.selectbox("Subfase (Plan de Fases)", lista_fases_amigable)
+                
                 recurso = st.selectbox("Recurso", ["SC (Servicios)", "MAT (Material)", "EQ (Equipo)"])
 
             st.subheader("2. Montos y Condiciones")
@@ -92,23 +95,25 @@ try:
                 porc_detraccion = st.number_input("% Detracción", min_value=0.0, max_value=100.0, step=1.0)
                 dias_credito = st.number_input("Días de crédito", min_value=0, step=1)
             with col6:
-                fecha_pago = st.date_input("Fecha de pago (opcional, dejar en blanco si no se ha pagado)", value=None)
+                fecha_pago = st.date_input("Fecha de pago (opcional)", value=None)
                 observaciones = st.text_input("Observaciones")
 
-            # Botón de envío
             submit_cs = st.form_submit_button("💾 Registrar Documento")
 
             if submit_cs:
                 if proveedor and nro_doc and monto_sin_igv > 0:
-                    # --- CÁLCULOS AUTOMÁTICOS (Reemplazando las fórmulas de Excel) ---
+                    
+                    # --- EXTRAER SOLO EL CÓDIGO DE LA SELECCIÓN ---
+                    # Ejemplo: de "07.02 - Coloc. concreto" sacamos solo "07.02"
+                    subfase_codigo = subfase_seleccionada.split(" - ")[0]
+
+                    # --- CÁLCULOS AUTOMÁTICOS ---
                     igv = monto_sin_igv * 0.18 if afecto_igv == "SI" else 0.0
                     total_con_igv = monto_sin_igv + igv
                     detraccion = monto_sin_igv * (porc_detraccion / 100)
                     
-                    # Calcular Vencimiento
                     fecha_vencimiento = fecha_doc + timedelta(days=dias_credito)
                     
-                    # Estado de pago
                     if fecha_pago:
                         estado_pago = "PAGADO"
                     elif fecha_vencimiento < date.today():
@@ -116,20 +121,19 @@ try:
                     else:
                         estado_pago = "POR PAGAR"
 
-                    # --- GUARDAR EN GOOGLE SHEETS ---
-                    # Obtenemos el código corto del recurso (SC, MAT, EQ)
                     recurso_corto = recurso.split(" ")[0]
                     
+                    # --- GUARDAR EN GOOGLE SHEETS ---
                     nueva_fila = [
-                        len(df_compras) + 1, # Nro (aproximado)
+                        len(df_compras) + 1, 
                         str(fecha_doc),
                         tipo_doc,
                         nro_doc,
                         ruc,
                         proveedor,
-                        f"{tipo_gasto} - {subfase_sel}", # Descripción simplificada
+                        f"{tipo_gasto} - {subfase_codigo}", 
                         tipo_gasto,
-                        subfase_sel,
+                        subfase_codigo, # Guardamos solo el código limpio
                         recurso_corto,
                         str(monto_sin_igv),
                         afecto_igv,
@@ -143,7 +147,8 @@ try:
                     hoja_cs.append_row(nueva_fila)
                     st.success(f"✅ Documento {nro_doc} guardado. Total: S/ {total_con_igv:,.2f}. Estado: {estado_pago}")
                 else:
-                    st.error("Por favor, llena los campos obligatorios (Proveedor, Nro Doc, Monto).")
+                    st.error("Por favor, llena los campos obligatorios.")
 
 except Exception as e:
     st.error(f"Error de conexión: {e}")
+    st.info("Verifica que las pestañas Maestro_Proyectos, Plan_Fases y Registro_CS tengan los encabezados correctos.")
