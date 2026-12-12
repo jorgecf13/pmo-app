@@ -61,97 +61,94 @@ try:
         fases = pd.DataFrame(libro.worksheet("Plan_Fases").get_all_records())
         hoja_cs = libro.worksheet("Registro_CS")
 
-        with st.form("form_cs", clear_on_submit=True):
-            st.subheader("1. Datos del Documento")
-            col1, col2, col3 = st.columns(3)
+        st.subheader("1. Datos del Documento")
+        col1, col2, col3 = st.columns(3)
+        
+        with col1:
+            fecha_doc = st.date_input("Fecha del documento", date.today())
+            tipo_doc = st.selectbox("Tipo de documento", ["FACTURA", "RECIBO", "NOTA DE CRÉDITO"])
+            nro_doc = st.text_input("N° de documento (ej. F001-3000)")
+        
+        with col2:
+            ruc = st.text_input("RUC")
+            proveedor = st.text_input("Proveedor")
             
-            with col1:
-                fecha_doc = st.date_input("Fecha del documento", date.today())
-                tipo_doc = st.selectbox("Tipo de documento", ["FACTURA", "RECIBO", "NOTA DE CRÉDITO"])
-                nro_doc = st.text_input("N° de documento (ej. F001-3000)")
+            # SELECTOR DE PROYECTO
+            proyecto_sel = st.selectbox("Proyecto", proyectos["Nombre_Proyecto"].tolist())
+        
+        with col3:
+            # LÓGICA DE PREFIJO DINÁMICO (Se ejecuta instantáneamente al cambiar el proyecto)
+            prefijo_proyecto = proyectos[proyectos["Nombre_Proyecto"] == proyecto_sel]["Prefijo"].values[0]
+            fases['Opcion_Visible'] = prefijo_proyecto.astype(str) + "." + fases['Codigo_Subfase'].astype(str) + " - " + fases['Descripcion'].astype(str)
+            lista_fases_amigable = fases['Opcion_Visible'].tolist()
             
-            with col2:
-                ruc = st.text_input("RUC")
-                proveedor = st.text_input("Proveedor")
-                proyecto_sel = st.selectbox("Proyecto", proyectos["Nombre_Proyecto"].tolist())
+            tipo_gasto = st.selectbox("Tipo de gasto", ["Servicio", "Concreto premezclado", "Alquiler de equipo", "Material directo"])
             
-            with col3:
-                tipo_gasto = st.selectbox("Tipo de gasto", ["Servicio", "Concreto premezclado", "Alquiler de equipo", "Material directo"])
+            # SELECTOR DE SUBFASE DEPENDIENTE
+            subfase_seleccionada = st.selectbox("Subfase (Plan de Fases)", lista_fases_amigable)
+            recurso = st.selectbox("Recurso", ["SC (Servicios)", "MAT (Material)", "EQ (Equipo)"])
+
+        st.subheader("2. Montos y Condiciones")
+        col4, col5, col6 = st.columns(3)
+        with col4:
+            monto_sin_igv = st.number_input("Monto sin IGV (S/)", min_value=0.0, step=100.0)
+            afecto_igv = st.radio("Afecto a IGV (18%)", ["SI", "NO"])
+        with col5:
+            porc_detraccion = st.number_input("% Detracción", min_value=0.0, max_value=100.0, step=1.0)
+            dias_credito = st.number_input("Días de crédito", min_value=0, step=1)
+        with col6:
+            fecha_pago = st.date_input("Fecha de pago (opcional)", value=None)
+            observaciones = st.text_input("Observaciones")
+
+        st.divider()
+        
+        # BOTÓN DE GUARDADO
+        if st.button("💾 Registrar Documento", type="primary", use_container_width=True):
+            if proveedor and nro_doc and monto_sin_igv > 0:
                 
-                # --- LÓGICA DE PREFIJO DINÁMICO ---
-                # 1. Buscamos el prefijo del proyecto seleccionado
-                prefijo_proyecto = proyectos[proyectos["Nombre_Proyecto"] == proyecto_sel]["Prefijo"].values[0]
+                # Extraer código completo
+                codigo_completo = subfase_seleccionada.split(" - ")[0]
+
+                # Cálculos automáticos
+                igv = monto_sin_igv * 0.18 if afecto_igv == "SI" else 0.0
+                total_con_igv = monto_sin_igv + igv
+                detraccion = monto_sin_igv * (porc_detraccion / 100)
+                fecha_vencimiento = fecha_doc + timedelta(days=dias_credito)
                 
-                # 2. Creamos la lista de opciones agregando el prefijo delante del código de fase
-                # Quedaría algo como: "01.07.02 - Coloc. concreto"
-                fases['Opcion_Visible'] = prefijo_proyecto.astype(str) + "." + fases['Codigo_Subfase'].astype(str) + " - " + fases['Descripcion'].astype(str)
-                lista_fases_amigable = fases['Opcion_Visible'].tolist()
-                
-                subfase_seleccionada = st.selectbox("Subfase (Plan de Fases)", lista_fases_amigable)
-                recurso = st.selectbox("Recurso", ["SC (Servicios)", "MAT (Material)", "EQ (Equipo)"])
-
-            st.subheader("2. Montos y Condiciones")
-            col4, col5, col6 = st.columns(3)
-            with col4:
-                monto_sin_igv = st.number_input("Monto sin IGV (S/)", min_value=0.0, step=100.0)
-                afecto_igv = st.radio("Afecto a IGV (18%)", ["SI", "NO"])
-            with col5:
-                porc_detraccion = st.number_input("% Detracción", min_value=0.0, max_value=100.0, step=1.0)
-                dias_credito = st.number_input("Días de crédito", min_value=0, step=1)
-            with col6:
-                fecha_pago = st.date_input("Fecha de pago (opcional)", value=None)
-                observaciones = st.text_input("Observaciones")
-
-            submit_cs = st.form_submit_button("💾 Registrar Documento")
-
-            if submit_cs:
-                if proveedor and nro_doc and monto_sin_igv > 0:
-                    
-                    # --- EXTRAER EL CÓDIGO COMPLETO DE LA SELECCIÓN ---
-                    # Ejemplo: de "01.07.02 - Coloc. concreto" sacamos "01.07.02"
-                    codigo_completo = subfase_seleccionada.split(" - ")[0]
-
-                    # --- CÁLCULOS AUTOMÁTICOS ---
-                    igv = monto_sin_igv * 0.18 if afecto_igv == "SI" else 0.0
-                    total_con_igv = monto_sin_igv + igv
-                    detraccion = monto_sin_igv * (porc_detraccion / 100)
-                    
-                    fecha_vencimiento = fecha_doc + timedelta(days=dias_credito)
-                    
-                    if fecha_pago:
-                        estado_pago = "PAGADO"
-                    elif fecha_vencimiento < date.today():
-                        estado_pago = "VENCIDO"
-                    else:
-                        estado_pago = "POR PAGAR"
-
-                    recurso_corto = recurso.split(" ")[0]
-                    
-                    # --- GUARDAR EN GOOGLE SHEETS ---
-                    nueva_fila = [
-                        len(df_compras) + 1, 
-                        str(fecha_doc),
-                        tipo_doc,
-                        nro_doc,
-                        ruc,
-                        proveedor,
-                        f"{tipo_gasto} - {codigo_completo}", 
-                        tipo_gasto,
-                        codigo_completo, # Guardamos el código completo (ej. 01.07.02)
-                        recurso_corto,
-                        str(monto_sin_igv),
-                        afecto_igv,
-                        str(igv),
-                        str(total_con_igv),
-                        str(detraccion),
-                        estado_pago,
-                        observaciones
-                    ]
-                    
-                    hoja_cs.append_row(nueva_fila)
-                    st.success(f"✅ Documento {nro_doc} guardado. Total: S/ {total_con_igv:,.2f}. Estado: {estado_pago}")
+                if fecha_pago:
+                    estado_pago = "PAGADO"
+                elif fecha_vencimiento < date.today():
+                    estado_pago = "VENCIDO"
                 else:
-                    st.error("Por favor, llena los campos obligatorios.")
+                    estado_pago = "POR PAGAR"
+
+                recurso_corto = recurso.split(" ")[0]
+                
+                # Guardar en Google Sheets
+                nueva_fila = [
+                    len(df_compras) + 1, 
+                    str(fecha_doc),
+                    tipo_doc,
+                    nro_doc,
+                    ruc,
+                    proveedor,
+                    f"{tipo_gasto} - {codigo_completo}", 
+                    tipo_gasto,
+                    codigo_completo,
+                    recurso_corto,
+                    str(monto_sin_igv),
+                    afecto_igv,
+                    str(igv),
+                    str(total_con_igv),
+                    str(detraccion),
+                    estado_pago,
+                    observaciones
+                ]
+                
+                hoja_cs.append_row(nueva_fila)
+                st.success(f"✅ Documento {nro_doc} guardado. Total: S/ {total_con_igv:,.2f}. Estado: {estado_pago}")
+            else:
+                st.error("Por favor, llena los campos obligatorios (Proveedor, Nro Doc, Monto).")
 
 except Exception as e:
     st.error(f"Error de conexión: {e}")
