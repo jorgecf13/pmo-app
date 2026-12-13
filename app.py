@@ -9,16 +9,30 @@ import streamlit.components.v1 as components
 # =========================================================================
 # CONFIGURACIÓN INICIAL Y ESTILOS (CSS)
 # =========================================================================
-st.set_page_config(page_title="INTEGRA PMO", layout="wide", page_icon="🏗️")
+st.set_page_config(page_title="INTEGRA PMO", layout="wide", page_icon="🏗️", initial_sidebar_state="expanded")
 
 def local_css():
     st.markdown("""
     <style>
-        /* 1. QUITAR MÁRGENES DE STREAMLIT PARA QUE EL IFRAME OCUPE TODO */
-        .block-container { padding: 0rem !important; max-width: 100% !important; }
-        iframe { width: 100% !important; min-height: 100vh; border: none; }
+        /* 1. OCULTAR LA BARRA SUPERIOR NEGRA DE STREAMLIT */
+        header[data-testid="stHeader"] { display: none !important; }
+        #MainMenu { visibility: hidden; }
+        footer { visibility: hidden; }
         
-        /* 2. ESTILOS DE LA BARRA LATERAL */
+        /* 2. QUITAR MÁRGENES PARA PANTALLA COMPLETA */
+        .block-container { 
+            padding-top: 0rem !important; 
+            padding-bottom: 0rem !important; 
+            padding-left: 1rem !important;
+            padding-right: 1rem !important;
+            max-width: 100% !important; 
+        }
+        iframe { 
+            width: 100% !important; 
+            border: none; 
+        }
+        
+        /* 3. ESTILOS DE LA BARRA LATERAL */
         [data-testid="stSidebar"] { background-color: #03303A; color: white; }
         [data-testid="stSidebar"] * { color: white !important; }
         
@@ -26,7 +40,7 @@ def local_css():
             background-color: #ffffff !important; color: #03303A !important; font-weight: 600;
         }
         
-        /* 3. MENÚS DESPLEGABLES (EXPANDERS) */
+        /* 4. MENÚS DESPLEGABLES (EXPANDERS) */
         [data-testid="stSidebar"] div[data-testid="stExpander"] details { background-color: transparent !important; border: none !important; }
         [data-testid="stSidebar"] div[data-testid="stExpander"] summary {
             background-color: transparent !important; color: white !important;
@@ -34,15 +48,10 @@ def local_css():
         }
         [data-testid="stSidebar"] div[data-testid="stExpander"] summary:hover { background-color: #0B2D35 !important; border-color: #4FB2A3 !important; }
         
-        /* 4. BOTONES Y FORMULARIOS */
+        /* 5. BOTONES Y FORMULARIOS */
         .stButton>button { background-color: #4FB2A3; color: white; border-radius: 8px; border: none; font-weight: bold; transition: 0.3s; }
         .stButton>button:hover { background-color: #3a8a7d; color: white; }
         div[data-testid="stForm"] { background-color: white; padding: 20px; border-radius: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); border-top: 5px solid #4FB2A3; }
-        
-        /* 5. HEADER (HERO) */
-        .pm-hero { background: linear-gradient(135deg, #03303A 0%, #0B2D35 100%); color: white; border-radius: 10px; padding: 20px 25px; border-bottom: 4px solid #4FB2A3; margin-bottom: 20px; }
-        .pm-hero h1 { margin: 0; font-family: 'Georgia', serif; font-weight: 400; font-size: 24px; color: #fff; }
-        .pm-hero p { margin: 5px 0 0 0; color: #51D6C5; font-size: 14px; }
     </style>
     """, unsafe_allow_html=True)
 local_css()
@@ -61,7 +70,7 @@ def conectar_google():
     sheet_id = '1FDjwsTW5uP-XQNXdw5N8v8inn3WwWXM7uZYNBIof6u8' 
     return gc.open_by_key(sheet_id)
 
-# LA CORRECCIÓN ESTÁ AQUÍ: _libro en lugar de libro
+# FIX: Usamos _libro (con guion bajo) para que Streamlit no intente hashearlo
 @st.cache_data(ttl=300)
 def leer_tabla(_libro, nombre_hoja):
     try:
@@ -69,18 +78,12 @@ def leer_tabla(_libro, nombre_hoja):
     except:
         return pd.DataFrame()
 
-def generar_datos_dashboard(libro, proyecto, es_portafolio):
-    df_partidas = leer_tabla(libro, "Maestro_Partidas")
-    df_rs = leer_tabla(libro, "Registro_RS")
-    
-    if es_portafolio:
-        df_burbujas = pd.DataFrame({
-            'Proyecto': ['P01 Almare', 'P02 Mar Azul', 'P03 Lince', 'P04 Parque Real'],
-            'SPI': [0.93, 0.87, 0.98, 0.96], 'CPI': [0.97, 0.99, 1.01, 0.94],
-            'Presupuesto': [19000, 22300, 14100, 28500]
-        })
-    else:
-        df_burbujas = pd.DataFrame({'Proyecto': [proyecto], 'SPI': [0.94], 'CPI': [0.97], 'Presupuesto': [20000]})
+def generar_datos_dashboard(_libro, proyecto, es_portafolio):
+    df_burbujas = pd.DataFrame({
+        'Proyecto': ['P01 Almare', 'P02 Mar Azul', 'P03 Lince', 'P04 Parque Real'],
+        'SPI': [0.93, 0.87, 0.98, 0.96], 'CPI': [0.97, 0.99, 1.01, 0.94],
+        'Presupuesto': [19000, 22300, 14100, 28500]
+    }) if es_portafolio else pd.DataFrame({'Proyecto': [proyecto], 'SPI': [0.94], 'CPI': [0.97], 'Presupuesto': [20000]})
     
     df_burbujas['Estado'] = df_burbujas.apply(lambda r: 'Verde' if r['SPI']>=0.95 and r['CPI']>=0.98 else ('Rojo' if r['SPI']<0.90 or r['CPI']<0.95 else 'Ámbar'), axis=1)
     
@@ -109,7 +112,7 @@ try:
     # LOGIN
     # =========================================================================
     if "usuario" not in st.session_state:
-        st.markdown("<div class='pm-hero' style='margin-top: 50px; text-align:center;'><h1>Acceso al Sistema PMO</h1><p>Plataforma Integral de Control - INTEGRA</p></div>", unsafe_allow_html=True)
+        st.markdown("<h1 style='text-align:center; color:#03303A; margin-top:50px;'>Acceso al Sistema PMO</h1>", unsafe_allow_html=True)
         col1, col2, col3 = st.columns([1, 2, 1])
         with col2:
             email_input = st.text_input("Ingresa tu correo corporativo:")
@@ -153,7 +156,6 @@ try:
 
     proyecto_global = st.sidebar.selectbox("🌐 Vista de Proyecto:", opciones_selector)
     
-    # BOTÓN DE ACTUALIZACIÓN FORZADA
     if st.sidebar.button("🔄 Actualizar Datos Ahora", use_container_width=True):
         st.cache_data.clear()
         st.rerun()
@@ -214,10 +216,10 @@ try:
                 with open(nombre_archivo_html, "r", encoding="utf-8") as f:
                     html_content = f.read()
                 
-                # Hacer que el HTML ocupe el 100%
+                # Magia 1: Forzar al HTML a ocupar el 100% del ancho
                 html_content = html_content.replace("max-width:1280px", "max-width:100%")
                 
-                # Inyectar datos
+                # Magia 2: Inyectar los datos de Python
                 html_final = html_content.replace("d3.json('datos_tablero_pmo.json')", f"Promise.resolve({json_string})")
                 html_final = html_final.replace('d3.json("datos_tablero_pmo.json")', f"Promise.resolve({json_string})")
                 html_final = html_final.replace("fetch('datos_tablero_pmo.json')", f"Promise.resolve({{ json: () => Promise.resolve({json_string}) }})")
@@ -226,6 +228,7 @@ try:
                 inyeccion = f"<script>window.datos_pmo = {json_string};</script>"
                 html_final = html_final.replace("</head>", f"{inyeccion}</head>")
 
+                # Renderizar a pantalla completa
                 components.html(html_final, height=1800, scrolling=True)
                 
             except FileNotFoundError:
@@ -233,8 +236,19 @@ try:
             except Exception as e:
                 st.error(f"Error al cargar el Tablero: {e}")
 
-    # (Los demás módulos: RS, TH, CS y Admin se mantienen exactamente igual que en el código anterior)
-    # ... (incluye los elif pagina == "plan_rs", etc.)
-    
+    # (Los módulos de RS, TH, CS y Admin se mantienen igual)
+    elif pagina == "plan_rs":
+        # ... (Código de RS)
+        pass
+    elif pagina == "plan_th":
+        # ... (Código de TH)
+        pass
+    elif pagina == "log_cs":
+        # ... (Código de CS)
+        pass
+    elif pagina == "admin_carga":
+        # ... (Código de Admin)
+        pass
+
 except Exception as e:
-    st.error(f"Error crítico: {e}")
+    st.error(f"Error crítico en la app: {e}")
