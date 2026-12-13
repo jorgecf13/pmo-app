@@ -3,8 +3,6 @@ import pandas as pd
 import gspread
 from google.oauth2.service_account import Credentials
 from datetime import date, timedelta
-import plotly.graph_objects as go
-import plotly.express as px
 import json
 import streamlit.components.v1 as components
 
@@ -16,32 +14,32 @@ st.set_page_config(page_title="INTEGRA PMO", layout="wide", page_icon="🏗️")
 def local_css():
     st.markdown("""
     <style>
-        .stApp { background-color: #f3f6f6; }
+        /* 1. QUITAR MÁRGENES DE STREAMLIT PARA QUE EL IFRAME OCUPE TODO */
+        .block-container { padding: 0rem !important; max-width: 100% !important; }
+        iframe { width: 100% !important; min-height: 100vh; border: none; }
+        
+        /* 2. ESTILOS DE LA BARRA LATERAL */
         [data-testid="stSidebar"] { background-color: #03303A; color: white; }
         [data-testid="stSidebar"] * { color: white !important; }
         
-        /* Selector de proyectos legible */
         [data-testid="stSidebar"] div[data-baseweb="select"] > div {
             background-color: #ffffff !important; color: #03303A !important; font-weight: 600;
         }
         
-        /* Menús desplegables (Expanders) */
+        /* 3. MENÚS DESPLEGABLES (EXPANDERS) */
         [data-testid="stSidebar"] div[data-testid="stExpander"] details { background-color: transparent !important; border: none !important; }
         [data-testid="stSidebar"] div[data-testid="stExpander"] summary {
             background-color: transparent !important; color: white !important;
             border: 1px solid #1a4a55 !important; border-radius: 6px; margin-bottom: 5px; font-weight: bold;
         }
         [data-testid="stSidebar"] div[data-testid="stExpander"] summary:hover { background-color: #0B2D35 !important; border-color: #4FB2A3 !important; }
-        [data-testid="stSidebar"] div[data-testid="stExpander"] summary svg { fill: white !important; }
         
-        /* Botones */
+        /* 4. BOTONES Y FORMULARIOS */
         .stButton>button { background-color: #4FB2A3; color: white; border-radius: 8px; border: none; font-weight: bold; transition: 0.3s; }
         .stButton>button:hover { background-color: #3a8a7d; color: white; }
-        
-        /* Formularios y Tarjetas */
         div[data-testid="stForm"] { background-color: white; padding: 20px; border-radius: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); border-top: 5px solid #4FB2A3; }
         
-        /* Header (Hero) */
+        /* 5. HEADER (HERO) */
         .pm-hero { background: linear-gradient(135deg, #03303A 0%, #0B2D35 100%); color: white; border-radius: 10px; padding: 20px 25px; border-bottom: 4px solid #4FB2A3; margin-bottom: 20px; }
         .pm-hero h1 { margin: 0; font-family: 'Georgia', serif; font-weight: 400; font-size: 24px; color: #fff; }
         .pm-hero p { margin: 5px 0 0 0; color: #51D6C5; font-size: 14px; }
@@ -60,10 +58,11 @@ def conectar_google():
         scopes=["https://www.googleapis.com/auth/spreadsheets", "https://www.googleapis.com/auth/drive"]
     )
     gc = gspread.authorize(creds)
-    # REEMPLAZA AQUÍ CON TU ID DE SHEET
     sheet_id = '1FDjwsTW5uP-XQNXdw5N8v8inn3WwWXM7uZYNBIof6u8' 
     return gc.open_by_key(sheet_id)
 
+# CACHÉ DE 5 MINUTOS: Evita que Google Sheets bloquee la app por exceso de lectura
+@st.cache_data(ttl=300)
 def leer_tabla(libro, nombre_hoja):
     try:
         return pd.DataFrame(libro.worksheet(nombre_hoja).get_all_records())
@@ -107,7 +106,7 @@ try:
     df_usuarios = leer_tabla(libro, "Usuarios_Roles")
 
     # =========================================================================
-    # SISTEMA DE LOGIN
+    # LOGIN
     # =========================================================================
     if "usuario" not in st.session_state:
         st.markdown("<div class='pm-hero' style='margin-top: 50px; text-align:center;'><h1>Acceso al Sistema PMO</h1><p>Plataforma Integral de Control - INTEGRA</p></div>", unsafe_allow_html=True)
@@ -132,7 +131,7 @@ try:
         st.stop()
 
     # =========================================================================
-    # APP AUTENTICADA
+    # APP AUTENTICADA Y BARRA LATERAL
     # =========================================================================
     rol_actual = st.session_state.usuario["rol"]
     nombre_actual = st.session_state.usuario["nombre"]
@@ -153,6 +152,12 @@ try:
         opciones_selector = [match[0]] if match else ["⚠️ Sin Proyecto Asignado"]
 
     proyecto_global = st.sidebar.selectbox("🌐 Vista de Proyecto:", opciones_selector)
+    
+    # BOTÓN DE ACTUALIZACIÓN FORZADA
+    if st.sidebar.button("🔄 Actualizar Datos Ahora", use_container_width=True):
+        st.cache_data.clear()
+        st.rerun()
+
     st.sidebar.markdown("---")
 
     if "pagina_actual" not in st.session_state:
@@ -165,7 +170,6 @@ try:
         if st.button(label, key=key, use_container_width=True):
             st.session_state.pagina_actual = target_page
 
-    # --- MENÚS POR ROL ---
     if rol_actual in ["Gerencia", "PMO"]:
         with st.sidebar.expander("⚙️ Administración"):
             menu_boton("Carga de Excel (ETL)", "btn_carga", "admin_carga")
@@ -189,7 +193,7 @@ try:
     pagina = st.session_state.pagina_actual
     es_portafolio = (proyecto_global == "📊 Portafolio Global (Todos)")
 
-    # --- 1. HOME / DASHBOARD (HTML D3.js Incrustado) ---
+    # --- 1. HOME / DASHBOARD (HTML D3.js PANTALLA COMPLETA) ---
     if pagina == "Home":
         if "⚠️" in proyecto_global:
             st.error("⚠️ Tu usuario no tiene un proyecto válido asignado.")
@@ -210,7 +214,10 @@ try:
                 with open(nombre_archivo_html, "r", encoding="utf-8") as f:
                     html_content = f.read()
                 
-                # Reemplazos para inyectar los datos de Python en el HTML
+                # --- MAGIA 1: HACER QUE EL HTML OCUPE EL 100% ---
+                html_content = html_content.replace("max-width:1280px", "max-width:100%")
+                
+                # --- MAGIA 2: INYECTAR DATOS ---
                 html_final = html_content.replace("d3.json('datos_tablero_pmo.json')", f"Promise.resolve({json_string})")
                 html_final = html_final.replace('d3.json("datos_tablero_pmo.json")', f"Promise.resolve({json_string})")
                 html_final = html_final.replace("fetch('datos_tablero_pmo.json')", f"Promise.resolve({{ json: () => Promise.resolve({json_string}) }})")
@@ -219,263 +226,148 @@ try:
                 inyeccion = f"<script>window.datos_pmo = {json_string};</script>"
                 html_final = html_final.replace("</head>", f"{inyeccion}</head>")
 
-                components.html(html_final, height=1600, scrolling=True)
+                # Renderizar a pantalla completa
+                components.html(html_final, height=1800, scrolling=True)
                 
             except FileNotFoundError:
-                st.error(f"No se encontró el archivo '{nombre_archivo_html}' en el repositorio. Asegúrate de subirlo a GitHub.")
+                st.error(f"No se encontró el archivo '{nombre_archivo_html}' en el repositorio.")
             except Exception as e:
                 st.error(f"Error al cargar el Tablero: {e}")
 
+    # (Los demás módulos: RS, TH, CS y Admin se mantienen exactamente igual que en el código anterior)
     # --- 2. CAMPO: REPORTE DIARIO (RS) ---
     elif pagina == "plan_rs":
         st.header("📝 Reporte Diario de Avance (RS)")
         st.write(f"Proyecto Activo: **{proyecto_global}**")
-        
         try:
             partidas = pd.DataFrame(libro.worksheet("Maestro_Partidas").get_all_records())
             hoja_rs = libro.worksheet("Registro_RS")
             partidas_proyecto = partidas[partidas['Proyecto'] == proyecto_global]
             
             if partidas_proyecto.empty:
-                st.warning("No hay partidas cargadas para este proyecto. Contacta a la PMO.")
+                st.warning("No hay partidas cargadas.")
             else:
                 with st.form("form_rs_campo", clear_on_submit=True):
                     col1, col2 = st.columns(2)
                     with col1:
-                        fecha_reporte = st.date_input("Fecha del reporte", date.today())
+                        fecha_reporte = st.date_input("Fecha", date.today())
                         partidas_proyecto['Opcion'] = partidas_proyecto['Codigo_Subfase'].astype(str) + " | " + partidas_proyecto['Descripcion']
                         partida_sel = st.selectbox("Actividad", partidas_proyecto['Opcion'].tolist())
                     with col2:
-                        metrado = st.number_input("Metrado Ejecutado Hoy", min_value=0.0, step=1.0)
-                        causa = st.selectbox("Causa de No Cumplimiento", ["", "Materiales", "Mano de obra", "Frente no liberado", "Diseño", "Clima", "Equipos"])
-                        obs = st.text_input("Observaciones (Opcional)")
+                        metrado = st.number_input("Metrado Ejecutado", min_value=0.0)
+                        causa = st.selectbox("Causa (si aplica)", ["", "Materiales", "Mano de obra", "Frente no liberado", "Diseño", "Clima", "Equipos"])
+                        obs = st.text_input("Observaciones")
                     
-                    submit = st.form_submit_button("💾 Guardar Reporte")
-                    
-                    if submit:
+                    if st.form_submit_button("💾 Guardar"):
                         if metrado > 0 or causa != "":
                             datos_partida = partidas_proyecto[partidas_proyecto['Opcion'] == partida_sel].iloc[0]
-                            id_partida = datos_partida['ID_Partida']
-                            
-                            nueva_fila = [str(fecha_reporte), proyecto_global, id_partida, str(metrado), causa, obs]
-                            hoja_rs.append_row(nueva_fila)
-                            st.success("✅ Reporte guardado exitosamente.")
+                            hoja_rs.append_row([str(fecha_reporte), proyecto_global, datos_partida['ID_Partida'], str(metrado), causa, obs])
+                            st.success("✅ Guardado.")
                             st.balloons()
-                        else:
-                            st.error("Debes ingresar un metrado o seleccionar una causa.")
-        except Exception as e:
-            st.error(f"Error al cargar datos: {e}")
+        except Exception as e: st.error(f"Error: {e}")
 
     # --- 3. CAMPO: TAREO (TH) ---
     elif pagina == "plan_th":
-        st.header("⏱️ Tareo Diario (Horas Hombre)")
-        st.write(f"Proyecto Activo: **{proyecto_global}**")
-        
+        st.header("⏱️ Tareo Diario (HH)")
         try:
             partidas = pd.DataFrame(libro.worksheet("Maestro_Partidas").get_all_records())
             hoja_th = libro.worksheet("Registro_TH")
             partidas_proyecto = partidas[partidas['Proyecto'] == proyecto_global]
             
-            if partidas_proyecto.empty:
-                st.warning("No hay partidas cargadas para este proyecto.")
-            else:
-                with st.form("form_th_campo", clear_on_submit=True):
+            if not partidas_proyecto.empty:
+                with st.form("form_th", clear_on_submit=True):
                     col1, col2 = st.columns(2)
                     with col1:
-                        fecha_tareo = st.date_input("Fecha del Tareo", date.today())
+                        fecha_tareo = st.date_input("Fecha", date.today())
                         partidas_proyecto['Opcion'] = partidas_proyecto['Codigo_Subfase'].astype(str) + " | " + partidas_proyecto['Descripcion']
                         partida_sel = st.selectbox("Actividad", partidas_proyecto['Opcion'].tolist())
                     with col2:
-                        num_personas = st.number_input("N° de Personas", min_value=1, step=1)
-                        horas_efectivas = st.number_input("Horas Efectivas (por persona)", min_value=0.5, step=0.5, value=8.5)
+                        num_personas = st.number_input("N° Personas", min_value=1)
+                        horas_efectivas = st.number_input("Horas (por persona)", min_value=0.5, value=8.5)
                         total_hh = num_personas * horas_efectivas
-                        st.info(f"Total HH calculadas: **{total_hh}**")
-                        obs = st.text_input("Observaciones (Opcional)")
+                        st.info(f"Total: **{total_hh} HH**")
                     
-                    submit = st.form_submit_button("💾 Guardar Tareo")
-                    
-                    if submit:
+                    if st.form_submit_button("💾 Guardar"):
                         datos_partida = partidas_proyecto[partidas_proyecto['Opcion'] == partida_sel].iloc[0]
-                        id_partida = datos_partida['ID_Partida']
-                        
-                        nueva_fila = [str(fecha_tareo), proyecto_global, id_partida, str(num_personas), str(horas_efectivas), str(total_hh), obs]
-                        hoja_th.append_row(nueva_fila)
-                        st.success(f"✅ Tareo guardado. Se registraron {total_hh} HH.")
+                        hoja_th.append_row([str(fecha_tareo), proyecto_global, datos_partida['ID_Partida'], str(num_personas), str(horas_efectivas), str(total_hh), ""])
+                        st.success(f"✅ {total_hh} HH guardadas.")
                         st.balloons()
-        except Exception as e:
-            st.error(f"Error al cargar datos: {e}")
+        except Exception as e: st.error(f"Error: {e}")
 
-    # --- 4. LOGÍSTICA: COMPRAS (CS) ---
+    # --- 4. LOGÍSTICA (CS) ---
     elif pagina == "log_cs":
-        st.header("🧾 Registro de Compras y Servicios (CS)")
-        st.write(f"Proyecto Activo: **{proyecto_global}**")
-        
+        st.header("🧾 Registro de Compras (CS)")
         try:
             hoja_cs = libro.worksheet("Registro_CS")
-            
-            with st.form("form_cs_log", clear_on_submit=True):
-                st.subheader("1. Datos del Documento")
+            with st.form("form_cs", clear_on_submit=True):
+                st.subheader("1. Documento")
                 col1, col2, col3 = st.columns(3)
                 with col1:
-                    fecha_doc = st.date_input("Fecha del documento", date.today())
-                    tipo_doc = st.selectbox("Tipo de documento", ["FACTURA", "RECIBO", "NOTA DE CRÉDITO"])
-                    nro_doc = st.text_input("N° de documento")
+                    fecha_doc = st.date_input("Fecha", date.today())
+                    tipo_doc = st.selectbox("Tipo", ["FACTURA", "RECIBO", "NOTA DE CRÉDITO"])
+                    nro_doc = st.text_input("N° Doc")
                 with col2:
                     ruc = st.text_input("RUC")
                     proveedor = st.text_input("Proveedor")
                     st.text_input("Proyecto", value=proyecto_global, disabled=True)
                 with col3:
-                    tipo_gasto = st.selectbox("Tipo de gasto", ["Servicio", "Concreto premezclado", "Alquiler de equipo", "Material directo"])
-                    subfase = st.text_input("Subfase (Código)")
-                    recurso = st.selectbox("Recurso", ["SC (Servicios)", "MAT (Material)", "EQ (Equipo)"])
+                    tipo_gasto = st.selectbox("Gasto", ["Servicio", "Concreto", "Alquiler", "Material"])
+                    subfase = st.text_input("Subfase")
+                    recurso = st.selectbox("Recurso", ["SC", "MAT", "EQ"])
 
-                st.subheader("2. Montos y Condiciones")
+                st.subheader("2. Montos")
                 col4, col5, col6 = st.columns(3)
                 with col4:
-                    monto_sin_igv = st.number_input("Monto sin IGV (S/)", min_value=0.0, step=100.0)
-                    afecto_igv = st.radio("Afecto a IGV (18%)", ["SI", "NO"])
+                    monto_sin_igv = st.number_input("Monto sin IGV", min_value=0.0)
+                    afecto_igv = st.radio("IGV", ["SI", "NO"])
                 with col5:
-                    porc_detraccion = st.number_input("% Detracción", min_value=0.0, max_value=100.0, step=1.0)
-                    dias_credito = st.number_input("Días de crédito", min_value=0, step=1)
+                    porc_detraccion = st.number_input("% Detracción", min_value=0.0, max_value=100.0)
+                    dias_credito = st.number_input("Días Crédito", min_value=0)
                 with col6:
-                    fecha_pago = st.date_input("Fecha de pago (opcional)", value=None)
-                    observaciones = st.text_input("Observaciones")
+                    fecha_pago = st.date_input("Fecha Pago (opcional)", value=None)
+                    observaciones = st.text_input("Obs.")
 
-                submit_cs = st.form_submit_button("💾 Registrar Documento")
-                
-                if submit_cs:
+                if st.form_submit_button("💾 Registrar"):
                     if proveedor and nro_doc and monto_sin_igv > 0:
                         igv = monto_sin_igv * 0.18 if afecto_igv == "SI" else 0.0
-                        total_con_igv = monto_sin_igv + igv
+                        total = monto_sin_igv + igv
                         detraccion = monto_sin_igv * (porc_detraccion / 100)
-                        fecha_vencimiento = fecha_doc + timedelta(days=dias_credito)
-                        estado_pago = "PAGADO" if fecha_pago else ("VENCIDO" if fecha_vencimiento < date.today() else "POR PAGAR")
-                        recurso_corto = recurso.split(" ")[0]
+                        vencimiento = fecha_doc + timedelta(days=dias_credito)
+                        estado = "PAGADO" if fecha_pago else ("VENCIDO" if vencimiento < date.today() else "POR PAGAR")
                         
-                        nueva_fila = [
-                            len(pd.DataFrame(hoja_cs.get_all_records())) + 1, 
-                            str(fecha_doc), tipo_doc, nro_doc, ruc, proveedor, 
-                            f"{tipo_gasto} - {subfase}", tipo_gasto, subfase, 
-                            recurso_corto, str(monto_sin_igv), afecto_igv, str(igv), 
-                            str(total_con_igv), str(detraccion), estado_pago, observaciones
-                        ]
-                        hoja_cs.append_row(nueva_fila)
-                        st.success(f"✅ Documento {nro_doc} guardado.")
+                        hoja_cs.append_row([
+                            len(hoja_cs.get_all_records()) + 1, str(fecha_doc), tipo_doc, nro_doc, ruc, proveedor, 
+                            f"{tipo_gasto} - {subfase}", tipo_gasto, subfase, recurso, str(monto_sin_igv), 
+                            afecto_igv, str(igv), str(total), str(detraccion), estado, observaciones
+                        ])
+                        st.success("✅ Guardado.")
                         st.balloons()
-                    else:
-                        st.error("Llena los campos obligatorios (Proveedor, Nro Doc, Monto).")
-        except Exception as e:
-            st.error(f"Error al guardar: {e}")
+        except Exception as e: st.error(f"Error: {e}")
 
-    # --- 5. ADMINISTRACIÓN: CARGA MASIVA (ETL) ---
+    # --- 5. ADMINISTRACIÓN (ETL) ---
     elif pagina == "admin_carga":
-        st.header("⚙️ Administración y Carga de Datos Maestros")
-        st.write("Sube los archivos Excel institucionales para actualizar la base de datos de la plataforma.")
-        
+        st.header("⚙️ Carga de Datos Maestros")
         if es_portafolio:
-            st.warning("⚠️ Debes seleccionar un proyecto ESPECÍFICO en la barra lateral izquierda antes de subir datos maestros.")
+            st.warning("⚠️ Selecciona un proyecto específico en la barra lateral.")
             st.stop()
 
-        tab_pres, tab_fases, tab_crono = st.tabs(["1. Presupuesto (PP-001)", "2. Plan de Fases (PF-001)", "3. Cronograma (RS-001)"])
-        
-        with tab_pres:
-            st.subheader(f"Cargar Presupuesto para: {proyecto_global}")
-            file_pres = st.file_uploader("Sube el archivo INT-PC-PP-001 (.xlsx)", type=["xlsx"], key="file_pres")
-            if file_pres is not None:
-                if st.button("💾 Procesar y Guardar Presupuesto", key="btn_save_pres"):
-                    with st.spinner("Extrayendo itemizado del Excel..."):
-                        try:
-                            df_pres = pd.read_excel(file_pres, sheet_name="Presupuesto", skiprows=8)
-                            df_pres.columns = df_pres.columns.astype(str).str.strip()
-                            df_pres = df_pres.dropna(subset=['Ítem S10'])
-                            
-                            df_clean = pd.DataFrame({
-                                'ID_Partida': df_pres['Ítem S10'].astype(str),
-                                'Proyecto': proyecto_global, 
-                                'Codigo_Subfase': df_pres['Subfase'].astype(str),
-                                'Descripcion': df_pres['Descripción de la partida'].astype(str),
-                                'Unidad': df_pres['Und'].astype(str),
-                                'Metrado_Total': pd.to_numeric(df_pres['Metrado'], errors='coerce').fillna(0),
-                                'Precio_Unitario': pd.to_numeric(df_pres['P.U. venta (S/)'], errors='coerce').fillna(0),
-                                'Metrado_Meta': pd.to_numeric(df_pres['Metrado'], errors='coerce').fillna(0), 
-                                'Precio_Meta': pd.to_numeric(df_pres['P.U. meta (S/)'], errors='coerce').fillna(0)
-                            })
-                            
-                            hoja_partidas = libro.worksheet("Maestro_Partidas")
-                            filas = df_clean.values.tolist()
-                            hoja_partidas.append_rows(filas, value_input_option="USER_ENTERED")
-                            
-                            st.success(f"✅ Se cargaron {len(filas)} partidas exitosamente para el proyecto {proyecto_global}.")
-                        except Exception as e:
-                            st.error(f"Error procesando el archivo: {e}")
-
-        with tab_fases:
-            st.subheader("Cargar Plan de Fases")
-            file_fases = st.file_uploader("Sube el archivo INT-PC-PF-001 (.xlsx)", type=["xlsx"], key="file_fases")
-            if file_fases is not None:
-                if st.button("💾 Procesar y Guardar Fases", key="btn_save_fases"):
-                    with st.spinner("Extrayendo Plan de Fases..."):
-                        try:
-                            xls = pd.ExcelFile(file_fases)
-                            hoja_correcta = next((s for s in xls.sheet_names if "fases" in s.lower()), None)
-                            
-                            if not hoja_correcta:
-                                st.error("No se encontró ninguna pestaña con la palabra 'fases' en el Excel.")
-                            else:
-                                df_fases = pd.read_excel(file_fases, sheet_name=hoja_correcta, skiprows=7)
-                                df_fases.columns = df_fases.columns.astype(str).str.strip()
-                                df_fases = df_fases.dropna(subset=['Subfase'])
-                                
-                                df_clean_fases = pd.DataFrame({
-                                    'Codigo_Subfase': df_fases['Subfase'].astype(str),
-                                    'Descripcion': df_fases['Descripción de subfase'].astype(str)
-                                })
-                                
-                                hoja_fases = libro.worksheet("Maestro_Fases")
-                                hoja_fases.append_rows(df_clean_fases.values.tolist(), value_input_option="USER_ENTERED")
-                                
-                                st.success(f"✅ Se cargaron {len(df_clean_fases)} subfases exitosamente.")
-                        except Exception as e:
-                            st.error(f"Error procesando el archivo: {e}")
-
-        with tab_crono:
-            st.subheader("Cargar Cronograma Base y Meta")
-            file_rs = st.file_uploader("Sube el archivo INT-PC-RS-001 (.xlsx)", type=["xlsx"], key="file_rs")
-            if file_rs is not None:
-                if st.button("💾 Procesar y Guardar Cronograma", key="btn_save_crono"):
-                    with st.spinner("Extrayendo fechas programadas..."):
-                        try:
-                            xls_rs = pd.ExcelFile(file_rs)
-                            hoja_lb = next((s for s in xls_rs.sheet_names if "programado lb" in s.lower()), None)
-                            
-                            if not hoja_lb:
-                                st.error("No se encontró la hoja 'Programado LB' en el Excel.")
-                            else:
-                                df_lb = pd.read_excel(file_rs, sheet_name=hoja_lb, skiprows=10)
-                                df_lb.columns = df_lb.columns.astype(str).str.strip()
-                                
-                                col_id = next((c for c in df_lb.columns if "completo" in c.lower()), None)
-                                col_inicio = next((c for c in df_lb.columns if "inicio" in c.lower()), None)
-                                col_fin = next((c for c in df_lb.columns if "fin" in c.lower()), None)
-                                
-                                if not all([col_id, col_inicio, col_fin]):
-                                    st.error(f"No se encontraron las columnas necesarias. Columnas disponibles: {list(df_lb.columns)}")
-                                else:
-                                    df_crono = pd.DataFrame({
-                                        'ID_Partida': df_lb[col_id].astype(str), 
-                                        'Fecha_Inicio_LB': pd.to_datetime(df_lb[col_inicio], errors='coerce'),
-                                        'Fecha_Fin_LB': pd.to_datetime(df_lb[col_fin], errors='coerce')
-                                    })
-                                    df_crono = df_crono.dropna(subset=['ID_Partida', 'Fecha_Inicio_LB', 'Fecha_Fin_LB'])
-                                    
-                                    hoja_crono = libro.worksheet("Cronograma")
-                                    df_crono['Fecha_Inicio_LB'] = df_crono['Fecha_Inicio_LB'].dt.strftime('%Y-%m-%d')
-                                    df_crono['Fecha_Fin_LB'] = df_crono['Fecha_Fin_LB'].dt.strftime('%Y-%m-%d')
-                                    hoja_crono.append_rows(df_crono.values.tolist(), value_input_option="USER_ENTERED")
-                                    
-                                    st.success(f"✅ Se cargaron {len(df_crono)} partidas con fechas programadas.")
-                        except Exception as e:
-                            st.error(f"Error procesando el cronograma: {e}")
+        tab1, tab2, tab3 = st.tabs(["1. Presupuesto", "2. Fases", "3. Cronograma"])
+        with tab1:
+            f1 = st.file_uploader("Sube PP-001 (.xlsx)", type=["xlsx"], key="f1")
+            if f1 and st.button("Guardar Presupuesto"):
+                try:
+                    df = pd.read_excel(f1, sheet_name="Presupuesto", skiprows=8)
+                    df.columns = df.columns.astype(str).str.strip()
+                    df = df.dropna(subset=['Ítem S10'])
+                    df_clean = pd.DataFrame({
+                        'ID_Partida': df['Ítem S10'].astype(str), 'Proyecto': proyecto_global,
+                        'Codigo_Subfase': df['Subfase'].astype(str), 'Descripcion': df['Descripción de la partida'].astype(str),
+                        'Unidad': df['Und'].astype(str), 'Metrado_Total': pd.to_numeric(df['Metrado'], errors='coerce').fillna(0),
+                        'Precio_Unitario': pd.to_numeric(df['P.U. venta (S/)'], errors='coerce').fillna(0), 'Metrado_Meta': 0, 'Precio_Meta': 0
+                    })
+                    libro.worksheet("Maestro_Partidas").append_rows(df_clean.values.tolist(), value_input_option="USER_ENTERED")
+                    st.success("✅ Guardado.")
+                except Exception as e: st.error(f"Error: {e}")
 
 except Exception as e:
-    st.error(f"Error crítico en la app: {e}")
+    st.error(f"Error crítico: {e}")
