@@ -29,6 +29,7 @@ SHEET_ID = "1FDjwsTW5uP-XQNXdw5N8v8inn3WwWXM7uZYNBIof6u8"
 HOJAS_REQUERIDAS = {
     "Maestro_Proyectos": ["Nombre_Proyecto", "Presupuesto", "SPI", "CPI", "Avance_Plan", "Avance_Real", "EAC", "IP", "PPC"],
     "Usuarios_Roles": ["Email", "Nombre", "Rol", "Proyecto_Asignado", "Contrasena"],
+    "Insumos_Proyecto": ["Proyecto", "Fase", "Codigo", "Material", "Categoria", "Unidad", "Metrado", "Ppto_Unitario_Base", "Ppto_Base", "Meta_Unidad", "Meta_Total", "Stock_Minimo", "Registrado_Por", "Fecha_Carga"],
     "RS_Campo": ["Fecha", "Proyecto", "Fase", "Frente", "Partida", "Avance_Plan", "Avance_Real", "Cumplio", "Causa", "Responsable", "Comentario", "Registrado_Por"],
     "TH_Tareo": ["Fecha", "Proyecto", "Fase", "Frente", "Categoria", "HH_Plan", "HH_Real", "Costo_HH", "Comentario", "Registrado_Por"],
     "CS_Compras": ["Fecha", "Proyecto", "Fase", "Codigo_Req", "Descripcion", "Categoria", "Cantidad", "Unidad", "Monto_Presupuestado", "Monto_Real", "Estado", "Proveedor", "Registrado_Por", "Comentario"],
@@ -59,7 +60,7 @@ def convertir_numero_seguro(valor, defecto=0.0):
     try:
         if valor is None or pd.isna(valor):
             return defecto
-        txt = str(valor).replace(",", "").replace("S/", "").strip()
+        txt = str(valor).replace(",", "").replace("S/", "").replace("%", "").strip()
         if txt == "":
             return defecto
         return float(txt)
@@ -68,7 +69,7 @@ def convertir_numero_seguro(valor, defecto=0.0):
 
 
 # =========================================================================
-# ESTILOS CSS
+# ESTILOS CSS (mantenidos íntegros)
 # =========================================================================
 def local_css():
     st.markdown("""
@@ -106,7 +107,6 @@ def local_css():
         [data-testid="stAppViewContainer"] .main span,
         [data-testid="stAppViewContainer"] .main label { color: #f1f5f9 !important; }
 
-        /* SIDEBAR */
         [data-testid="stSidebar"] {
             background-color: #091326 !important;
             border-right: 1px solid rgba(255,255,255,0.10) !important;
@@ -169,7 +169,6 @@ def local_css():
             text-transform: uppercase !important; padding: 4px 2px !important;
         }
 
-        /* TOPBAR */
         .app-topbar {
             background: rgba(8,19,38,0.92); color: #ffffff;
             border: 1px solid rgba(255,255,255,0.14); border-radius: 10px; padding: 10px 16px;
@@ -213,7 +212,6 @@ def local_css():
         .page-title { font-size: 19px; font-weight: 800; color: #ffffff; margin: 2px 0 0 0; }
         .page-subtitle { font-size: 12px; color: #e2e8f0; }
 
-        /* TABS */
         [data-baseweb="tab-list"] {
             background-color: rgba(15,38,84,0.45) !important;
             border: 1px solid rgba(255,255,255,0.15) !important;
@@ -228,7 +226,6 @@ def local_css():
         [data-baseweb="tab-highlight"] { background-color: #38bdf8 !important; }
         [data-baseweb="tab-border"] { background-color: transparent !important; }
 
-        /* FORMS / INPUTS */
         div[data-testid="stForm"] {
             background: rgba(15,38,84,0.55) !important; padding: 20px 22px !important;
             border-radius: 16px !important; border: 1px solid rgba(255,255,255,0.16) !important;
@@ -276,6 +273,11 @@ def local_css():
             background-color: rgba(255,255,255,0.10) !important; color: #ffffff !important;
             border: 1px solid rgba(255,255,255,0.22) !important; border-radius: 8px !important;
             font-weight: 600 !important; font-size: 13px !important;
+        }
+        [data-testid="stDownloadButton"] > button {
+            background: linear-gradient(180deg, #0f766e 0%, #115e59 100%) !important;
+            color: #ffffff !important; border: 1px solid rgba(45,212,191,0.45) !important;
+            border-radius: 9px !important; font-weight: 700 !important; font-size: 13px !important;
         }
 
         [data-testid="stMetric"] {
@@ -476,7 +478,7 @@ def verificar_password(pass_guardado, pass_ingresado):
 
 
 # =========================================================================
-# DETECCIÓN Y NORMALIZACIÓN DEL PLAN DE FASES EXISTENTE
+# PLAN DE FASES EXISTENTE
 # =========================================================================
 def _buscar_columna(columnas, candidatos):
     mapa = {normalizar_texto(c): c for c in columnas}
@@ -492,35 +494,28 @@ def _buscar_columna(columnas, candidatos):
     return None
 
 
-@st.cache_data(ttl=180)
-def obtener_plan_fases(_libro):
-    """
-    Busca la hoja existente del plan de fases y devuelve un DataFrame estandarizado
-    sin modificar ni inventar fases.
-    """
+def detectar_hoja_fases(_libro):
     nombres_hojas = [ws.title for ws in _libro.worksheets()]
-    hoja_detectada = None
-
     for cand in HOJAS_CANDIDATAS_FASES:
         for h in nombres_hojas:
             if normalizar_texto(h) == normalizar_texto(cand):
-                hoja_detectada = h
-                break
-        if hoja_detectada:
-            break
+                return h
+    for h in nombres_hojas:
+        if h in ["Insumos_Proyecto", "Usuarios_Roles", "ETL_Logs"]:
+            continue
+        df_tmp = leer_tabla(_libro, h)
+        if df_tmp.empty:
+            continue
+        col_proy = _buscar_columna(df_tmp.columns, ["Proyecto", "Nombre_Proyecto", "Obra", "Proyecto_Obra"])
+        col_fase = _buscar_columna(df_tmp.columns, ["Fase", "Etapa", "Nombre_Fase", "Partida_Grupo"])
+        if col_proy and col_fase:
+            return h
+    return None
 
-    if not hoja_detectada:
-        # Escanear todas las hojas por columnas Proyecto + Fase/Etapa
-        for h in nombres_hojas:
-            df_tmp = leer_tabla(_libro, h)
-            if df_tmp.empty:
-                continue
-            col_proy = _buscar_columna(df_tmp.columns, ["Proyecto", "Nombre_Proyecto", "Obra", "Proyecto_Obra"])
-            col_fase = _buscar_columna(df_tmp.columns, ["Fase", "Etapa", "Nombre_Fase", "Partida_Grupo"])
-            if col_proy and col_fase:
-                hoja_detectada = h
-                break
 
+@st.cache_data(ttl=180)
+def obtener_plan_fases(_libro):
+    hoja_detectada = detectar_hoja_fases(_libro)
     if not hoja_detectada:
         return pd.DataFrame(), None
 
@@ -532,7 +527,7 @@ def obtener_plan_fases(_libro):
     col_fase = _buscar_columna(df_raw.columns, ["Fase", "Etapa", "Nombre_Fase", "Partida_Grupo"])
     col_orden = _buscar_columna(df_raw.columns, ["Orden", "Item", "Nro", "Secuencia"])
     col_peso = _buscar_columna(df_raw.columns, ["Peso_Pct", "Peso", "Participacion", "%_Peso"])
-    col_presup = _buscar_columna(df_raw.columns, ["Presupuesto_Fase", "Presupuesto", "Costo_Plan", "Monto_Presupuestado", "Costo_Presupuestado"])
+    col_presup = _buscar_columna(df_raw.columns, ["Presupuesto_Fase", "Presupuesto", "Ppto_Base", "Costo_Plan", "Monto_Presupuestado", "Costo_Presupuestado"])
     col_ingreso = _buscar_columna(df_raw.columns, ["Ingreso_Fase", "Ingreso", "Venta", "Valor_Venta", "Ingreso_Plan", "Precio_Venta"])
     col_costo_real = _buscar_columna(df_raw.columns, ["Costo_Real", "Costo_Incurrido", "Costo_Ejecutado", "Monto_Real", "Costo_Actual"])
     col_av_plan = _buscar_columna(df_raw.columns, ["Avance_Plan", "Avance_Programado"])
@@ -566,7 +561,6 @@ def obtener_fases_proyecto(_libro, proyecto):
     p_low = str(proyecto or "").strip().lower()
     df_p = df_plan[df_plan["Proyecto"].astype(str).str.strip().str.lower() == p_low].copy()
     if df_p.empty:
-        # Coincidencia parcial si el nombre en la hoja difiere levemente
         df_p = df_plan[df_plan["Proyecto"].astype(str).str.lower().str.contains(p_low[:18], regex=False)].copy()
     return df_p.reset_index(drop=True)
 
@@ -606,20 +600,21 @@ def actualizar_stock_kardex(libro, codigo_material, tipo_movimiento, cantidad):
         return False
 
 
+# =========================================================================
+# CÁLCULO DE RO (AHORA CRUZA INSUMOS_PROYECTO SI HACE FALTA)
+# =========================================================================
 def calcular_ro_fases(libro, proyecto):
-    """
-    Cruza el plan de fases existente del proyecto con los costos reales
-    registrados en Logística (CS_Compras + CS_Movimientos) y calcula el RO.
-    """
     df_fases = obtener_fases_proyecto(libro, proyecto)
     if df_fases.empty:
         return pd.DataFrame()
 
     df_cs = leer_tabla(libro, "CS_Compras")
     df_mov = leer_tabla(libro, "CS_Movimientos")
+    df_ins = leer_tabla(libro, "Insumos_Proyecto")
 
     proyecto_low = str(proyecto).strip().lower()
 
+    # 1. Costos reales de compras y salidas
     if not df_cs.empty and "Proyecto" in df_cs.columns and "Fase" in df_cs.columns:
         df_cs_p = df_cs[df_cs["Proyecto"].astype(str).str.strip().str.lower() == proyecto_low].copy()
         df_cs_p["Monto_Real_Num"] = pd.to_numeric(df_cs_p.get("Monto_Real", 0), errors="coerce").fillna(0.0)
@@ -635,12 +630,28 @@ def calcular_ro_fases(libro, proyecto):
     else:
         salidas_por_fase = {}
 
+    # 2. Presupuesto Base y Metrado desde Insumos_Proyecto si la hoja de fases no lo trae
+    ppto_insumos_fase = {}
+    meta_insumos_fase = {}
+    if not df_ins.empty and "Proyecto" in df_ins.columns and "Fase" in df_ins.columns:
+        df_ins_p = df_ins[df_ins["Proyecto"].astype(str).str.strip().str.lower() == proyecto_low].copy()
+        if not df_ins_p.empty:
+            df_ins_p["Ppto_Base_Num"] = pd.to_numeric(df_ins_p.get("Ppto_Base", 0), errors="coerce").fillna(0.0)
+            df_ins_p["Meta_Total_Num"] = pd.to_numeric(df_ins_p.get("Meta_Total", 0), errors="coerce").fillna(0.0)
+            ppto_insumos_fase = df_ins_p.groupby("Fase")["Ppto_Base_Num"].sum().to_dict()
+            meta_insumos_fase = df_ins_p.groupby("Fase")["Meta_Total_Num"].sum().to_dict()
+
     df_out = df_fases.copy()
+    df_out["Ppto_Insumos_Fase"] = df_out["Fase"].astype(str).map(ppto_insumos_fase).fillna(0.0)
+    df_out["Meta_Insumos_Fase"] = df_out["Fase"].astype(str).map(meta_insumos_fase).fillna(0.0)
+
+    df_out["Presupuesto_Fase"] = df_out.apply(
+        lambda r: r["Presupuesto_Fase"] if r["Presupuesto_Fase"] > 0 else r["Ppto_Insumos_Fase"], axis=1
+    )
     df_out["Costo_Logistica"] = df_out["Fase"].astype(str).map(compras_por_fase).fillna(0.0) + df_out["Fase"].astype(str).map(salidas_por_fase).fillna(0.0)
     df_out["Costo_Incurrido"] = df_out.apply(
         lambda r: r["Costo_Plan_Fase"] if r["Costo_Plan_Fase"] > 0 else r["Costo_Logistica"], axis=1
     )
-    # Si existe ingreso en el plan, usarlo; si no, estimar contra presupuesto/margen referencial
     df_out["Ingreso_Base"] = df_out.apply(
         lambda r: r["Ingreso_Fase"] if r["Ingreso_Fase"] > 0 else round(r["Presupuesto_Fase"] / 0.82, 2), axis=1
     )
@@ -731,6 +742,186 @@ def render_barras_svg(titulo, datos_pares, color="#38bdf8"):
             {filas_html if filas_html else '<div style="font-size:12.5px;color:#cbd5e1;">Sin datos para graficar.</div>'}
         </div>
     """, unsafe_allow_html=True)
+
+
+# =========================================================================
+# PROCESADORES DE ARCHIVOS: INSUMOS Y FASES
+# =========================================================================
+def detectar_columnas_insumos(df):
+    col_fase = _buscar_columna(df.columns, ["Fase", "Etapa", "Frente", "Zona"])
+    col_cod = _buscar_columna(df.columns, ["Codigo", "Codigo_Insumo", "SKU", "Item", "Cod"])
+    col_mat = _buscar_columna(df.columns, ["Material", "Descripcion", "Insumo", "Recurso", "Descripcion_Material"])
+    col_cat = _buscar_columna(df.columns, ["Categoria", "Rubro", "Familia", "Tipo"])
+    col_unid = _buscar_columna(df.columns, ["Unidad", "Und", "UM", "Uom"])
+    col_metrado = _buscar_columna(df.columns, ["Metrado", "Cantidad", "Metrado_Plan", "Cantidad_Plan", "Metrado_Base"])
+    col_ppto_u = _buscar_columna(df.columns, ["Ppto_Unitario_Base", "Precio_Unitario", "Ppto_Unitario", "Costo_Unitario_Base", "PU_Base", "Precio_Base"])
+    col_ppto_tot = _buscar_columna(df.columns, ["Ppto_Base", "Presupuesto_Base", "Monto_Base", "Ppto_Total", "Presupuesto", "Costo_Base"])
+    col_meta_u = _buscar_columna(df.columns, ["Meta_Unidad", "Precio_Meta", "Meta_Unitario", "Costo_Meta_Unit", "PU_Meta"])
+    col_meta_tot = _buscar_columna(df.columns, ["Meta_Total", "Meta", "Ppto_Meta", "Monto_Meta", "Presupuesto_Meta", "Meta_Costo", "Consumo_Meta"])
+    col_stock_min = _buscar_columna(df.columns, ["Stock_Minimo", "Stock_Min", "Minimo"])
+    return {
+        "fase": col_fase, "codigo": col_cod, "material": col_mat, "categoria": col_cat,
+        "unidad": col_unid, "metrado": col_metrado, "ppto_unit": col_ppto_u,
+        "ppto_base": col_ppto_tot, "meta_unit": col_meta_u, "meta_total": col_meta_tot,
+        "stock_min": col_stock_min
+    }
+
+
+def procesar_insumos_df(df_in, proyecto_forzado, fase_forzada, usuario):
+    cols = detectar_columnas_insumos(df_in)
+    if not cols["material"]:
+        raise ValueError("No se encontró la columna de Material/Descripción/Insumo en el archivo.")
+
+    df_tmp = df_in.copy()
+    filas = []
+    fecha_hoy = datetime.now().strftime("%Y-%m-%d %H:%M")
+
+    for idx, row in df_tmp.iterrows():
+        material = str(row.get(cols["material"], "")).strip()
+        if not material or material.lower() == "nan":
+            continue
+
+        fase_val = str(row.get(cols["fase"], "")).strip() if cols["fase"] else ""
+        if not fase_val or fase_val.lower() == "nan":
+            fase_val = fase_forzada
+
+        codigo = str(row.get(cols["codigo"], "")).strip() if cols["codigo"] else ""
+        if not codigo or codigo.lower() == "nan":
+            codigo = f"MAT-{idx+1:04d}"
+
+        categoria = str(row.get(cols["categoria"], "General")).strip() if cols["categoria"] else "General"
+        unidad = str(row.get(cols["unidad"], "und")).strip() if cols["unidad"] else "und"
+
+        metrado = convertir_numero_seguro(row.get(cols["metrado"], 0), 0.0) if cols["metrado"] else 0.0
+        ppto_u = convertir_numero_seguro(row.get(cols["ppto_unit"], 0), 0.0) if cols["ppto_unit"] else 0.0
+        ppto_base = convertir_numero_seguro(row.get(cols["ppto_base"], 0), 0.0) if cols["ppto_base"] else 0.0
+        if ppto_base <= 0 and metrado > 0 and ppto_u > 0:
+            ppto_base = round(metrado * ppto_u, 2)
+        if ppto_u <= 0 and metrado > 0 and ppto_base > 0:
+            ppto_u = round(ppto_base / metrado, 4)
+
+        meta_u = convertir_numero_seguro(row.get(cols["meta_unit"], 0), 0.0) if cols["meta_unit"] else 0.0
+        meta_total = convertir_numero_seguro(row.get(cols["meta_total"], 0), 0.0) if cols["meta_total"] else 0.0
+        if meta_total <= 0 and metrado > 0 and meta_u > 0:
+            meta_total = round(metrado * meta_u, 2)
+
+        stock_min = convertir_numero_seguro(row.get(cols["stock_min"], 0), 0.0) if cols["stock_min"] else 0.0
+
+        filas.append({
+            "Proyecto": proyecto_forzado,
+            "Fase": fase_val,
+            "Codigo": codigo,
+            "Material": material,
+            "Categoria": categoria,
+            "Unidad": unidad,
+            "Metrado": metrado,
+            "Ppto_Unitario_Base": ppto_u,
+            "Ppto_Base": ppto_base,
+            "Meta_Unidad": meta_u,
+            "Meta_Total": meta_total,
+            "Stock_Minimo": stock_min,
+            "Registrado_Por": usuario,
+            "Fecha_Carga": fecha_hoy
+        })
+
+    return pd.DataFrame(filas)
+
+
+def detectar_columnas_fases(df):
+    col_proy = _buscar_columna(df.columns, ["Proyecto", "Nombre_Proyecto", "Obra", "Proyecto_Obra"])
+    col_fase = _buscar_columna(df.columns, ["Fase", "Etapa", "Nombre_Fase", "Partida_Grupo"])
+    col_orden = _buscar_columna(df.columns, ["Orden", "Item", "Nro", "Secuencia"])
+    col_peso = _buscar_columna(df.columns, ["Peso_Pct", "Peso", "Participacion", "%_Peso"])
+    col_ppto = _buscar_columna(df.columns, ["Presupuesto_Fase", "Presupuesto", "Ppto_Base", "Costo_Plan", "Monto_Presupuestado"])
+    col_ing = _buscar_columna(df.columns, ["Ingreso_Fase", "Ingreso", "Venta", "Valor_Venta", "Ingreso_Plan"])
+    col_av_p = _buscar_columna(df.columns, ["Avance_Plan", "Avance_Programado"])
+    col_av_r = _buscar_columna(df.columns, ["Avance_Real", "Avance_Ejecutado"])
+    col_resp = _buscar_columna(df.columns, ["Responsable", "Ingeniero", "Residente"])
+    col_est = _buscar_columna(df.columns, ["Estado", "Situacion"])
+    return {
+        "proyecto": col_proy, "fase": col_fase, "orden": col_orden, "peso": col_peso,
+        "ppto": col_ppto, "ingreso": col_ing, "av_plan": col_av_p, "av_real": col_av_r,
+        "resp": col_resp, "estado": col_est
+    }
+
+
+def guardar_fases_proyecto(libro, df_fases, proyecto_forzado, modo, usuario):
+    cols = detectar_columnas_fases(df_fases)
+    if not cols["fase"]:
+        raise ValueError("No se encontró la columna de Fase/Etapa en el archivo.")
+
+    hoja_destino = detectar_hoja_fases(libro)
+    if not hoja_destino:
+        hoja_destino = "Maestro_Fases"
+        ws_dest = obtener_o_crear_hoja(libro, hoja_destino, HOJAS_REQUERIDAS["Maestro_Fases"] if "Maestro_Fases" in HOJAS_REQUERIDAS else ["Proyecto", "Fase", "Orden", "Peso_Pct", "Presupuesto_Fase", "Ingreso_Fase", "Avance_Plan", "Avance_Real", "Responsable", "Estado"])
+    else:
+        ws_dest = obtener_o_crear_hoja(libro, hoja_destino)
+
+    encabezados_dest = ws_dest.row_values(1)
+    if not encabezados_dest:
+        encabezados_dest = ["Proyecto", "Fase", "Orden", "Peso_Pct", "Presupuesto_Fase", "Ingreso_Fase", "Avance_Plan", "Avance_Real", "Responsable", "Estado"]
+        ws_dest.append_row(encabezados_dest)
+
+    nuevas_filas = []
+    df_tmp = df_fases.copy()
+    for idx, row in df_tmp.iterrows():
+        fase_val = str(row.get(cols["fase"], "")).strip()
+        if not fase_val or fase_val.lower() == "nan":
+            continue
+
+        proy_val = str(row.get(cols["proyecto"], "")).strip() if cols["proyecto"] else ""
+        if not proy_val or proy_val.lower() == "nan":
+            proy_val = proyecto_forzado
+
+        nuevas_filas.append({
+            "Proyecto": proy_val,
+            "Fase": fase_val,
+            "Orden": pd.to_numeric(pd.Series([row.get(cols["orden"], idx + 1) if cols["orden"] else idx + 1]), errors="coerce").fillna(idx + 1).iloc[0] if cols["orden"] else idx + 1,
+            "Peso_Pct": convertir_numero_seguro(row.get(cols["peso"], 0), 0.0) if cols["peso"] else 0.0,
+            "Presupuesto_Fase": convertir_numero_seguro(row.get(cols["ppto"], 0), 0.0) if cols["ppto"] else 0.0,
+            "Ingreso_Fase": convertir_numero_seguro(row.get(cols["ingreso"], 0), 0.0) if cols["ingreso"] else 0.0,
+            "Avance_Plan": convertir_numero_seguro(row.get(cols["av_plan"], 0), 0.0) if cols["av_plan"] else 0.0,
+            "Avance_Real": convertir_numero_seguro(row.get(cols["av_real"], 0), 0.0) if cols["av_real"] else 0.0,
+            "Responsable": str(row.get(cols["resp"], "")).strip() if cols["resp"] else "",
+            "Estado": str(row.get(cols["estado"], "Activa")).strip() if cols["estado"] else "Activa"
+        })
+
+    if not nuevas_filas:
+        raise ValueError("El archivo no contiene filas de fases válidas.")
+
+    df_nuevas = pd.DataFrame(nuevas_filas)
+
+    if modo == "Reemplazar fases del proyecto":
+        registros_actuales = ws_dest.get_all_records()
+        encabezados_actuales = ws_dest.row_values(1)
+        if registros_actuales and encabezados_actuales:
+            col_proy_actual = _buscar_columna(encabezados_actuales, ["Proyecto", "Nombre_Proyecto", "Obra"])
+            proy_low = str(proyecto_forzado).strip().lower()
+            conservar = []
+            for reg in registros_actuales:
+                val_proy = str(reg.get(col_proy_actual, "")).strip().lower() if col_proy_actual else ""
+                if val_proy != proy_low:
+                    conservar.append([reg.get(h, "") for h in encabezados_actuales])
+
+            ws_dest.clear()
+            ws_dest.append_row(encabezados_actuales)
+
+            for fila in conservar:
+                ws_dest.append_row(["" if v is None else str(v) for v in fila])
+        else:
+            ws_dest.append_row(encabezados_dest)
+
+        for _, r in df_nuevas.iterrows():
+            fila = ["" if r.get(h) is None else str(r.get(h, "")) for h in encabezados_actuales]
+            ws_dest.append_row(fila)
+
+        return len(df_nuevas), hoja_destino
+
+    else:
+        for _, r in df_nuevas.iterrows():
+            fila = ["" if r.get(h) is None else str(r.get(h, "")) for h in encabezados_dest]
+            ws_dest.append_row(fila)
+        return len(df_nuevas), hoja_destino
 
 
 # =========================================================================
@@ -874,6 +1065,7 @@ try:
         menu_boton("🏠 Inicio / Tablero", "btn_home_pmo", "Home")
         with st.sidebar.expander("ADMINISTRACION", expanded=False):
             menu_boton("Carga de Excel (ETL)", "btn_carga", "admin_carga")
+            menu_boton("Carga de Insumos y Fases", "btn_carga_ins", "carga_insumos")
         with st.sidebar.expander("ALMACEN Y LOGISTICA", expanded=True):
             menu_boton("📊 Panel Logística", "btn_log_panel", "log_panel")
             menu_boton("📝 Requerimientos y Compras", "btn_log_compras", "log_compras")
@@ -888,6 +1080,7 @@ try:
     elif es_logistica:
         with st.sidebar.expander("ALMACEN Y LOGISTICA", expanded=True):
             menu_boton("📊 Panel Logística (Inicio)", "btn_log_panel", "log_panel")
+            menu_boton("📥 Carga de Insumos y Fases", "btn_carga_ins_log", "carga_insumos")
             menu_boton("📝 Requerimientos y Compras", "btn_log_compras", "log_compras")
             menu_boton("📦 Inventario y Stock", "btn_log_stock", "log_stock")
             menu_boton("🔄 Movimientos / Kardex", "btn_log_kardex", "log_kardex")
@@ -907,6 +1100,7 @@ try:
     mapa_titulos = {
         "Home": ("Tablero Ejecutivo", "Control de cartera inmobiliaria y avance de obras"),
         "admin_carga": ("Carga de Excel (ETL)", "Importación y actualización de tablas maestras"),
+        "carga_insumos": ("Carga de Insumos y Fases", "Subida de Excel de insumos consolidados (metrado, ppto base, meta) y fases del proyecto"),
         "plan_rs": ("Reporte Diario (RS)", "Registro de avance en campo y cálculo de PPC"),
         "plan_th": ("Tareo (TH)", "Control de horas hombre y productividad ISP"),
         "log_panel": ("Panel Logística", "Dashboard de stocks, costos incurridos y RO por fase (según plan vigente)"),
@@ -960,7 +1154,7 @@ try:
                 key=f"sel_fase_operativa_{proy_sel}"
             )
         else:
-            st.warning(f"No se encontraron fases en el plan para `{proy_sel}`. Verifica la hoja de fases o los nombres de columna.")
+            st.warning(f"No se encontraron fases en el plan para `{proy_sel}`. Cárgalas en 'Carga de Insumos y Fases'.")
             fase_sel = "Sin Fase"
         return proy_sel, fase_sel, df_fases_p
 
@@ -997,6 +1191,191 @@ try:
                 st.error(f"No se encontró '{nombre_archivo_html}' en el repositorio.")
             except Exception as e:
                 st.error(f"Error al cargar el Tablero: {e}")
+
+    # =========================================================================
+    # NUEVA VISTA: CARGA DE INSUMOS Y FASES (EXCEL)
+    # =========================================================================
+    elif pagina == "carga_insumos":
+        st.markdown("### 📥 Carga de Insumos Consolidados y Fases del Proyecto")
+        st.markdown("Sube dos archivos Excel: **(1)** Insumos consolidados del proyecto (metrado, ppto base, meta) y **(2)** Fases de ese proyecto. Todo se asocia a `Proyecto → Fase` para el cálculo del RO.")
+
+        hoja_fases_actual = detectar_hoja_fases(libro)
+        if hoja_fases_actual:
+            st.info(f"📌 Plan de fases detectado en la hoja existente: `{hoja_fases_actual}`. Al cargar las fases se respetará este plan.")
+        else:
+            st.warning("No se detectó hoja de fases existente. Al cargar el archivo se creará `Maestro_Fases`.")
+
+        tab1, tab2, tab3 = st.tabs([
+            "📦 1. Insumos Consolidados (Metrado / Ppto Base / Meta)",
+            "🧩 2. Fases del Proyecto",
+            "📋 3. Insumos Cargados"
+        ])
+
+        # ---------------- TAB 1: INSUMOS ----------------
+        with tab1:
+            st.markdown("#### Archivo Excel de Insumos Consolidados")
+            st.caption("Columnas recomendadas: `Codigo`, `Material`, `Categoria`, `Unidad`, `Metrado`, `Ppto_Unitario_Base` (o `Ppto_Base`), `Meta_Total` (o `Meta`), `Stock_Minimo`. Opcional: columna `Fase`.")
+
+            # Plantilla descargable
+            plantilla_ins = pd.DataFrame([
+                {"Codigo": "MAT-001", "Material": "Cemento Portland Tipo I", "Categoria": "Concreto", "Unidad": "bolsa", "Fase": "2. Cimentación y Estructuras", "Metrado": 1200.0, "Ppto_Unitario_Base": 28.5, "Ppto_Base": 34200.0, "Meta_Total": 31500.0, "Stock_Minimo": 50.0},
+                {"Codigo": "MAT-002", "Material": "Fierro Corrugado 1/2\"", "Categoria": "Acero", "Unidad": "und", "Fase": "2. Cimentación y Estructuras", "Metrado": 450.0, "Ppto_Unitario_Base": 34.0, "Ppto_Base": 15300.0, "Meta_Total": 14500.0, "Stock_Minimo": 20.0},
+                {"Codigo": "MAT-003", "Material": "Ladrillo King Kong", "Categoria": "Acabados", "Unidad": "millar", "Fase": "3. Albañilería y Muros", "Metrado": 80.0, "Ppto_Unitario_Base": 420.0, "Ppto_Base": 33600.0, "Meta_Total": 32000.0, "Stock_Minimo": 5.0},
+            ])
+            buf_ins = io.BytesIO()
+            with pd.ExcelWriter(buf_ins, engine="openpyxl") as writer:
+                plantilla_ins.to_excel(writer, index=False, sheet_name="Insumos")
+            st.download_button(
+                "⬇️ Descargar plantilla Excel de Insumos",
+                data=buf_ins.getvalue(),
+                file_name="plantilla_insumos_proyecto.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                key="dl_plantilla_insumos"
+            )
+
+            proy_ins_sel = st.selectbox(
+                "Proyecto al que pertenecen los insumos",
+                lista_todos_proyectos if lista_todos_proyectos else ["Obra General"],
+                key="proy_ins_sel"
+            )
+            df_fases_proy_ins = obtener_fases_proyecto(libro, proy_ins_sel)
+            fases_proy_ins_list = df_fases_proy_ins["Fase"].dropna().astype(str).tolist() if not df_fases_proy_ins.empty else []
+            fase_default_ins = st.selectbox(
+                "Fase por defecto (si el Excel no trae columna Fase)",
+                fases_proy_ins_list if fases_proy_ins_list else ["Sin Fase"],
+                key="fase_default_ins"
+            )
+
+            archivo_ins = st.file_uploader("Sube Excel/CSV de Insumos consolidados", type=["xlsx", "xls", "csv"], key="up_insumos")
+            modo_ins = st.radio(
+                "Modo de carga de insumos",
+                ["Reemplazar insumos del proyecto seleccionado", "Añadir insumos al final"],
+                horizontal=True,
+                key="modo_ins"
+            )
+
+            if archivo_ins is not None:
+                try:
+                    df_ins_up = pd.read_csv(archivo_ins) if archivo_ins.name.lower().endswith(".csv") else pd.read_excel(archivo_ins)
+                    st.markdown("**Vista previa del archivo:**")
+                    st.dataframe(df_ins_up.head(15), use_container_width=True)
+                    df_proc = procesar_insumos_df(df_ins_up, proy_ins_sel, fase_default_ins, email_actual or nombre_actual)
+                    st.caption(f"Filas válidas detectadas: **{len(df_proc)}** | Ppto Base total: **S/ {df_proc['Ppto_Base'].sum():,.2f}** | Meta total: **S/ {df_proc['Meta_Total'].sum():,.2f}**")
+
+                    if st.button("💾 Guardar Insumos en Google Sheets", key="btn_save_insumos"):
+                        ws_ins = obtener_o_crear_hoja(libro, "Insumos_Proyecto", HOJAS_REQUERIDAS["Insumos_Proyecto"])
+                        encabezados_ins = ws_ins.row_values(1)
+                        if not encabezados_ins:
+                            encabezados_ins = HOJAS_REQUERIDAS["Insumos_Proyecto"]
+                            ws_ins.append_row(encabezados_ins)
+
+                        if modo_ins == "Reemplazar insumos del proyecto seleccionado":
+                            registros_act = ws_ins.get_all_records()
+                            proy_low = str(proy_ins_sel).strip().lower()
+                            conservar = [
+                                [reg.get(h, "") for h in encabezados_ins]
+                                for reg in registros_act
+                                if str(reg.get("Proyecto", "")).strip().lower() != proy_low
+                            ]
+                            ws_ins.clear()
+                            ws_ins.append_row(encabezados_ins)
+                            for f in conservar:
+                                ws_ins.append_row(["" if v is None else str(v) for v in f])
+
+                        for _, r in df_proc.iterrows():
+                            ws_ins.append_row(["" if r.get(h) is None else str(r.get(h, "")) for h in encabezados_ins])
+
+                        agregar_registro(libro, "ETL_Logs", {
+                            "Fecha_Hora": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                            "Usuario": email_actual or nombre_actual,
+                            "Hoja": "Insumos_Proyecto", "Modo": modo_ins,
+                            "Filas": len(df_proc), "Estado": "OK"
+                        })
+                        st.cache_data.clear()
+                        st.success(f"✅ Se guardaron {len(df_proc)} insumos para `{proy_ins_sel}`.")
+                        st.rerun()
+                except Exception as e:
+                    st.error(f"Error procesando insumos: {e}")
+
+        # ---------------- TAB 2: FASES ----------------
+        with tab2:
+            st.markdown("#### Archivo Excel de Fases del Proyecto")
+            st.caption("Columnas recomendadas: `Proyecto`, `Fase` (obligatoria), `Orden`, `Peso_Pct`, `Presupuesto_Fase`, `Ingreso_Fase`, `Avance_Plan`, `Avance_Real`, `Responsable`, `Estado`.")
+
+            plantilla_fases = pd.DataFrame([
+                {"Proyecto": "Edificio Almare", "Fase": "1. Preliminares y Mov. Tierras", "Orden": 1, "Peso_Pct": 8.0, "Presupuesto_Fase": 160000.0, "Ingreso_Fase": 195000.0, "Avance_Plan": 100.0, "Avance_Real": 95.0, "Responsable": "Ing. Residente", "Estado": "Activa"},
+                {"Proyecto": "Edificio Almare", "Fase": "2. Cimentación y Estructuras", "Orden": 2, "Peso_Pct": 27.0, "Presupuesto_Fase": 540000.0, "Ingreso_Fase": 658000.0, "Avance_Plan": 60.0, "Avance_Real": 52.0, "Responsable": "Ing. Estructuras", "Estado": "Activa"},
+                {"Proyecto": "Edificio Almare", "Fase": "3. Albañilería y Muros", "Orden": 3, "Peso_Pct": 18.0, "Presupuesto_Fase": 360000.0, "Ingreso_Fase": 439000.0, "Avance_Plan": 20.0, "Avance_Real": 15.0, "Responsable": "Ing. Producción", "Estado": "Activa"},
+            ])
+            buf_fases = io.BytesIO()
+            with pd.ExcelWriter(buf_fases, engine="openpyxl") as writer:
+                plantilla_fases.to_excel(writer, index=False, sheet_name="Fases")
+            st.download_button(
+                "⬇️ Descargar plantilla Excel de Fases",
+                data=buf_fases.getvalue(),
+                file_name="plantilla_fases_proyecto.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                key="dl_plantilla_fases"
+            )
+
+            proy_fase_sel = st.selectbox(
+                "Proyecto al que pertenecen las fases",
+                lista_todos_proyectos if lista_todos_proyectos else ["Obra General"],
+                key="proy_fase_sel"
+            )
+            archivo_fases = st.file_uploader("Sube Excel/CSV de Fases del proyecto", type=["xlsx", "xls", "csv"], key="up_fases")
+            modo_fases = st.radio(
+                "Modo de carga de fases",
+                ["Reemplazar fases del proyecto", "Añadir fases al final"],
+                horizontal=True,
+                key="modo_fases"
+            )
+
+            if archivo_fases is not None:
+                try:
+                    df_fases_up = pd.read_csv(archivo_fases) if archivo_fases.name.lower().endswith(".csv") else pd.read_excel(archivo_fases)
+                    st.markdown("**Vista previa del archivo de fases:**")
+                    st.dataframe(df_fases_up.head(15), use_container_width=True)
+
+                    if st.button("💾 Guardar Fases en el Plan del Proyecto", key="btn_save_fases"):
+                        n_fases, hoja_usada = guardar_fases_proyecto(
+                            libro, df_fases_up, proy_fase_sel, modo_fases, email_actual or nombre_actual
+                        )
+                        agregar_registro(libro, "ETL_Logs", {
+                            "Fecha_Hora": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                            "Usuario": email_actual or nombre_actual,
+                            "Hoja": hoja_usada, "Modo": modo_fases,
+                            "Filas": n_fases, "Estado": "OK"
+                        })
+                        st.cache_data.clear()
+                        st.success(f"✅ Se guardaron {n_fases} fases para `{proy_fase_sel}` en la hoja `{hoja_usada}`.")
+                        st.rerun()
+                except Exception as e:
+                    st.error(f"Error procesando fases: {e}")
+
+        # ---------------- TAB 3: CONSULTA INSUMOS CARGADOS ----------------
+        with tab3:
+            st.markdown("#### Insumos cargados por Proyecto y Fase")
+            df_ins_all = leer_tabla(libro, "Insumos_Proyecto")
+            if df_ins_all.empty:
+                st.info("Aún no hay insumos cargados en `Insumos_Proyecto`.")
+            else:
+                proys_ins_disp = df_ins_all["Proyecto"].dropna().astype(str).unique().tolist() if "Proyecto" in df_ins_all.columns else []
+                proy_filtro_ins = st.selectbox("Filtrar por Proyecto", ["Todos"] + proys_ins_disp, key="filtro_ins_tab3")
+                df_ins_v = df_ins_all if proy_filtro_ins == "Todos" else df_ins_all[df_ins_all["Proyecto"].astype(str) == proy_filtro_ins]
+
+                if not df_ins_v.empty:
+                    ppto_base_tot = pd.to_numeric(df_ins_v.get("Ppto_Base", 0), errors="coerce").fillna(0).sum()
+                    meta_tot = pd.to_numeric(df_ins_v.get("Meta_Total", 0), errors="coerce").fillna(0).sum()
+                    metrado_tot = pd.to_numeric(df_ins_v.get("Metrado", 0), errors="coerce").fillna(0).sum()
+
+                    c1, c2, c3, c4 = st.columns(4)
+                    c1.metric("Insumos", len(df_ins_v))
+                    c2.metric("Metrado Total", f"{metrado_tot:,.2f}")
+                    c3.metric("Ppto Base Total", f"S/ {ppto_base_tot:,.2f}")
+                    c4.metric("Meta Total", f"S/ {meta_tot:,.2f}")
+
+                    st.dataframe(df_ins_v, use_container_width=True)
 
     # =========================================================================
     # VISTA RS
@@ -1089,7 +1468,7 @@ try:
 
         df_ro = calcular_ro_fases(libro, proy_analisis)
         if df_ro.empty:
-            st.warning(f"No se encontraron fases registradas en el plan para `{proy_analisis}`. Revisa la hoja de fases existente.")
+            st.warning(f"No se encontraron fases registradas en el plan para `{proy_analisis}`. Cárgalas en 'Carga de Insumos y Fases'.")
         else:
             fase_analisis = st.selectbox(
                 "Filtrar por Fase del plan vigente",
@@ -1101,6 +1480,7 @@ try:
             presup_tot = df_ro_v["Presupuesto_Fase"].sum()
             ingreso_tot = df_ro_v["Ingreso_Base"].sum()
             costo_tot = df_ro_v["Costo_Incurrido"].sum()
+            meta_tot = df_ro_v.get("Meta_Insumos_Fase", pd.Series([0])).sum()
             ro_s_tot = ingreso_tot - costo_tot
             ro_pct_tot = round((ro_s_tot / ingreso_tot) * 100, 1) if ingreso_tot > 0 else 0.0
             desv_pct_tot = round(((costo_tot / presup_tot) - 1.0) * 100, 1) if presup_tot > 0 else 0.0
@@ -1124,9 +1504,9 @@ try:
                         <div class="alm-kpi-sub">Desviación vs Presup: {desv_pct_tot:+.1f}%</div>
                     </div>
                     <div class="alm-kpi">
-                        <div class="alm-kpi-label">Ingreso / Valor Asignado</div>
-                        <div class="alm-kpi-val">S/ {ingreso_tot:,.2f}</div>
-                        <div class="alm-kpi-sub">Presupuesto Fase: S/ {presup_tot:,.2f}</div>
+                        <div class="alm-kpi-label">Ppto Base / Ingreso</div>
+                        <div class="alm-kpi-val">S/ {presup_tot:,.2f}</div>
+                        <div class="alm-kpi-sub">Ingreso Base: S/ {ingreso_tot:,.2f} · Meta: S/ {meta_tot:,.2f}</div>
                     </div>
                     <div class="alm-kpi">
                         <div class="alm-kpi-label">RO Estimado</div>
@@ -1166,12 +1546,24 @@ try:
                     pares_est = []
                 render_barras_svg("📌 Requerimientos por Estado", pares_est, color="#fbbf24")
 
-            st.markdown("#### Semáforo Financiero y RO por Fase (según plan vigente)")
-            cols_show = [c for c in ["Fase", "Peso_Pct", "Presupuesto_Fase", "Ingreso_Base", "Costo_Incurrido", "Costo_Logistica", "Desviacion_S/", "Desviacion_Pct", "RO_S/", "RO_Pct", "Semaforo_RO"] if c in df_ro.columns]
+            st.markdown("#### Semáforo Financiero y RO por Fase (según plan vigente + insumos)")
+            cols_show = [c for c in ["Fase", "Peso_Pct", "Presupuesto_Fase", "Ppto_Insumos_Fase", "Meta_Insumos_Fase", "Ingreso_Base", "Costo_Incurrido", "Costo_Logistica", "Desviacion_S/", "Desviacion_Pct", "RO_S/", "RO_Pct", "Semaforo_RO"] if c in df_ro.columns]
             st.dataframe(df_ro[cols_show], use_container_width=True)
 
+            df_ins_proy = leer_tabla(libro, "Insumos_Proyecto")
+            if not df_ins_proy.empty and "Proyecto" in df_ins_proy.columns:
+                df_ip = df_ins_proy[df_ins_proy["Proyecto"].astype(str).str.strip().str.lower() == str(proy_analisis).strip().lower()]
+                if not df_ip.empty:
+                    with st.expander("📦 Resumen de Insumos (Metrado / Ppto Base / Meta) del proyecto", expanded=False):
+                        df_ip["Ppto_Base_Num"] = pd.to_numeric(df_ip.get("Ppto_Base", 0), errors="coerce").fillna(0)
+                        df_ip["Meta_Total_Num"] = pd.to_numeric(df_ip.get("Meta_Total", 0), errors="coerce").fillna(0)
+                        if "Categoria" in df_ip.columns:
+                            ag_cat = df_ip.groupby("Categoria")[["Ppto_Base_Num", "Meta_Total_Num"]].sum().reset_index().sort_values("Ppto_Base_Num", ascending=False)
+                            st.dataframe(ag_cat, use_container_width=True)
+                        st.dataframe(df_ip.head(50), use_container_width=True)
+
     # =========================================================================
-    # SUBMÓDULO: REQUERIMIENTOS Y COMPRAS
+    # SUBMÓDULOS DE ALMACÉN (mantenidos íntegros)
     # =========================================================================
     elif pagina == "log_compras":
         st.markdown("### 📝 Requerimientos y Compras")
@@ -1215,9 +1607,6 @@ try:
         else:
             st.info("Sin registros aún.")
 
-    # =========================================================================
-    # SUBMÓDULO: INVENTARIO Y STOCK
-    # =========================================================================
     elif pagina == "log_stock":
         st.markdown("### 📦 Inventario y Stock")
         df_stock = leer_tabla(libro, "Inventario_Stock")
@@ -1261,9 +1650,6 @@ try:
         else:
             st.info("Sin materiales en inventario.")
 
-    # =========================================================================
-    # SUBMÓDULO: MOVIMIENTOS / KARDEX
-    # =========================================================================
     elif pagina == "log_kardex":
         st.markdown("### 🔄 Movimientos / Kardex")
         df_mov = leer_tabla(libro, "CS_Movimientos")
@@ -1308,9 +1694,6 @@ try:
         else:
             st.info("Sin movimientos registrados.")
 
-    # =========================================================================
-    # SUBMÓDULO: RECEPCIÓN Y CALIDAD
-    # =========================================================================
     elif pagina == "log_recepcion":
         st.markdown("### ✅ Recepción y Control de Calidad")
         df_rec = leer_tabla(libro, "CS_Recepciones")
@@ -1349,9 +1732,6 @@ try:
         else:
             st.info("Sin recepciones registradas.")
 
-    # =========================================================================
-    # SUBMÓDULO: REPORTES Y EXPORTACIÓN
-    # =========================================================================
     elif pagina == "log_reportes":
         st.markdown("### 📑 Reportes y Exportación (CSV / Excel)")
         proy_op, fase_op, _ = resolver_proyecto_y_fase(permitir_todas=True)
@@ -1360,6 +1740,7 @@ try:
         df_stock = leer_tabla(libro, "Inventario_Stock")
         df_mov = leer_tabla(libro, "CS_Movimientos")
         df_rec = leer_tabla(libro, "CS_Recepciones")
+        df_ins = leer_tabla(libro, "Insumos_Proyecto")
         df_ro = calcular_ro_fases(libro, proy_op)
 
         tipo_reporte = st.selectbox(
@@ -1369,7 +1750,8 @@ try:
                 "2. Requerimientos y Compras (CS)",
                 "3. Inventario y Stock Valorizado",
                 "4. Movimientos / Kardex",
-                "5. Recepciones y Calidad"
+                "5. Recepciones y Calidad",
+                "6. Insumos Consolidados (Metrado / Ppto Base / Meta)"
             ]
         )
 
@@ -1386,6 +1768,8 @@ try:
             df_exp = df_mov
         elif tipo_reporte.startswith("5"):
             df_exp = df_rec
+        elif tipo_reporte.startswith("6"):
+            df_exp = df_ins
 
         if not df_exp.empty:
             if "Proyecto" in df_exp.columns and proyecto_global not in ["📦 Todas las Obras", "📊 Portafolio Global (Todos)"]:
@@ -1406,10 +1790,11 @@ try:
             st.info("No hay datos disponibles para el reporte seleccionado.")
 
     # =========================================================================
-    # VISTA ADMINISTRACIÓN / ETL
+    # VISTA ADMINISTRACIÓN / ETL GENÉRICO
     # =========================================================================
     elif pagina == "admin_carga":
         st.markdown("### 📥 Carga Masiva de Datos (ETL) a Google Sheets")
+        st.info("💡 Para cargar Insumos consolidados y Fases del proyecto usa la opción **'Carga de Insumos y Fases'** en el menú Administración.")
         with st.expander("📌 Estructura de columnas esperadas por hoja", expanded=False):
             for hoja, cols in HOJAS_REQUERIDAS.items():
                 st.markdown(f"- **`{hoja}`**: `{', '.join(cols)}`")
