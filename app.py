@@ -17,7 +17,6 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# Configuración de marca y dominio de correo
 DOMINIO_CORREO = "@sembra.com"
 CORREO_SOPORTE = "sistemas@sembra.com"
 TITULO_SISTEMA = "SISTEMA INTEGRAL DE EJECUCIÓN DE OBRAS"
@@ -100,7 +99,7 @@ def login_dm_css():
         .block-container {
             max-width: 430px !important;
             margin: 0 auto !important;
-            padding-top: 5vh !important;
+            padding-top: 6vh !important;
             padding-bottom: 2rem !important;
             padding-left: 1rem !important;
             padding-right: 1rem !important;
@@ -117,19 +116,19 @@ def login_dm_css():
             display: flex;
             justify-content: center;
             align-items: center;
-            margin-bottom: 12px;
+            margin-bottom: 10px;
         }
         .dm-logo-img {
-            max-width: 250px;
-            max-height: 95px;
-            width: auto;
-            height: auto;
-            object-fit: contain;
-            /* Convierte el logo a blanco para que resalte sobre el azul */
-            filter: brightness(0) invert(1);
+            height: 58px !important;
+            width: auto !important;
+            max-width: 220px !important;
+            object-fit: contain !important;
+            /* Convierte fondo blanco + letras negras a fondo transparente + letras blancas */
+            filter: invert(1) !important;
+            mix-blend-mode: screen !important;
         }
         .dm-logo-fallback {
-            font-size: 42px;
+            font-size: 40px;
             font-weight: 800;
             letter-spacing: 2px;
             color: #ffffff;
@@ -142,7 +141,7 @@ def login_dm_css():
             text-transform: uppercase;
         }
 
-        /* Tarjeta Glassmorphism sobreescribiendo el form de local_css */
+        /* Tarjeta Glassmorphism */
         div[data-testid="stForm"] {
             background: rgba(34, 72, 136, 0.42) !important;
             border: 1px solid rgba(255, 255, 255, 0.16) !important;
@@ -187,45 +186,88 @@ def login_dm_css():
             background: rgba(255, 255, 255, 0.14);
         }
 
-        /* Inputs */
-        [data-testid="stForm"] div[data-baseweb="input"],
-        [data-testid="stForm"] div[data-baseweb="base-input"] {
-            background-color: rgba(255, 255, 255, 0.08) !important;
-            border: 1px solid rgba(255, 255, 255, 0.16) !important;
+        /* Inputs (compatible con versiones nuevas y antiguas de Streamlit) */
+        [data-testid="stForm"] [data-testid="stTextInputRootElement"],
+        [data-testid="stForm"] [data-baseweb="input"] {
+            background-color: rgba(255, 255, 255, 0.10) !important;
+            background: rgba(255, 255, 255, 0.10) !important;
+            border: 1px solid rgba(255, 255, 255, 0.22) !important;
             border-radius: 9px !important;
+            box-shadow: none !important;
+            overflow: hidden !important;
         }
+
+        [data-testid="stForm"] [data-testid="stTextInputRootElement"] > div,
+        [data-testid="stForm"] [data-baseweb="base-input"],
+        [data-testid="stForm"] [data-baseweb="input"] > div,
         [data-testid="stForm"] input {
             background-color: transparent !important;
+            background: transparent !important;
+            border: none !important;
+            box-shadow: none !important;
             color: #ffffff !important;
-            -webkit-text-fill-color: #ffffff !important;
-            font-size: 14px !important;
-            padding: 11px 14px !important;
-        }
-        [data-testid="stForm"] input::placeholder {
-            color: rgba(255, 255, 255, 0.62) !important;
-            -webkit-text-fill-color: rgba(255, 255, 255, 0.62) !important;
-        }
-        [data-testid="stForm"] input:-webkit-autofill {
-            -webkit-box-shadow: 0 0 0 1000px #1c3f78 inset !important;
             -webkit-text-fill-color: #ffffff !important;
         }
 
-        /* Botón Ingresar */
+        [data-testid="stForm"] input {
+            font-size: 14px !important;
+            padding: 11px 14px !important;
+            caret-color: #ffffff !important;
+        }
+
+        [data-testid="stForm"] input::placeholder {
+            color: rgba(255, 255, 255, 0.65) !important;
+            -webkit-text-fill-color: rgba(255, 255, 255, 0.65) !important;
+        }
+
+        [data-testid="stForm"] [data-testid="stTextInputRootElement"]:focus-within,
+        [data-testid="stForm"] [data-baseweb="input"]:focus-within {
+            border-color: #38bdf8 !important;
+            box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.25) !important;
+        }
+
+        /* Icono del ojo en contraseña */
+        [data-testid="stForm"] [data-testid="stTextInputRootElement"] button {
+            background: transparent !important;
+            background-color: transparent !important;
+            border: none !important;
+            box-shadow: none !important;
+            color: rgba(255, 255, 255, 0.75) !important;
+        }
+
+        /* Botón Ingresar (compatible con nuevas versiones de Streamlit) */
+        [data-testid="stFormSubmitButton"] > button,
+        [data-testid="stForm"] .stFormSubmitButton > button,
         [data-testid="stForm"] button[kind="formSubmit"],
-        [data-testid="stForm"] .stButton > button {
+        [data-testid="stForm"] button[kind="secondaryFormSubmit"],
+        [data-testid="stForm"] button[kind="primaryFormSubmit"] {
             width: 100% !important;
             background: linear-gradient(180deg, #0b84f3 0%, #006ee0 100%) !important;
+            background-color: #0b84f3 !important;
             color: #ffffff !important;
+            -webkit-text-fill-color: #ffffff !important;
             font-weight: 700 !important;
             font-size: 14.5px !important;
             border: none !important;
             border-radius: 9px !important;
             padding: 11px !important;
-            margin-top: 4px !important;
+            margin-top: 6px !important;
             box-shadow: 0 4px 14px rgba(0, 110, 224, 0.35) !important;
+            transition: all 0.2s ease !important;
         }
-        [data-testid="stForm"] button[kind="formSubmit"]:hover {
+
+        [data-testid="stFormSubmitButton"] > button *,
+        [data-testid="stForm"] .stFormSubmitButton > button * {
+            color: #ffffff !important;
+            -webkit-text-fill-color: #ffffff !important;
+        }
+
+        [data-testid="stFormSubmitButton"] > button:hover,
+        [data-testid="stForm"] button[kind="formSubmit"]:hover,
+        [data-testid="stForm"] button[kind="secondaryFormSubmit"]:hover {
             background: linear-gradient(180deg, #1b8ef7 0%, #0078f0 100%) !important;
+            background-color: #1b8ef7 !important;
+            transform: translateY(-1px);
         }
 
         /* Alertas de error oscuras */
@@ -295,7 +337,6 @@ def conectar_google():
     return gc.open_by_key(sheet_id)
 
 
-# FIX: Usamos _libro (con guion bajo) para que Streamlit no intente hashearlo
 @st.cache_data(ttl=300)
 def leer_tabla(_libro, nombre_hoja):
     try:
@@ -343,7 +384,7 @@ try:
     df_usuarios = leer_tabla(libro, "Usuarios_Roles")
 
     # =========================================================================
-    # LOGIN ESTILO SEMBRA / GLASSMORPHISM AZUL
+    # LOGIN ESTILO SEMBRA
     # =========================================================================
     if "usuario" not in st.session_state:
         login_dm_css()
@@ -406,7 +447,6 @@ try:
                     else:
                         fila = user_data.iloc[0]
 
-                        # Validar contraseña SOLO si existe columna Contraseña/Password/Clave en Usuarios_Roles
                         col_pass = next(
                             (
                                 c for c in df_usuarios.columns
@@ -521,7 +561,6 @@ try:
     pagina = st.session_state.pagina_actual
     es_portafolio = (proyecto_global == "📊 Portafolio Global (Todos)")
 
-    # --- 1. HOME / DASHBOARD (HTML D3.js PANTALLA COMPLETA) ---
     if pagina == "Home":
         if "⚠️" in proyecto_global:
             st.error("⚠️ Tu usuario no tiene un proyecto válido asignado.")
@@ -544,10 +583,8 @@ try:
                 with open(nombre_archivo_html, "r", encoding="utf-8") as f:
                     html_content = f.read()
 
-                # Magia 1: Forzar al HTML a ocupar el 100% del ancho
                 html_content = html_content.replace("max-width:1280px", "max-width:100%")
 
-                # Magia 2: Inyectar los datos de Python
                 html_final = html_content.replace(
                     "d3.json('datos_tablero_pmo.json')",
                     f"Promise.resolve({json_string})"
@@ -568,7 +605,6 @@ try:
                 inyeccion = f"<script>window.datos_pmo = {json_string};</script>"
                 html_final = html_final.replace("</head>", f"{inyeccion}</head>")
 
-                # Renderizar a pantalla completa
                 components.html(html_final, height=1800, scrolling=True)
 
             except FileNotFoundError:
@@ -576,18 +612,13 @@ try:
             except Exception as e:
                 st.error(f"Error al cargar el Tablero: {e}")
 
-    # --- 2. MÓDULOS RESTANTES (CONSERVA TU CÓDIGO ORIGINAL AQUÍ) ---
     elif pagina == "plan_rs":
-        # ... (Tu código de Reporte Diario RS)
         pass
     elif pagina == "plan_th":
-        # ... (Tu código de Tareo TH)
         pass
     elif pagina == "log_cs":
-        # ... (Tu código de Registro de Compras CS)
         pass
     elif pagina == "admin_carga":
-        # ... (Tu código de Carga de Excel ETL)
         pass
 
 except Exception as e:
