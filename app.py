@@ -9,7 +9,13 @@ import streamlit.components.v1 as components
 # =========================================================================
 # CONFIGURACIÓN INICIAL Y ESTILOS (CSS)
 # =========================================================================
-st.set_page_config(page_title="INTEGRA PMO", layout="wide", page_icon="🏗️", initial_sidebar_state="expanded")
+st.set_page_config(
+    page_title="INTEGRA PMO",
+    layout="wide",
+    page_icon="🏗️",
+    initial_sidebar_state="expanded"
+)
+
 
 def local_css():
     st.markdown("""
@@ -54,7 +60,217 @@ def local_css():
         div[data-testid="stForm"] { background-color: white; padding: 20px; border-radius: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); border-top: 5px solid #4FB2A3; }
     </style>
     """, unsafe_allow_html=True)
+
+
+def login_dm_css():
+    st.markdown("""
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+        /* Ocultar sidebar y controles durante el login */
+        [data-testid="stSidebar"], [data-testid="collapsedControl"] {
+            display: none !important;
+        }
+
+        /* Fondo azul corporativo con cuadrícula sutil */
+        [data-testid="stAppViewContainer"] {
+            background: radial-gradient(circle at 50% 35%, #17458f 0%, #0d2b61 55%, #091d42 100%) !important;
+            font-family: 'Inter', sans-serif !important;
+        }
+        [data-testid="stAppViewContainer"]::before {
+            content: "";
+            position: fixed;
+            inset: 0;
+            background-image:
+                linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+            background-size: 64px 64px;
+            mask-image: radial-gradient(circle at center, black 30%, transparent 85%);
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        /* Centrar y limitar el ancho del contenedor */
+        .block-container {
+            max-width: 420px !important;
+            margin: 0 auto !important;
+            padding-top: 5vh !important;
+            padding-bottom: 2rem !important;
+            padding-left: 1rem !important;
+            padding-right: 1rem !important;
+            position: relative;
+            z-index: 1;
+        }
+
+        /* Encabezado / Logo DM */
+        .dm-header {
+            text-align: center;
+            margin-bottom: 24px;
+        }
+        .dm-logo-row {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            margin-bottom: 10px;
+        }
+        .dm-logo-icon {
+            width: 52px;
+            height: 52px;
+        }
+        .dm-logo-text {
+            text-align: left;
+            line-height: 1;
+        }
+        .dm-logo-dm {
+            font-size: 44px;
+            font-weight: 800;
+            letter-spacing: -2px;
+            color: #ffffff;
+            display: block;
+        }
+        .dm-logo-sub {
+            font-size: 10.5px;
+            font-weight: 700;
+            letter-spacing: 2.4px;
+            color: #ffffff;
+            display: block;
+            margin-top: 2px;
+        }
+        .dm-system-title {
+            font-size: 11.5px;
+            font-weight: 600;
+            letter-spacing: 2.2px;
+            color: rgba(255, 255, 255, 0.75);
+            text-transform: uppercase;
+        }
+
+        /* Tarjeta Glassmorphism sobreescribiendo el form de local_css */
+        div[data-testid="stForm"] {
+            background: rgba(34, 72, 136, 0.42) !important;
+            border: 1px solid rgba(255, 255, 255, 0.16) !important;
+            border-top: 1px solid rgba(255, 255, 255, 0.16) !important;
+            border-radius: 16px !important;
+            padding: 30px 28px 22px !important;
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            box-shadow: 0 20px 45px rgba(0, 0, 0, 0.35) !important;
+        }
+
+        /* Textos internos de la tarjeta */
+        .dm-card-title {
+            text-align: center;
+            font-size: 18px;
+            font-weight: 700;
+            color: #ffffff;
+            margin-bottom: 4px;
+        }
+        .dm-card-subtitle {
+            text-align: center;
+            font-size: 12.5px;
+            color: rgba(255, 255, 255, 0.68);
+            margin-bottom: 18px;
+        }
+        .dm-divider-text {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 14px;
+            color: rgba(255, 255, 255, 0.58);
+            font-size: 10.5px;
+            font-weight: 600;
+            letter-spacing: 1.6px;
+            text-transform: uppercase;
+        }
+        .dm-divider-text::before,
+        .dm-divider-text::after {
+            content: "";
+            flex: 1;
+            height: 1px;
+            background: rgba(255, 255, 255, 0.14);
+        }
+
+        /* Inputs */
+        [data-testid="stForm"] div[data-baseweb="input"],
+        [data-testid="stForm"] div[data-baseweb="base-input"] {
+            background-color: rgba(255, 255, 255, 0.08) !important;
+            border: 1px solid rgba(255, 255, 255, 0.16) !important;
+            border-radius: 9px !important;
+        }
+        [data-testid="stForm"] input {
+            background-color: transparent !important;
+            color: #ffffff !important;
+            -webkit-text-fill-color: #ffffff !important;
+            font-size: 14px !important;
+            padding: 11px 14px !important;
+        }
+        [data-testid="stForm"] input::placeholder {
+            color: rgba(255, 255, 255, 0.62) !important;
+            -webkit-text-fill-color: rgba(255, 255, 255, 0.62) !important;
+        }
+        [data-testid="stForm"] input:-webkit-autofill {
+            -webkit-box-shadow: 0 0 0 1000px #1c3f78 inset !important;
+            -webkit-text-fill-color: #ffffff !important;
+        }
+
+        /* Botón Ingresar */
+        [data-testid="stForm"] button[kind="formSubmit"],
+        [data-testid="stForm"] .stButton > button {
+            width: 100% !important;
+            background: linear-gradient(180deg, #0b84f3 0%, #006ee0 100%) !important;
+            color: #ffffff !important;
+            font-weight: 700 !important;
+            font-size: 14.5px !important;
+            border: none !important;
+            border-radius: 9px !important;
+            padding: 11px !important;
+            margin-top: 4px !important;
+            box-shadow: 0 4px 14px rgba(0, 110, 224, 0.35) !important;
+        }
+        [data-testid="stForm"] button[kind="formSubmit"]:hover {
+            background: linear-gradient(180deg, #1b8ef7 0%, #0078f0 100%) !important;
+        }
+
+        /* Alertas de error oscuras */
+        [data-testid="stForm"] [data-testid="stAlert"] {
+            background: rgba(239, 68, 68, 0.2) !important;
+            color: #fecaca !important;
+            border: 1px solid rgba(239, 68, 68, 0.45) !important;
+            border-radius: 8px !important;
+        }
+
+        /* Enlaces inferiores dentro de la tarjeta */
+        .dm-forgot-wrap {
+            text-align: center;
+            margin-top: 16px;
+            margin-bottom: 18px;
+        }
+        .dm-forgot-wrap a {
+            color: rgba(255, 255, 255, 0.78);
+            font-size: 12.5px;
+            text-decoration: none;
+        }
+        .dm-forgot-wrap a:hover {
+            color: #ffffff;
+        }
+        .dm-card-footer {
+            border-top: 1px solid rgba(255, 255, 255, 0.12);
+            padding-top: 14px;
+            text-align: center;
+            font-size: 12px;
+            color: rgba(255, 255, 255, 0.68);
+        }
+        .dm-card-footer a {
+            color: rgba(255, 255, 255, 0.88);
+            text-decoration: none;
+            font-weight: 500;
+        }
+    </style>
+    """, unsafe_allow_html=True)
+
+
 local_css()
+
 
 # =========================================================================
 # CONEXIÓN A GOOGLE SHEETS Y FUNCIONES AUXILIARES
@@ -64,11 +280,15 @@ def conectar_google():
     creds_dict = st.secrets["gcp_service_account"]
     creds = Credentials.from_service_account_info(
         creds_dict,
-        scopes=["https://www.googleapis.com/auth/spreadsheets", "https://www.googleapis.com/auth/drive"]
+        scopes=[
+            "https://www.googleapis.com/auth/spreadsheets",
+            "https://www.googleapis.com/auth/drive"
+        ]
     )
     gc = gspread.authorize(creds)
-    sheet_id = '1FDjwsTW5uP-XQNXdw5N8v8inn3WwWXM7uZYNBIof6u8' 
+    sheet_id = '1FDjwsTW5uP-XQNXdw5N8v8inn3WwWXM7uZYNBIof6u8'
     return gc.open_by_key(sheet_id)
+
 
 # FIX: Usamos _libro (con guion bajo) para que Streamlit no intente hashearlo
 @st.cache_data(ttl=300)
@@ -78,59 +298,147 @@ def leer_tabla(_libro, nombre_hoja):
     except:
         return pd.DataFrame()
 
+
 def generar_datos_dashboard(_libro, proyecto, es_portafolio):
     df_burbujas = pd.DataFrame({
         'Proyecto': ['P01 Almare', 'P02 Mar Azul', 'P03 Lince', 'P04 Parque Real'],
-        'SPI': [0.93, 0.87, 0.98, 0.96], 'CPI': [0.97, 0.99, 1.01, 0.94],
+        'SPI': [0.93, 0.87, 0.98, 0.96],
+        'CPI': [0.97, 0.99, 1.01, 0.94],
         'Presupuesto': [19000, 22300, 14100, 28500]
-    }) if es_portafolio else pd.DataFrame({'Proyecto': [proyecto], 'SPI': [0.94], 'CPI': [0.97], 'Presupuesto': [20000]})
-    
-    df_burbujas['Estado'] = df_burbujas.apply(lambda r: 'Verde' if r['SPI']>=0.95 and r['CPI']>=0.98 else ('Rojo' if r['SPI']<0.90 or r['CPI']<0.95 else 'Ámbar'), axis=1)
-    
+    }) if es_portafolio else pd.DataFrame({
+        'Proyecto': [proyecto], 'SPI': [0.94], 'CPI': [0.97], 'Presupuesto': [20000]
+    })
+
+    df_burbujas['Estado'] = df_burbujas.apply(
+        lambda r: 'Verde' if r['SPI'] >= 0.95 and r['CPI'] >= 0.98
+        else ('Rojo' if r['SPI'] < 0.90 or r['CPI'] < 0.95 else 'Ámbar'),
+        axis=1
+    )
+
     fechas = pd.date_range(start="2026-01-01", periods=10, freq="ME")
     df_curva = pd.DataFrame({
         "Fecha": fechas.strftime('%Y-%m-%d'),
         "Planificado": [10, 25, 45, 65, 80, 90, 95, 98, 100, 100],
         "Real": [5, 20, 40, 55, 70, 80, 85, 90, None, None]
     })
-    
+
     df_pareto = pd.DataFrame({
         'Causa': ['Materiales', 'Mano de obra', 'Frente no liberado', 'Diseño', 'Clima'],
         'Frecuencia': [12, 8, 5, 3, 1]
     })
-    
+
     return df_burbujas, df_curva, df_pareto
+
 
 try:
     libro = conectar_google()
-    
+
     df_proyectos = leer_tabla(libro, "Maestro_Proyectos")
     lista_todos_proyectos = df_proyectos["Nombre_Proyecto"].tolist() if not df_proyectos.empty else []
     df_usuarios = leer_tabla(libro, "Usuarios_Roles")
 
     # =========================================================================
-    # LOGIN
+    # LOGIN ESTILO DM CONSTRUCTORA
     # =========================================================================
     if "usuario" not in st.session_state:
-        st.markdown("<h1 style='text-align:center; color:#03303A; margin-top:50px;'>Acceso al Sistema PMO</h1>", unsafe_allow_html=True)
-        col1, col2, col3 = st.columns([1, 2, 1])
-        with col2:
-            email_input = st.text_input("Ingresa tu correo corporativo:")
-            if st.button("🔑 Ingresar", use_container_width=True):
-                if not df_usuarios.empty:
-                    user_data = df_usuarios[df_usuarios['Email'].str.lower() == email_input.strip().lower()]
-                    if not user_data.empty:
-                        proy_raw = user_data.iloc[0].get('Proyecto_Asignado', '')
-                        st.session_state.usuario = {
-                            "nombre": user_data.iloc[0]['Nombre'],
-                            "rol": user_data.iloc[0]['Rol'],
-                            "proyecto_asignado": str(proy_raw).strip() if pd.notna(proy_raw) else ""
-                        }
-                        st.rerun()
-                    else:
-                        st.error("Correo no registrado.")
-                else:
+        login_dm_css()
+
+        # Encabezado con Logo DM CONSTRUCTORA (SVG blanco)
+        st.markdown("""
+            <div class="dm-header">
+                <div class="dm-logo-row">
+                    <svg class="dm-logo-icon" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M6 56V14L30 4V56H6Z" fill="#FFFFFF"/>
+                        <path d="M30 24L46 15V56H30V24Z" fill="#FFFFFF" fill-opacity="0.95"/>
+                        <path d="M14 50V20.5L24 16V50H14Z" fill="#123775"/>
+                        <path d="M35 50V26.5L41 23V50H35Z" fill="#123775"/>
+                    </svg>
+                    <div class="dm-logo-text">
+                        <span class="dm-logo-dm">DM</span>
+                        <span class="dm-logo-sub">CONSTRUCTORA</span>
+                    </div>
+                </div>
+                <div class="dm-system-title">Sistema Integral de Ejecución de Obras</div>
+            </div>
+        """, unsafe_allow_html=True)
+
+        with st.form("dm_login_form", clear_on_submit=False):
+            st.markdown('<div class="dm-card-title">Bienvenido</div>', unsafe_allow_html=True)
+            st.markdown('<div class="dm-card-subtitle">Inicia sesión para acceder a tus aplicativos</div>', unsafe_allow_html=True)
+            st.markdown('<div class="dm-divider-text">Acceso de la Comunidad</div>', unsafe_allow_html=True)
+
+            email_input = st.text_input("Correo", placeholder="Correo", label_visibility="collapsed")
+            password_input = st.text_input("Contraseña", placeholder="Contraseña", type="password", label_visibility="collapsed")
+
+            ingresar = st.form_submit_button("Ingresar", use_container_width=True)
+
+            if ingresar:
+                correo_limpio = email_input.strip().lower()
+                pass_limpio = password_input.strip()
+
+                if not correo_limpio or not pass_limpio:
+                    st.error("Por favor, ingresa tu correo y contraseña.")
+                elif df_usuarios.empty:
                     st.error("Base de datos de usuarios vacía.")
+                else:
+                    col_email = next(
+                        (c for c in df_usuarios.columns if str(c).strip().lower() == "email"),
+                        "Email"
+                    )
+                    user_data = df_usuarios[
+                        df_usuarios[col_email].astype(str).str.strip().str.lower() == correo_limpio
+                    ]
+
+                    if user_data.empty:
+                        st.error("Correo no registrado.")
+                    else:
+                        fila = user_data.iloc[0]
+
+                        # Validar contraseña SOLO si existe columna Contraseña/Password/Clave en Usuarios_Roles
+                        col_pass = next(
+                            (
+                                c for c in df_usuarios.columns
+                                if str(c).strip().lower() in ["contraseña", "contrasena", "password", "clave"]
+                            ),
+                            None
+                        )
+                        pass_ok = True
+                        if col_pass is not None:
+                            pass_esperado = str(fila.get(col_pass, "")).strip()
+                            if pass_esperado and pass_limpio != pass_esperado:
+                                pass_ok = False
+
+                        if not pass_ok:
+                            st.error("Contraseña incorrecta.")
+                        else:
+                            proy_raw = fila.get('Proyecto_Asignado', '')
+                            col_nombre = next(
+                                (c for c in df_usuarios.columns if str(c).strip().lower() == "nombre"),
+                                "Nombre"
+                            )
+                            col_rol = next(
+                                (c for c in df_usuarios.columns if str(c).strip().lower() == "rol"),
+                                "Rol"
+                            )
+
+                            st.session_state.usuario = {
+                                "nombre": fila.get(col_nombre, correo_limpio),
+                                "rol": fila.get(col_rol, "Campo"),
+                                "proyecto_asignado": str(proy_raw).strip() if pd.notna(proy_raw) else ""
+                            }
+                            st.rerun()
+
+            st.markdown("""
+                <div class="dm-forgot-wrap">
+                    <a href="mailto:sistemas@dmeta.com.pe?subject=Recuperaci%C3%B3n%20de%20contrase%C3%B1a%20PMO">
+                        ▸ ¿Olvidó su contraseña?
+                    </a>
+                </div>
+                <div class="dm-card-footer">
+                    ¿Problemas? <a href="mailto:sistemas@dmeta.com.pe">sistemas@dmeta.com.pe</a>
+                </div>
+            """, unsafe_allow_html=True)
+
         st.stop()
 
     # =========================================================================
@@ -141,21 +449,27 @@ try:
     proyecto_asignado = st.session_state.usuario["proyecto_asignado"]
 
     try:
-        st.sidebar.image("logo.png", use_column_width=True)
+        st.sidebar.image("logo.png", use_container_width=True)
     except:
-        st.sidebar.markdown("<h2 style='text-align: center; font-family: Georgia; letter-spacing: 5px;'>INTEGRA</h2>", unsafe_allow_html=True)
+        st.sidebar.markdown(
+            "<h2 style='text-align: center; font-family: Georgia; letter-spacing: 5px;'>INTEGRA</h2>",
+            unsafe_allow_html=True
+        )
 
     st.sidebar.markdown(f"👤 **{nombre_actual}**  \n_Rol: {rol_actual}_")
     st.sidebar.markdown("---")
-    
+
     if rol_actual in ["Gerencia", "PMO"]:
         opciones_selector = ["📊 Portafolio Global (Todos)"] + lista_todos_proyectos
     else:
-        match = [p for p in lista_todos_proyectos if p.strip().lower() == proyecto_asignado.strip().lower()]
+        match = [
+            p for p in lista_todos_proyectos
+            if p.strip().lower() == proyecto_asignado.strip().lower()
+        ]
         opciones_selector = [match[0]] if match else ["⚠️ Sin Proyecto Asignado"]
 
     proyecto_global = st.sidebar.selectbox("🌐 Vista de Proyecto:", opciones_selector)
-    
+
     if st.sidebar.button("🔄 Actualizar Datos Ahora", use_container_width=True):
         st.cache_data.clear()
         st.rerun()
@@ -200,8 +514,10 @@ try:
         if "⚠️" in proyecto_global:
             st.error("⚠️ Tu usuario no tiene un proyecto válido asignado.")
         else:
-            df_burbujas, df_curva, df_pareto = generar_datos_dashboard(libro, proyecto_global, es_portafolio)
-            
+            df_burbujas, df_curva, df_pareto = generar_datos_dashboard(
+                libro, proyecto_global, es_portafolio
+            )
+
             datos_dict = {
                 "burbujas": df_burbujas.to_dict(orient="records"),
                 "curva": df_curva.to_dict(orient="records"),
@@ -209,45 +525,57 @@ try:
                 "proyecto": proyecto_global
             }
             json_string = json.dumps(datos_dict)
-            
-            nombre_archivo_html = "Tablero_ejecutivo.html" 
-            
+
+            nombre_archivo_html = "Tablero_ejecutivo.html"
+
             try:
                 with open(nombre_archivo_html, "r", encoding="utf-8") as f:
                     html_content = f.read()
-                
+
                 # Magia 1: Forzar al HTML a ocupar el 100% del ancho
                 html_content = html_content.replace("max-width:1280px", "max-width:100%")
-                
+
                 # Magia 2: Inyectar los datos de Python
-                html_final = html_content.replace("d3.json('datos_tablero_pmo.json')", f"Promise.resolve({json_string})")
-                html_final = html_final.replace('d3.json("datos_tablero_pmo.json")', f"Promise.resolve({json_string})")
-                html_final = html_final.replace("fetch('datos_tablero_pmo.json')", f"Promise.resolve({{ json: () => Promise.resolve({json_string}) }})")
-                html_final = html_final.replace('fetch("datos_tablero_pmo.json")', f"Promise.resolve({{ json: () => Promise.resolve({json_string}) }})")
-                
+                html_final = html_content.replace(
+                    "d3.json('datos_tablero_pmo.json')",
+                    f"Promise.resolve({json_string})"
+                )
+                html_final = html_final.replace(
+                    'd3.json("datos_tablero_pmo.json")',
+                    f"Promise.resolve({json_string})"
+                )
+                html_final = html_final.replace(
+                    "fetch('datos_tablero_pmo.json')",
+                    f"Promise.resolve({{ json: () => Promise.resolve({json_string}) }})"
+                )
+                html_final = html_final.replace(
+                    'fetch("datos_tablero_pmo.json")',
+                    f"Promise.resolve({{ json: () => Promise.resolve({json_string}) }})"
+                )
+
                 inyeccion = f"<script>window.datos_pmo = {json_string};</script>"
                 html_final = html_final.replace("</head>", f"{inyeccion}</head>")
 
                 # Renderizar a pantalla completa
                 components.html(html_final, height=1800, scrolling=True)
-                
+
             except FileNotFoundError:
                 st.error(f"No se encontró el archivo '{nombre_archivo_html}' en el repositorio.")
             except Exception as e:
                 st.error(f"Error al cargar el Tablero: {e}")
 
-    # (Los módulos de RS, TH, CS y Admin se mantienen igual)
+    # --- 2. MÓDULOS RESTANTES (CONSERVA TU CÓDIGO ORIGINAL AQUÍ) ---
     elif pagina == "plan_rs":
-        # ... (Código de RS)
+        # ... (Tu código de Reporte Diario RS)
         pass
     elif pagina == "plan_th":
-        # ... (Código de TH)
+        # ... (Tu código de Tareo TH)
         pass
     elif pagina == "log_cs":
-        # ... (Código de CS)
+        # ... (Tu código de Registro de Compras CS)
         pass
     elif pagina == "admin_carga":
-        # ... (Código de Admin)
+        # ... (Tu código de Carga de Excel ETL)
         pass
 
 except Exception as e:
