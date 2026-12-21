@@ -30,9 +30,17 @@ HOJAS_REQUERIDAS = {
     "Usuarios_Roles": ["Email", "Nombre", "Rol", "Proyecto_Asignado", "Contrasena"],
     "RS_Campo": ["Fecha", "Proyecto", "Frente", "Partida", "Avance_Plan", "Avance_Real", "Cumplio", "Causa", "Responsable", "Comentario", "Registrado_Por"],
     "TH_Tareo": ["Fecha", "Proyecto", "Frente", "Categoria", "HH_Plan", "HH_Real", "Costo_HH", "Comentario", "Registrado_Por"],
-    "CS_Compras": ["Fecha", "Proyecto", "Codigo_Req", "Descripcion", "Categoria", "Monto_Presupuestado", "Monto_Real", "Estado", "Proveedor", "Registrado_Por"],
+    "CS_Compras": ["Fecha", "Proyecto", "Codigo_Req", "Descripcion", "Categoria", "Cantidad", "Unidad", "Monto_Presupuestado", "Monto_Real", "Estado", "Proveedor", "Registrado_Por", "Comentario"],
+    "Inventario_Stock": ["Codigo", "Material", "Categoria", "Unidad", "Stock_Actual", "Stock_Minimo", "Ubicacion", "Ultima_Actualizacion", "Estado"],
+    "CS_Movimientos": ["Fecha", "Codigo", "Material", "Tipo_Movimiento", "Cantidad", "Unidad", "Proyecto", "Responsable", "Observacion"],
     "ETL_Logs": ["Fecha_Hora", "Usuario", "Hoja", "Modo", "Filas", "Estado"]
 }
+
+
+def normalizar_rol(rol):
+    if not rol:
+        return ""
+    return str(rol).strip().lower().replace("í", "i").replace("á", "a").replace("é", "e").replace("ó", "o").replace("ú", "u")
 
 
 # =========================================================================
@@ -75,12 +83,8 @@ def local_css():
             border-right: 1px solid #1e293b !important;
             width: 255px !important;
         }
-        [data-testid="stSidebar"] > div:first-child {
-            padding-top: 0.8rem !important;
-        }
-        [data-testid="stSidebar"] * {
-            color: #e2e8f0 !important;
-        }
+        [data-testid="stSidebar"] > div:first-child { padding-top: 0.8rem !important; }
+        [data-testid="stSidebar"] * { color: #e2e8f0 !important; }
 
         .sb-logo-wrap {
             display: flex;
@@ -106,11 +110,7 @@ def local_css():
             margin: 10px 0 4px 4px;
         }
 
-        .sb-pills {
-            display: flex;
-            gap: 6px;
-            margin: 4px 0 10px 0;
-        }
+        .sb-pills { display: flex; gap: 6px; margin: 4px 0 10px 0; }
         .sb-pill {
             flex: 1;
             text-align: center;
@@ -135,15 +135,8 @@ def local_css():
             padding: 8px 10px;
             margin-bottom: 8px;
         }
-        .sb-user-name {
-            font-size: 12.5px;
-            font-weight: 700;
-            color: #ffffff !important;
-        }
-        .sb-user-role {
-            font-size: 10.5px;
-            color: #94a3b8 !important;
-        }
+        .sb-user-name { font-size: 12.5px; font-weight: 700; color: #ffffff !important; }
+        .sb-user-role { font-size: 10.5px; color: #94a3b8 !important; }
 
         [data-testid="stSidebar"] div[data-baseweb="select"] > div {
             background-color: #1e293b !important;
@@ -172,7 +165,6 @@ def local_css():
             font-weight: 500 !important;
             text-align: left !important;
             justify-content: flex-start !important;
-            transition: all 0.15s ease !important;
             margin-bottom: 2px !important;
         }
         [data-testid="stSidebar"] .stButton > button:hover {
@@ -187,26 +179,8 @@ def local_css():
             border-color: #3b82f6 !important;
             font-weight: 700 !important;
         }
-        [data-testid="stSidebar"] button[kind="primary"]:hover {
-            background-color: #2563eb !important;
-        }
 
-        [data-testid="stSidebar"] div[data-testid="stExpander"] details {
-            background-color: transparent !important;
-            border: none !important;
-        }
-        [data-testid="stSidebar"] div[data-testid="stExpander"] summary {
-            background-color: transparent !important;
-            color: #94a3b8 !important;
-            border: none !important;
-            font-size: 10.5px !important;
-            font-weight: 700 !important;
-            letter-spacing: 1.1px !important;
-            text-transform: uppercase !important;
-            padding: 5px 2px !important;
-        }
-
-        /* ---------------- TOPBAR + HEADER COMPACTO ---------------- */
+        /* ---------------- TOPBAR + HEADER ---------------- */
         .app-topbar {
             background: #0f172a;
             color: #ffffff;
@@ -218,11 +192,7 @@ def local_css():
             margin-bottom: 8px;
             box-shadow: 0 3px 10px rgba(15, 23, 42, 0.12);
         }
-        .app-topbar-left {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-        }
+        .app-topbar-left { display: flex; align-items: center; gap: 12px; }
         .app-module-pill {
             background: #0284c7;
             color: #ffffff;
@@ -239,16 +209,8 @@ def local_css():
             border-bottom: 2px solid #f59e0b;
             padding-bottom: 3px;
         }
-        .app-tab-muted {
-            color: #94a3b8;
-            font-size: 12px;
-            font-weight: 600;
-        }
-        .app-topbar-right {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-        }
+        .app-tab-muted { color: #94a3b8; font-size: 12px; font-weight: 600; }
+        .app-topbar-right { display: flex; align-items: center; gap: 10px; }
         .app-project-chip {
             background: #1e293b;
             border: 1px solid #334155;
@@ -298,21 +260,6 @@ def local_css():
         .page-title { font-size: 18px; font-weight: 800; color: #0f172a; margin: 1px 0 0 0; }
         .page-subtitle { font-size: 12px; color: #64748b; }
 
-        /* Botones y formularios del área principal */
-        .stButton > button {
-            background-color: #ffffff;
-            color: #0f172a;
-            border: 1px solid #cbd5e1;
-            border-radius: 8px;
-            font-weight: 600;
-            font-size: 13px;
-            padding: 7px 14px;
-        }
-        .stButton > button:hover {
-            background-color: #f8fafc;
-            border-color: #0284c7;
-            color: #0284c7;
-        }
         div[data-testid="stForm"] {
             background-color: #ffffff;
             padding: 18px 20px;
@@ -320,6 +267,42 @@ def local_css():
             box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
             border: 1px solid #e2e8f0;
         }
+
+        /* Tarjetas KPI Almacén */
+        .alm-kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 12px;
+            margin-bottom: 14px;
+        }
+        .alm-kpi {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            padding: 12px 14px;
+        }
+        .alm-kpi-label {
+            font-size: 10.5px;
+            font-weight: 700;
+            color: #64748b;
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+        }
+        .alm-kpi-val {
+            font-size: 22px;
+            font-weight: 800;
+            color: #0f172a;
+            margin-top: 2px;
+        }
+        .alm-kpi-sub {
+            font-size: 11px;
+            color: #64748b;
+            margin-top: 2px;
+        }
+        .badge-ok { background: #dcfce7; color: #166534; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 700; }
+        .badge-warn { background: #fef3c7; color: #92400e; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 700; }
+        .badge-bad { background: #fee2e2; color: #991b1b; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 700; }
+        .badge-info { background: #e0f2fe; color: #075985; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 700; }
     </style>
     """, unsafe_allow_html=True)
 
@@ -329,9 +312,7 @@ def login_dm_css():
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 
-        [data-testid="stSidebar"], [data-testid="collapsedControl"] {
-            display: none !important;
-        }
+        [data-testid="stSidebar"], [data-testid="collapsedControl"] { display: none !important; }
 
         [data-testid="stAppViewContainer"] {
             background: radial-gradient(circle at 50% 35%, #17458f 0%, #0d2b61 55%, #091d42 100%) !important;
@@ -454,7 +435,7 @@ def login_dm_css():
 
 
 # =========================================================================
-# LOGO BASE64 SIN FONDO NI SOMBRA
+# LOGO BASE64
 # =========================================================================
 @st.cache_data
 def obtener_logo_base64(ruta="logo.png"):
@@ -486,7 +467,7 @@ def obtener_logo_base64(ruta="logo.png"):
 
 
 # =========================================================================
-# CONEXIÓN GOOGLE SHEETS + LECTURA / ESCRITURA
+# CONEXIÓN GOOGLE SHEETS + FUNCIONES
 # =========================================================================
 @st.cache_resource
 def conectar_google():
@@ -548,18 +529,12 @@ def reemplazar_hoja(_libro, nombre_hoja, df_nuevo):
 def verificar_password(pass_guardado, pass_ingresado):
     if pass_guardado is None or pd.isna(pass_guardado):
         return True
-
     pass_guardado = str(pass_guardado).strip()
     pass_ingresado = str(pass_ingresado).strip()
-
     if pass_guardado == "" or pass_guardado.lower() == "nan":
         return True
-
     if pass_guardado.startswith("sha256$"):
-        hash_esperado = pass_guardado.replace("sha256$", "")
-        hash_ingresado = hashlib.sha256(pass_ingresado.encode()).hexdigest()
-        return hash_ingresado == hash_esperado
-
+        return hashlib.sha256(pass_ingresado.encode()).hexdigest() == pass_guardado.replace("sha256$", "")
     return pass_ingresado == pass_guardado
 
 
@@ -573,29 +548,25 @@ def convertir_numero_seguro(valor, defecto=0.0):
 
 
 # =========================================================================
-# DATOS DEL TABLERO (LECTURA REAL + FALLBACK SIMULADO SEGURO)
+# GENERACIÓN DE DATOS DASHBOARD PMO
 # =========================================================================
 def generar_datos_dashboard(_libro, proyecto, es_portafolio):
     df_proy = leer_tabla(_libro, "Maestro_Proyectos")
     df_rs = leer_tabla(_libro, "RS_Campo")
 
-    # --- 1. BURBUJAS (CPI vs SPI) ---
     if not df_proy.empty and "Nombre_Proyecto" in df_proy.columns:
         df_b = df_proy.copy()
         df_b["Proyecto"] = df_b["Nombre_Proyecto"].astype(str)
-
         for col in ["SPI", "CPI", "Presupuesto"]:
             defecto = 10000.0 if col == "Presupuesto" else 1.0
             if col in df_b.columns:
                 df_b[col] = pd.to_numeric(df_b[col], errors="coerce").fillna(defecto)
             else:
                 df_b[col] = defecto
-
         if not es_portafolio:
             filtro = df_b["Proyecto"].str.strip().str.lower() == str(proyecto).strip().lower()
             if filtro.any():
                 df_b = df_b[filtro]
-
         df_burbujas = df_b[["Proyecto", "SPI", "CPI", "Presupuesto"]].copy()
     else:
         df_burbujas = pd.DataFrame({
@@ -613,20 +584,14 @@ def generar_datos_dashboard(_libro, proyecto, es_portafolio):
         axis=1
     )
 
-    # --- 2. CURVA S ---
     if not df_proy.empty and "Avance_Plan" in df_proy.columns and "Avance_Real" in df_proy.columns:
         if not es_portafolio:
-            f = df_proy[
-                df_proy["Nombre_Proyecto"].astype(str).str.strip().str.lower()
-                == str(proyecto).strip().lower()
-            ]
+            f = df_proy[df_proy["Nombre_Proyecto"].astype(str).str.strip().str.lower() == str(proyecto).strip().lower()]
             fila = f.iloc[0] if not f.empty else df_proy.iloc[0]
         else:
             fila = df_proy.iloc[0]
-
         ap = convertir_numero_seguro(fila.get("Avance_Plan", 100), 100.0)
         ar = convertir_numero_seguro(fila.get("Avance_Real", 80), 80.0)
-
         fechas = pd.date_range(start="2026-01-01", periods=10, freq="ME").strftime("%Y-%m-%d").tolist()
         plan = [round(ap * (i + 1) / 10, 1) for i in range(10)]
         real = [round(ar * (i + 1) / 10, 1) if i < 7 else None for i in range(10)]
@@ -639,18 +604,11 @@ def generar_datos_dashboard(_libro, proyecto, es_portafolio):
             "Real": [5, 20, 40, 55, 70, 80, 85, 90, None, None]
         })
 
-    # --- 3. PARETO DESDE RS_CAMPO ---
     if not df_rs.empty and "Causa" in df_rs.columns:
         df_r = df_rs.copy()
         if not es_portafolio and "Proyecto" in df_r.columns:
-            df_r = df_r[
-                df_r["Proyecto"].astype(str).str.strip().str.lower()
-                == str(proyecto).strip().lower()
-            ]
-        df_r = df_r[
-            (df_r["Causa"].astype(str).str.strip() != "")
-            & (df_r["Causa"].astype(str).str.lower() != "nan")
-        ]
+            df_r = df_r[df_r["Proyecto"].astype(str).str.strip().str.lower() == str(proyecto).strip().lower()]
+        df_r = df_r[(df_r["Causa"].astype(str).str.strip() != "") & (df_r["Causa"].astype(str).str.lower() != "nan")]
         if not df_r.empty:
             vc = df_r["Causa"].value_counts().reset_index()
             vc.columns = ["Causa", "Frecuencia"]
@@ -664,6 +622,34 @@ def generar_datos_dashboard(_libro, proyecto, es_portafolio):
         })
 
     return df_burbujas, df_curva, df_pareto
+
+
+# =========================================================================
+# GRÁFICO SVG AUXILIAR PARA MÓDULO ALMACÉN
+# =========================================================================
+def render_barras_svg(titulo, datos_pares, color="#0284c7"):
+    """Genera un gráfico de barras horizontales en HTML/SVG sin librerías externas."""
+    max_val = max([v for _, v in datos_pares], default=1) or 1
+    filas_html = ""
+    for etiqueta, valor in datos_pares:
+        pct = int((valor / max_val) * 100) if max_val > 0 else 0
+        filas_html += f"""
+        <div style="margin-bottom:10px;">
+            <div style="display:flex;justify-content:space-between;font-size:12px;color:#334155;font-weight:600;margin-bottom:3px;">
+                <span>{etiqueta}</span>
+                <span>{valor:,.2f}</span>
+            </div>
+            <div style="background:#e2e8f0;height:10px;border-radius:99px;overflow:hidden;">
+                <div style="width:{pct}%;background:{color};height:10px;border-radius:99px;"></div>
+            </div>
+        </div>
+        """
+    st.markdown(f"""
+        <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:16px;">
+            <div style="font-size:13px;font-weight:800;color:#0f172a;margin-bottom:12px;">{titulo}</div>
+            {filas_html if filas_html else '<div style="font-size:12px;color:#64748b;">Sin datos para graficar.</div>'}
+        </div>
+    """, unsafe_allow_html=True)
 
 
 # =========================================================================
@@ -738,13 +724,24 @@ try:
                             proy_raw = fila.get("Proyecto_Asignado", "")
                             col_nombre = next((c for c in df_usuarios.columns if str(c).strip().lower() == "nombre"), "Nombre")
                             col_rol = next((c for c in df_usuarios.columns if str(c).strip().lower() == "rol"), "Rol")
+                            rol_detectado = str(fila.get(col_rol, "Campo")).strip()
+                            rol_norm = normalizar_rol(rol_detectado)
+
+                            # Ruta inicial según rol
+                            if rol_norm == "logistica":
+                                pagina_inicial = "log_cs"
+                            elif rol_norm == "campo":
+                                pagina_inicial = "plan_rs"
+                            else:
+                                pagina_inicial = "Home"
 
                             st.session_state.usuario = {
                                 "email": correo_limpio,
                                 "nombre": fila.get(col_nombre, correo_limpio),
-                                "rol": fila.get(col_rol, "Campo"),
+                                "rol": rol_detectado,
                                 "proyecto_asignado": str(proy_raw).strip() if pd.notna(proy_raw) else ""
                             }
+                            st.session_state.pagina_actual = pagina_inicial
                             st.rerun()
 
             st.markdown(f"""
@@ -766,10 +763,24 @@ try:
     local_css()
 
     rol_actual = st.session_state.usuario["rol"]
+    rol_norm = normalizar_rol(rol_actual)
     nombre_actual = st.session_state.usuario["nombre"]
     email_actual = st.session_state.usuario.get("email", "")
     proyecto_asignado = st.session_state.usuario["proyecto_asignado"]
     logo_b64 = obtener_logo_base64("logo.png")
+
+    es_pmo = rol_norm in ["gerencia", "pmo"]
+    es_campo = rol_norm == "campo"
+    es_logistica = rol_norm == "logistica"
+
+    # Inicializar página según rol si no existe
+    if "pagina_actual" not in st.session_state:
+        if es_logistica:
+            st.session_state.pagina_actual = "log_cs"
+        elif es_campo:
+            st.session_state.pagina_actual = "plan_rs"
+        else:
+            st.session_state.pagina_actual = "Home"
 
     # ---------------- SIDEBAR ----------------
     if logo_b64:
@@ -783,9 +794,9 @@ try:
             unsafe_allow_html=True
         )
 
-    pill_pmo = "active" if rol_actual in ["Gerencia", "PMO"] else ""
-    pill_obra = "active" if rol_actual == "Campo" else ""
-    pill_log = "active" if rol_actual == "Logística" else ""
+    pill_pmo = "active" if es_pmo else ""
+    pill_obra = "active" if es_campo else ""
+    pill_log = "active" if es_logistica else ""
 
     st.sidebar.markdown(f"""
         <div class="sb-section-label">Aplicativos</div>
@@ -800,30 +811,23 @@ try:
         </div>
     """, unsafe_allow_html=True)
 
-    if rol_actual in ["Gerencia", "PMO"]:
+    # Selector de proyecto según rol
+    if es_pmo:
         opciones_selector = ["📊 Portafolio Global (Todos)"] + lista_todos_proyectos
+        proyecto_global = st.sidebar.selectbox("Vista de Proyecto", opciones_selector)
+    elif es_logistica:
+        opciones_log = ["📦 Todas las Obras"] + (lista_todos_proyectos if lista_todos_proyectos else ["Obra General"])
+        proyecto_global = st.sidebar.selectbox("Obra / Centro de Costo", opciones_log)
     else:
         match = [p for p in lista_todos_proyectos if p.strip().lower() == proyecto_asignado.strip().lower()]
-        opciones_selector = [match[0]] if match else [proyecto_asignado or "⚠️ Sin Proyecto Asignado"]
-
-    proyecto_global = st.sidebar.selectbox("Vista de Proyecto", opciones_selector)
+        opciones_selector = [match[0]] if match else [proyecto_asignado or "Obra General"]
+        proyecto_global = st.sidebar.selectbox("Vista de Proyecto", opciones_selector)
 
     if st.sidebar.button("🔄 Actualizar Datos", use_container_width=True):
         st.cache_data.clear()
         st.rerun()
 
-    if "pagina_actual" not in st.session_state:
-        st.session_state.pagina_actual = "Home"
-
     st.sidebar.markdown('<div class="sb-section-label">Navegación</div>', unsafe_allow_html=True)
-
-    if st.sidebar.button(
-        "🏠 Inicio / Tablero",
-        use_container_width=True,
-        type="primary" if st.session_state.pagina_actual == "Home" else "secondary"
-    ):
-        st.session_state.pagina_actual = "Home"
-        st.rerun()
 
     def menu_boton(label, key, target_page):
         if st.sidebar.button(
@@ -835,16 +839,21 @@ try:
             st.session_state.pagina_actual = target_page
             st.rerun()
 
-    if rol_actual in ["Gerencia", "PMO"]:
+    if es_pmo:
+        menu_boton("🏠 Inicio / Tablero", "btn_home_pmo", "Home")
         with st.sidebar.expander("ADMINISTRACION", expanded=True):
             menu_boton("Carga de Excel (ETL)", "btn_carga", "admin_carga")
-    elif rol_actual == "Campo":
+        with st.sidebar.expander("ALMACEN Y COMPRAS", expanded=False):
+            menu_boton("Panel de Almacén (LOG)", "btn_log_pmo", "log_cs")
+
+    elif es_campo:
         with st.sidebar.expander("LLENADO DE CAMPO", expanded=True):
             menu_boton("Reporte Diario (RS)", "btn_rs_campo", "plan_rs")
             menu_boton("Tareo (TH)", "btn_th_campo", "plan_th")
-    elif rol_actual == "Logística":
+
+    elif es_logistica:
         with st.sidebar.expander("ALMACEN Y COMPRAS", expanded=True):
-            menu_boton("Registro de Compras (CS)", "btn_cs_log", "log_cs")
+            menu_boton("Panel de Almacén", "btn_log_main", "log_cs")
 
     st.sidebar.markdown("<div style='margin-top: 10px;'></div>", unsafe_allow_html=True)
     if st.sidebar.button("Cerrar Sesión", use_container_width=True):
@@ -852,7 +861,7 @@ try:
         st.session_state.pagina_actual = "Home"
         st.rerun()
 
-    # ---------------- TOPBAR + CABECERA COMPACTA ----------------
+    # ---------------- TOPBAR + CABECERA ----------------
     pagina = st.session_state.pagina_actual
     es_portafolio = (proyecto_global == "📊 Portafolio Global (Todos)")
     iniciales = "".join([p[0].upper() for p in nombre_actual.split()[:2]]) if nombre_actual else "US"
@@ -862,7 +871,7 @@ try:
         "admin_carga": ("Carga de Excel (ETL)", "Importación y actualización de tablas maestras"),
         "plan_rs": ("Reporte Diario (RS)", "Registro de avance en campo y cálculo de PPC"),
         "plan_th": ("Tareo (TH)", "Control de horas hombre y productividad ISP"),
-        "log_cs": ("Registro de Compras (CS)", "Gestión de requerimientos y costos de suministros")
+        "log_cs": ("Almacén, Compras y Stock", "Registro operativo, estatus con gráficos y control de inventario")
     }
     titulo_vista, subtitulo_vista = mapa_titulos.get(pagina, ("Integra PMO", "Plataforma de ejecución de obras"))
 
@@ -870,7 +879,7 @@ try:
         <div class="app-topbar">
             <div class="app-topbar-left">
                 <span class="app-module-pill">INTEGRA PMO</span>
-                <span class="app-tab-active">EJECUCIÓN DE OBRAS</span>
+                <span class="app-tab-active">{'ALMACÉN Y LOGÍSTICA' if es_logistica else 'EJECUCIÓN DE OBRAS'}</span>
                 <span class="app-tab-muted">SEMBRA INMOBILIARIA</span>
             </div>
             <div class="app-topbar-right">
@@ -894,7 +903,7 @@ try:
     """, unsafe_allow_html=True)
 
     # =========================================================================
-    # VISTA 1: HOME / TABLERO
+    # VISTA 1: HOME / TABLERO PMO
     # =========================================================================
     if pagina == "Home":
         if "⚠️" in proyecto_global:
@@ -919,7 +928,6 @@ try:
                 html_content = html_content.replace('d3.json("datos_tablero_pmo.json")', f"Promise.resolve({json_string})")
                 html_content = html_content.replace("fetch('datos_tablero_pmo.json')", f"Promise.resolve({{ json: () => Promise.resolve({json_string}) }})")
                 html_content = html_content.replace('fetch("datos_tablero_pmo.json")', f"Promise.resolve({{ json: () => Promise.resolve({json_string}) }})")
-
                 html_content = html_content.replace("P01 · Edificio Almare (simulación)", str(proyecto_global))
                 html_content = html_content.replace("P01 - Edificio Almare (simulación)", str(proyecto_global))
 
@@ -933,7 +941,7 @@ try:
                 st.error(f"Error al cargar el Tablero: {e}")
 
     # =========================================================================
-    # VISTA 2: REPORTE DIARIO / SEMANAL (RS) - CAMPO
+    # VISTA 2: REPORTE DIARIO (RS)
     # =========================================================================
     elif pagina == "plan_rs":
         st.markdown("### 📋 Reporte Diario / Semanal de Campo (RS)")
@@ -945,31 +953,27 @@ try:
             si = df_filtro["Cumplio"].astype(str).str.strip().str.lower().isin(["si", "sí", "1", "true"]).sum()
             ppc = round((si / total) * 100, 1) if total > 0 else 0.0
         else:
-            ppc = 0.0
-            total = 0
+            ppc, total = 0.0, 0
 
         c1, c2, c3 = st.columns(3)
         c1.metric("PPC Acumulado", f"{ppc:.1f} %")
         c2.metric("Registros", total)
-        c3.metric("Proyecto Activo", proyecto_global if not es_portafolio else "Portafolio Global")
+        c3.metric("Proyecto Activo", proyecto_global)
 
         with st.form("form_rs"):
             st.markdown("**Nuevo registro de campo**")
             col1, col2, col3 = st.columns(3)
             f_fecha = col1.date_input("Fecha", value=date.today())
-            f_proyecto = col2.text_input("Proyecto", value=proyecto_asignado or proyecto_global, disabled=es_portafolio)
+            f_proyecto = col2.text_input("Proyecto", value=proyecto_asignado or proyecto_global)
             f_frente = col3.text_input("Frente / Zona")
-
             col4, col5, col6 = st.columns(3)
             f_partida = col4.text_input("Partida / Actividad")
             f_av_plan = col5.number_input("Avance Plan (%)", min_value=0.0, max_value=100.0, value=0.0, step=0.5)
             f_av_real = col6.number_input("Avance Real (%)", min_value=0.0, max_value=100.0, value=0.0, step=0.5)
-
             col7, col8, col9 = st.columns(3)
             f_cumplio = col7.selectbox("¿Cumplió programación?", ["Sí", "No"])
             f_causa = col8.selectbox("Causa (si No cumplió)", ["Ninguna", "Materiales", "Mano de obra", "Frente no liberado", "Diseño", "Clima", "Equipo", "Otro"])
             f_resp = col9.text_input("Responsable / Capataz")
-
             f_coment = st.text_input("Comentario / Observación")
             guardar_rs = st.form_submit_button("Guardar Reporte RS")
 
@@ -978,30 +982,20 @@ try:
                     st.warning("Ingresa la partida o actividad.")
                 else:
                     agregar_registro(libro, "RS_Campo", {
-                        "Fecha": str(f_fecha),
-                        "Proyecto": f_proyecto or proyecto_global,
-                        "Frente": f_frente,
-                        "Partida": f_partida,
-                        "Avance_Plan": f_av_plan,
-                        "Avance_Real": f_av_real,
-                        "Cumplio": f_cumplio,
-                        "Causa": "" if f_causa == "Ninguna" else f_causa,
-                        "Responsable": f_resp,
-                        "Comentario": f_coment,
-                        "Registrado_Por": email_actual or nombre_actual
+                        "Fecha": str(f_fecha), "Proyecto": f_proyecto or proyecto_global, "Frente": f_frente,
+                        "Partida": f_partida, "Avance_Plan": f_av_plan, "Avance_Real": f_av_real,
+                        "Cumplio": f_cumplio, "Causa": "" if f_causa == "Ninguna" else f_causa,
+                        "Responsable": f_resp, "Comentario": f_coment, "Registrado_Por": email_actual or nombre_actual
                     })
                     st.cache_data.clear()
-                    st.success("✅ Reporte RS guardado en Google Sheets.")
+                    st.success("✅ Reporte RS guardado.")
                     st.rerun()
 
-        st.markdown("#### Historial reciente RS")
         if not df_rs.empty:
             st.dataframe(df_rs.tail(20), use_container_width=True)
-        else:
-            st.info("Aún no hay registros en la hoja RS_Campo.")
 
     # =========================================================================
-    # VISTA 3: TAREO / HORAS HOMBRE (TH) - CAMPO
+    # VISTA 3: TAREO (TH)
     # =========================================================================
     elif pagina == "plan_th":
         st.markdown("### ⏱️ Tareo de Horas Hombre (TH) e ISP")
@@ -1017,7 +1011,7 @@ try:
         c1, c2, c3 = st.columns(3)
         c1.metric("HH Programadas", f"{hh_p:,.1f}")
         c2.metric("HH Reales", f"{hh_r:,.1f}")
-        c3.metric("ISP (HH Ganadas / Gastadas)", f"{isp:.2f}")
+        c3.metric("ISP", f"{isp:.2f}")
 
         with st.form("form_th"):
             st.markdown("**Registrar tareo**")
@@ -1025,104 +1019,297 @@ try:
             t_fecha = col1.date_input("Fecha", value=date.today())
             t_proyecto = col2.text_input("Proyecto", value=proyecto_asignado or proyecto_global)
             t_frente = col3.text_input("Frente / Cuadrilla")
-
             col4, col5, col6 = st.columns(3)
             t_cat = col4.selectbox("Categoría", ["Operario", "Oficial", "Peón", "Subcontrata", "Supervisión"])
             t_hhp = col5.number_input("HH Programadas", min_value=0.0, value=8.0, step=0.5)
             t_hhr = col6.number_input("HH Reales", min_value=0.0, value=8.0, step=0.5)
-
             col7, col8 = st.columns(2)
             t_costo = col7.number_input("Costo por HH (S/)", min_value=0.0, value=25.0, step=1.0)
             t_obs = col8.text_input("Observación")
 
-            guardar_th = st.form_submit_button("Guardar Tareo TH")
-            if guardar_th:
+            if st.form_submit_button("Guardar Tareo TH"):
                 agregar_registro(libro, "TH_Tareo", {
-                    "Fecha": str(t_fecha),
-                    "Proyecto": t_proyecto or proyecto_global,
-                    "Frente": t_frente,
-                    "Categoria": t_cat,
-                    "HH_Plan": t_hhp,
-                    "HH_Real": t_hhr,
-                    "Costo_HH": t_costo,
-                    "Comentario": t_obs,
-                    "Registrado_Por": email_actual or nombre_actual
+                    "Fecha": str(t_fecha), "Proyecto": t_proyecto or proyecto_global, "Frente": t_frente,
+                    "Categoria": t_cat, "HH_Plan": t_hhp, "HH_Real": t_hhr, "Costo_HH": t_costo,
+                    "Comentario": t_obs, "Registrado_Por": email_actual or nombre_actual
                 })
                 st.cache_data.clear()
                 st.success("✅ Tareo TH guardado.")
                 st.rerun()
 
-        st.markdown("#### Historial reciente TH")
         if not df_th.empty:
             st.dataframe(df_th.tail(20), use_container_width=True)
-        else:
-            st.info("Aún no hay registros en la hoja TH_Tareo.")
 
     # =========================================================================
-    # VISTA 4: REGISTRO DE COMPRAS (CS) - LOGÍSTICA
+    # VISTA 4: ALMACÉN, COMPRAS Y STOCK (3 PESTAÑAS)
     # =========================================================================
     elif pagina == "log_cs":
-        st.markdown("### 🛒 Registro de Compras y Suministros (CS)")
         df_cs = leer_tabla(libro, "CS_Compras")
+        df_stock = leer_tabla(libro, "Inventario_Stock")
+        df_mov = leer_tabla(libro, "CS_Movimientos")
 
-        if not df_cs.empty and {"Monto_Presupuestado", "Monto_Real"}.issubset(df_cs.columns):
-            mp = pd.to_numeric(df_cs["Monto_Presupuestado"], errors="coerce").fillna(0).sum()
-            mr = pd.to_numeric(df_cs["Monto_Real"], errors="coerce").fillna(0).sum()
-            desv = mp - mr
+        # Filtrar por obra si no es "Todas las Obras"
+        if not es_portafolio and proyecto_global != "📦 Todas las Obras":
+            if not df_cs.empty and "Proyecto" in df_cs.columns:
+                df_cs_f = df_cs[df_cs["Proyecto"].astype(str).str.strip() == proyecto_global]
+            else:
+                df_cs_f = df_cs
         else:
-            mp, mr, desv = 0.0, 0.0, 0.0
+            df_cs_f = df_cs
 
-        c1, c2, c3 = st.columns(3)
-        c1.metric("Presupuestado (S/)", f"{mp:,.2f}")
-        c2.metric("Real Comprado (S/)", f"{mr:,.2f}")
-        c3.metric("Saldo / Ahorro (S/)", f"{desv:,.2f}")
+        tab_reg, tab_est, tab_stock = st.tabs([
+            "📝 1. Registro de Compras / Requerimientos",
+            "📊 2. Estatus y Gráficos",
+            "📦 3. Control de Stocks"
+        ])
 
-        with st.form("form_cs"):
-            st.markdown("**Registrar requerimiento / compra**")
-            col1, col2, col3 = st.columns(3)
-            c_fecha = col1.date_input("Fecha", value=date.today())
-            c_proy = col2.text_input("Proyecto", value=proyecto_asignado or proyecto_global)
-            c_cod = col3.text_input("Código Requerimiento (Ej. REQ-001)")
+        # ---------------------------------------------------------------------
+        # PESTAÑA 1: REGISTRO
+        # ---------------------------------------------------------------------
+        with tab_reg:
+            st.markdown("#### 📝 Registro de Pedido / Requerimiento de Almacén")
+            with st.form("form_cs_reg"):
+                col1, col2, col3 = st.columns(3)
+                c_fecha = col1.date_input("Fecha", value=date.today())
+                c_proy_default = proyecto_asignado if proyecto_asignado else (proyecto_global if proyecto_global != "📦 Todas las Obras" else "")
+                c_proy = col2.text_input("Proyecto / Obra", value=c_proy_default)
+                c_cod = col3.text_input("Código Requerimiento (Ej. REQ-001)")
 
-            col4, col5, col6 = st.columns(3)
-            c_desc = col4.text_input("Descripción del material/servicio")
-            c_cat = col5.selectbox("Categoría", ["Acero", "Concreto", "Agregados", "Acabados", "Instalaciones", "Servicios", "Otros"])
-            c_prov = col6.text_input("Proveedor")
+                col4, col5, col6, col7 = st.columns([2, 1.2, 1.2, 1])
+                c_desc = col4.text_input("Descripción del material o servicio")
+                c_cat = col5.selectbox("Categoría", ["Acero", "Concreto", "Agregados", "Acabados", "Instalaciones", "Servicios", "Seguridad", "Otros"])
+                c_cant = col6.number_input("Cantidad", min_value=0.0, value=1.0, step=1.0)
+                c_unid = col7.selectbox("Unidad", ["und", "m³", "m²", "kg", "tn", "bolsa", "glb"])
 
-            col7, col8, col9 = st.columns(3)
-            c_mp = col7.number_input("Monto Presupuestado (S/)", min_value=0.0, value=0.0, step=100.0)
-            c_mr = col8.number_input("Monto Real (S/)", min_value=0.0, value=0.0, step=100.0)
-            c_est = col9.selectbox("Estado", ["Cotizado", "Aprobado", "Comprado", "Recibido", "Observado"])
+                col8, col9, col10, col11 = st.columns(4)
+                c_mp = col8.number_input("Monto Presupuestado (S/)", min_value=0.0, value=0.0, step=100.0)
+                c_mr = col9.number_input("Monto Real (S/)", min_value=0.0, value=0.0, step=100.0)
+                c_prov = col10.text_input("Proveedor")
+                c_est = col11.selectbox("Estado", ["Pendiente", "Cotizado", "Aprobado", "Comprado", "Recibido", "Observado"])
 
-            guardar_cs = st.form_submit_button("Guardar Compra CS")
-            if guardar_cs:
-                if not c_desc.strip():
-                    st.warning("Ingresa la descripción.")
-                else:
-                    agregar_registro(libro, "CS_Compras", {
-                        "Fecha": str(c_fecha),
-                        "Proyecto": c_proy or proyecto_global,
-                        "Codigo_Req": c_cod,
-                        "Descripcion": c_desc,
-                        "Categoria": c_cat,
-                        "Monto_Presupuestado": c_mp,
-                        "Monto_Real": c_mr,
-                        "Estado": c_est,
-                        "Proveedor": c_prov,
-                        "Registrado_Por": email_actual or nombre_actual
-                    })
-                    st.cache_data.clear()
-                    st.success("✅ Registro CS guardado.")
-                    st.rerun()
+                c_coment = st.text_input("Comentario / Observación")
+                guardar_cs = st.form_submit_button("Guardar Registro")
 
-        st.markdown("#### Historial reciente CS")
-        if not df_cs.empty:
-            st.dataframe(df_cs.tail(20), use_container_width=True)
-        else:
-            st.info("Aún no hay registros en la hoja CS_Compras.")
+                if guardar_cs:
+                    if not c_desc.strip():
+                        st.warning("Ingresa la descripción del material/servicio.")
+                    else:
+                        agregar_registro(libro, "CS_Compras", {
+                            "Fecha": str(c_fecha),
+                            "Proyecto": c_proy or "General",
+                            "Codigo_Req": c_cod or f"REQ-{datetime.now().strftime('%H%M%S')}",
+                            "Descripcion": c_desc,
+                            "Categoria": c_cat,
+                            "Cantidad": c_cant,
+                            "Unidad": c_unid,
+                            "Monto_Presupuestado": c_mp,
+                            "Monto_Real": c_mr,
+                            "Estado": c_est,
+                            "Proveedor": c_prov,
+                            "Registrado_Por": email_actual or nombre_actual,
+                            "Comentario": c_coment
+                        })
+                        st.cache_data.clear()
+                        st.success("✅ Registro guardado en CS_Compras.")
+                        st.rerun()
+
+            st.markdown("#### Últimos registros ingresados")
+            if not df_cs_f.empty:
+                cols_vista = [c for c in ["Fecha", "Proyecto", "Codigo_Req", "Descripcion", "Categoria", "Cantidad", "Unidad", "Estado", "Monto_Presupuestado", "Monto_Real", "Proveedor", "Registrado_Por"] if c in df_cs_f.columns]
+                st.dataframe(df_cs_f[cols_vista].tail(25), use_container_width=True)
+            else:
+                st.info("Aún no hay requerimientos registrados en CS_Compras.")
+
+        # ---------------------------------------------------------------------
+        # PESTAÑA 2: ESTATUS Y GRÁFICOS
+        # ---------------------------------------------------------------------
+        with tab_est:
+            if df_cs_f.empty:
+                st.info("Registra compras o requerimientos en la pestaña 1 para visualizar los gráficos de estatus.")
+            else:
+                mp = pd.to_numeric(df_cs_f.get("Monto_Presupuestado", 0), errors="coerce").fillna(0).sum()
+                mr = pd.to_numeric(df_cs_f.get("Monto_Real", 0), errors="coerce").fillna(0).sum()
+                total_req = len(df_cs_f)
+
+                estados_serie = df_cs_f["Estado"].astype(str).str.strip() if "Estado" in df_cs_f.columns else pd.Series(dtype=str)
+                cerrados = estados_serie.isin(["Comprado", "Recibido"]).sum()
+                pendientes = total_req - cerrados
+                avance_pct = round((cerrados / total_req) * 100, 1) if total_req > 0 else 0.0
+                desv_pct = round(((mr - mp) / mp) * 100, 1) if mp > 0 else 0.0
+                desv_color = "#dc2626" if desv_pct > 0 else "#16a34a"
+
+                st.markdown(f"""
+                    <div class="alm-kpi-grid">
+                        <div class="alm-kpi">
+                            <div class="alm-kpi-label">Total Requerimientos</div>
+                            <div class="alm-kpi-val">{total_req}</div>
+                            <div class="alm-kpi-sub">{pendientes} en proceso · {cerrados} atendidos</div>
+                        </div>
+                        <div class="alm-kpi">
+                            <div class="alm-kpi-label">Presupuestado</div>
+                            <div class="alm-kpi-val">S/ {mp:,.2f}</div>
+                            <div class="alm-kpi-sub">Monto estimado inicial</div>
+                        </div>
+                        <div class="alm-kpi">
+                            <div class="alm-kpi-label">Real Comprado</div>
+                            <div class="alm-kpi-val">S/ {mr:,.2f}</div>
+                            <div class="alm-kpi-sub" style="color:{desv_color};font-weight:700;">Desviación: {desv_pct:+.1f}%</div>
+                        </div>
+                        <div class="alm-kpi">
+                            <div class="alm-kpi-label">Atención de Pedidos</div>
+                            <div class="alm-kpi-val">{avance_pct:.1f}%</div>
+                            <div class="alm-kpi-sub">Comprado / Recibido</div>
+                        </div>
+                    </div>
+                """, unsafe_allow_html=True)
+
+                col_g1, col_g2 = st.columns(2)
+
+                with col_g1:
+                    conteo_estados = estados_serie.value_counts().to_dict()
+                    pares_estado = list(conteo_estados.items())
+                    render_barras_svg("📌 Requerimientos por Estado", pares_estado, color="#0284c7")
+
+                with col_g2:
+                    if "Categoria" in df_cs_f.columns:
+                        df_cat = df_cs_f.copy()
+                        df_cat["Monto_Real_Num"] = pd.to_numeric(df_cat.get("Monto_Real", 0), errors="coerce").fillna(0)
+                        agrup = df_cat.groupby("Categoria")["Monto_Real_Num"].sum().sort_values(ascending=False)
+                        pares_cat = [(str(k), float(v)) for k, v in agrup.items()]
+                    else:
+                        pares_cat = []
+                    render_barras_svg("💰 Gasto Real por Categoría (S/)", pares_cat, color="#0f766e")
+
+                st.markdown("#### Detalle de estatus por requerimiento")
+                cols_est = [c for c in ["Codigo_Req", "Proyecto", "Descripcion", "Categoria", "Cantidad", "Unidad", "Estado", "Monto_Presupuestado", "Monto_Real", "Proveedor", "Fecha"] if c in df_cs_f.columns]
+                st.dataframe(df_cs_f[cols_est].tail(30), use_container_width=True)
+
+        # ---------------------------------------------------------------------
+        # PESTAÑA 3: CONTROL DE STOCKS
+        # ---------------------------------------------------------------------
+        with tab_stock:
+            st.markdown("#### 📦 Control de Inventario y Stock Mínimo")
+            col_form1, col_form2 = st.columns(2)
+
+            with col_form1:
+                with st.form("form_stock_item"):
+                    st.markdown("**1) Registrar / Actualizar Material en Catálogo**")
+                    s1, s2 = st.columns(2)
+                    st_cod = s1.text_input("Código (Ej. MAT-001)")
+                    st_cat = s2.selectbox("Categoría", ["Acero", "Concreto", "Agregados", "Acabados", "Instalaciones", "Seguridad", "Otros"])
+                    st_mat = st.text_input("Material / Descripción")
+                    s3, s4, s5 = st.columns(3)
+                    st_unid = s3.selectbox("Unidad", ["und", "m³", "m²", "kg", "tn", "bolsa"])
+                    st_act = s4.number_input("Stock Actual", min_value=0.0, value=0.0, step=1.0)
+                    st_min = s5.number_input("Stock Mínimo Alerta", min_value=0.0, value=10.0, step=1.0)
+                    st_ubic = st.text_input("Ubicación en Almacén (Ej. Pasillo A-1)")
+
+                    if st.form_submit_button("Guardar en Inventario"):
+                        if not st_mat.strip():
+                            st.warning("Ingresa el nombre del material.")
+                        else:
+                            estado_st = "Agotado" if st_act <= 0 else ("Stock Bajo" if st_act <= st_min else "OK")
+                            agregar_registro(libro, "Inventario_Stock", {
+                                "Codigo": st_cod or f"MAT-{datetime.now().strftime('%H%M%S')}",
+                                "Material": st_mat,
+                                "Categoria": st_cat,
+                                "Unidad": st_unid,
+                                "Stock_Actual": st_act,
+                                "Stock_Minimo": st_min,
+                                "Ubicacion": st_ubic,
+                                "Ultima_Actualizacion": datetime.now().strftime("%Y-%m-%d %H:%M"),
+                                "Estado": estado_st
+                            })
+                            st.cache_data.clear()
+                            st.success("✅ Material registrado en Inventario_Stock.")
+                            st.rerun()
+
+            with col_form2:
+                with st.form("form_stock_mov"):
+                    st.markdown("**2) Registrar Movimiento (Entrada / Salida) y Ajustar Stock**")
+                    m1, m2 = st.columns(2)
+                    m_cod = m1.text_input("Código o Material existente")
+                    m_tipo = m2.selectbox("Tipo Movimiento", ["Entrada", "Salida"])
+                    m3, m4 = st.columns(2)
+                    m_cant = m3.number_input("Cantidad a mover", min_value=0.1, value=1.0, step=1.0)
+                    m_proy = m4.text_input("Obra destino / origen", value=proyecto_asignado or "General")
+                    m_resp = st.text_input("Responsable / Solicitante", value=nombre_actual)
+                    m_obs = st.text_input("Observación")
+
+                    if st.form_submit_button("Registrar Movimiento"):
+                        if not m_cod.strip():
+                            st.warning("Ingresa el código o nombre del material.")
+                        else:
+                            agregar_registro(libro, "CS_Movimientos", {
+                                "Fecha": datetime.now().strftime("%Y-%m-%d %H:%M"),
+                                "Codigo": m_cod,
+                                "Material": m_cod,
+                                "Tipo_Movimiento": m_tipo,
+                                "Cantidad": m_cant,
+                                "Unidad": "und",
+                                "Proyecto": m_proy,
+                                "Responsable": m_resp,
+                                "Observacion": m_obs
+                            })
+                            st.cache_data.clear()
+                            st.success("✅ Movimiento registrado en CS_Movimientos. Ajusta el stock actual en la tabla si es necesario.")
+                            st.rerun()
+
+            st.markdown("#### Estado actual del inventario")
+            if not df_stock.empty:
+                df_st = df_stock.copy()
+                df_st["Stock_Actual_Num"] = pd.to_numeric(df_st.get("Stock_Actual", 0), errors="coerce").fillna(0)
+                df_st["Stock_Minimo_Num"] = pd.to_numeric(df_st.get("Stock_Minimo", 0), errors="coerce").fillna(0)
+
+                total_skus = len(df_st)
+                bajos = df_st[df_st["Stock_Actual_Num"] <= df_st["Stock_Minimo_Num"]].shape[0]
+                agotados = df_st[df_st["Stock_Actual_Num"] <= 0].shape[0]
+                ok = total_skus - bajos
+
+                st.markdown(f"""
+                    <div class="alm-kpi-grid">
+                        <div class="alm-kpi">
+                            <div class="alm-kpi-label">Total Materiales</div>
+                            <div class="alm-kpi-val">{total_skus}</div>
+                            <div class="alm-kpi-sub">SKUs registrados</div>
+                        </div>
+                        <div class="alm-kpi">
+                            <div class="alm-kpi-label">Stock Saludable (OK)</div>
+                            <div class="alm-kpi-val" style="color:#16a34a;">{ok}</div>
+                            <div class="alm-kpi-sub">Por encima del mínimo</div>
+                        </div>
+                        <div class="alm-kpi">
+                            <div class="alm-kpi-label">Alertas Stock Bajo</div>
+                            <div class="alm-kpi-val" style="color:#d97706;">{bajos - agotados}</div>
+                            <div class="alm-kpi-sub">Reponer pronto</div>
+                        </div>
+                        <div class="alm-kpi">
+                            <div class="alm-kpi-label">Agotados</div>
+                            <div class="alm-kpi-val" style="color:#dc2626;">{agotados}</div>
+                            <div class="alm-kpi-sub">Stock = 0</div>
+                        </div>
+                    </div>
+                """, unsafe_allow_html=True)
+
+                # Gráfico Top Stock vs Mínimo
+                pares_stock = [
+                    (f"{r.get('Material', r.get('Codigo', ''))} ({r.get('Unidad', '')})", float(r["Stock_Actual_Num"]))
+                    for _, r in df_st.head(8).iterrows()
+                ]
+                render_barras_svg("📊 Top Materiales por Stock Actual", pares_stock, color="#2563eb")
+
+                st.markdown("#### Tabla de Inventario")
+                cols_st = [c for c in ["Codigo", "Material", "Categoria", "Unidad", "Stock_Actual", "Stock_Minimo", "Ubicacion", "Estado", "Ultima_Actualizacion"] if c in df_st.columns]
+                st.dataframe(df_st[cols_st], use_container_width=True)
+            else:
+                st.info("Aún no hay materiales en `Inventario_Stock`. Usa el formulario superior para agregar el primer SKU.")
+
+            st.markdown("#### Últimos movimientos de almacén")
+            if not df_mov.empty:
+                st.dataframe(df_mov.tail(15), use_container_width=True)
 
     # =========================================================================
-    # VISTA 5: ADMINISTRACIÓN / CARGA EXCEL (ETL)
+    # VISTA 5: ADMINISTRACIÓN / ETL
     # =========================================================================
     elif pagina == "admin_carga":
         st.markdown("### 📥 Carga Masiva de Datos (ETL) a Google Sheets")
