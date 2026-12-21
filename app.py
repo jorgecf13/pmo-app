@@ -44,7 +44,7 @@ def normalizar_rol(rol):
 
 
 # =========================================================================
-# ESTILOS CSS (PLATAFORMA AUTENTICADA)
+# ESTILOS CSS (PLATAFORMA AUTENTICADA - TEMA OSCURO AZUL CORPORATIVO)
 # =========================================================================
 def local_css():
     st.markdown("""
@@ -59,16 +59,32 @@ def local_css():
         #MainMenu { visibility: hidden; }
         footer { visibility: hidden; }
 
+        /* Fondo azul corporativo idéntico a la pantalla de acceso */
         [data-testid="stAppViewContainer"] {
-            background-color: #f1f5f9 !important;
+            background: radial-gradient(circle at 50% 25%, #17458f 0%, #0d2b61 55%, #091d42 100%) !important;
+            color: #f8fafc !important;
+        }
+        [data-testid="stAppViewContainer"]::before {
+            content: "";
+            position: fixed;
+            inset: 0;
+            background-image:
+                linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+            background-size: 64px 64px;
+            mask-image: radial-gradient(circle at center, black 35%, transparent 90%);
+            pointer-events: none;
+            z-index: 0;
         }
 
         .block-container {
             padding-top: 0.8rem !important;
-            padding-bottom: 1rem !important;
+            padding-bottom: 1.5rem !important;
             padding-left: 1.4rem !important;
             padding-right: 1.4rem !important;
             max-width: 100% !important;
+            position: relative;
+            z-index: 1;
         }
 
         iframe {
@@ -77,10 +93,23 @@ def local_css():
             border-radius: 12px;
         }
 
+        /* Forzar textos claros en toda el área principal */
+        [data-testid="stAppViewContainer"] .main h1,
+        [data-testid="stAppViewContainer"] .main h2,
+        [data-testid="stAppViewContainer"] .main h3,
+        [data-testid="stAppViewContainer"] .main h4,
+        [data-testid="stAppViewContainer"] .main p,
+        [data-testid="stAppViewContainer"] .main span,
+        [data-testid="stAppViewContainer"] .main label,
+        [data-testid="stAppViewContainer"] .main [data-testid="stWidgetLabel"] p,
+        [data-testid="stAppViewContainer"] .main [data-testid="stMarkdownContainer"] p {
+            color: #f1f5f9 !important;
+        }
+
         /* ---------------- SIDEBAR OSCURO ---------------- */
         [data-testid="stSidebar"] {
-            background-color: #0f172a !important;
-            border-right: 1px solid #1e293b !important;
+            background-color: #091326 !important;
+            border-right: 1px solid rgba(255, 255, 255, 0.10) !important;
             width: 255px !important;
         }
         [data-testid="stSidebar"] > div:first-child { padding-top: 0.8rem !important; }
@@ -91,7 +120,7 @@ def local_css():
             align-items: center;
             justify-content: flex-start;
             padding: 2px 4px 12px 4px;
-            border-bottom: 1px solid #1e293b;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.10);
             margin-bottom: 10px;
         }
         .sb-logo {
@@ -106,7 +135,7 @@ def local_css():
             font-weight: 700 !important;
             letter-spacing: 1.3px !important;
             text-transform: uppercase !important;
-            color: #64748b !important;
+            color: #94a3b8 !important;
             margin: 10px 0 4px 4px;
         }
 
@@ -118,9 +147,9 @@ def local_css():
             font-weight: 700 !important;
             padding: 4px 6px;
             border-radius: 6px;
-            background: #1e293b;
+            background: rgba(255, 255, 255, 0.06);
             color: #94a3b8 !important;
-            border: 1px solid #334155;
+            border: 1px solid rgba(255, 255, 255, 0.12);
         }
         .sb-pill.active {
             background: #0284c7 !important;
@@ -129,8 +158,8 @@ def local_css():
         }
 
         .sb-user-card {
-            background: #1e293b;
-            border: 1px solid #334155;
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.12);
             border-radius: 9px;
             padding: 8px 10px;
             margin-bottom: 8px;
@@ -139,8 +168,8 @@ def local_css():
         .sb-user-role { font-size: 10.5px; color: #94a3b8 !important; }
 
         [data-testid="stSidebar"] div[data-baseweb="select"] > div {
-            background-color: #1e293b !important;
-            border: 1px solid #334155 !important;
+            background-color: rgba(255, 255, 255, 0.07) !important;
+            border: 1px solid rgba(255, 255, 255, 0.16) !important;
             border-radius: 8px !important;
             color: #f8fafc !important;
             font-size: 12px !important;
@@ -156,9 +185,9 @@ def local_css():
 
         [data-testid="stSidebar"] .stButton > button {
             width: 100% !important;
-            background-color: #1e293b !important;
-            color: #cbd5e1 !important;
-            border: 1px solid #334155 !important;
+            background-color: rgba(255, 255, 255, 0.06) !important;
+            color: #e2e8f0 !important;
+            border: 1px solid rgba(255, 255, 255, 0.12) !important;
             border-radius: 7px !important;
             padding: 6px 10px !important;
             font-size: 12.5px !important;
@@ -168,33 +197,55 @@ def local_css():
             margin-bottom: 2px !important;
         }
         [data-testid="stSidebar"] .stButton > button:hover {
-            background-color: #334155 !important;
+            background-color: rgba(56, 189, 248, 0.18) !important;
             color: #ffffff !important;
             border-color: #38bdf8 !important;
         }
 
         [data-testid="stSidebar"] button[kind="primary"] {
-            background-color: #1d4ed8 !important;
+            background: linear-gradient(180deg, #0b84f3 0%, #006ee0 100%) !important;
             color: #ffffff !important;
-            border-color: #3b82f6 !important;
+            border-color: #38bdf8 !important;
             font-weight: 700 !important;
+        }
+
+        /* Expanders del sidebar limpios sin caja vacía */
+        [data-testid="stSidebar"] div[data-testid="stExpander"] details {
+            background-color: transparent !important;
+            border: none !important;
+            box-shadow: none !important;
+        }
+        [data-testid="stSidebar"] div[data-testid="stExpander"] summary {
+            background-color: transparent !important;
+            color: #94a3b8 !important;
+            border: none !important;
+            font-size: 10.5px !important;
+            font-weight: 700 !important;
+            letter-spacing: 1.1px !important;
+            text-transform: uppercase !important;
+            padding: 4px 2px !important;
+        }
+        [data-testid="stSidebar"] div[data-testid="stExpander"] [data-testid="stExpanderDetails"] {
+            border: none !important;
+            padding-top: 4px !important;
         }
 
         /* ---------------- TOPBAR + HEADER ---------------- */
         .app-topbar {
-            background: #0f172a;
+            background: rgba(8, 19, 38, 0.92);
             color: #ffffff;
+            border: 1px solid rgba(255, 255, 255, 0.14);
             border-radius: 10px;
             padding: 10px 16px;
             display: flex;
             align-items: center;
             justify-content: space-between;
             margin-bottom: 8px;
-            box-shadow: 0 3px 10px rgba(15, 23, 42, 0.12);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
         }
         .app-topbar-left { display: flex; align-items: center; gap: 12px; }
         .app-module-pill {
-            background: #0284c7;
+            background: #0b84f3;
             color: #ffffff;
             font-size: 10.5px;
             font-weight: 700;
@@ -212,9 +263,9 @@ def local_css():
         .app-tab-muted { color: #94a3b8; font-size: 12px; font-weight: 600; }
         .app-topbar-right { display: flex; align-items: center; gap: 10px; }
         .app-project-chip {
-            background: #1e293b;
-            border: 1px solid #334155;
-            color: #e2e8f0;
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            color: #f8fafc;
             font-size: 11.5px;
             font-weight: 600;
             padding: 4px 10px;
@@ -224,8 +275,8 @@ def local_css():
             display: flex;
             align-items: center;
             gap: 8px;
-            background: #1e293b;
-            border: 1px solid #334155;
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.16);
             border-radius: 8px;
             padding: 4px 10px 4px 5px;
         }
@@ -233,7 +284,7 @@ def local_css():
             width: 25px;
             height: 25px;
             border-radius: 50%;
-            background: #0284c7;
+            background: #0b84f3;
             color: #ffffff;
             font-size: 10.5px;
             font-weight: 800;
@@ -243,32 +294,207 @@ def local_css():
         }
         .app-user-meta { line-height: 1.1; }
         .app-user-meta strong { display: block; font-size: 11.5px; color: #ffffff; }
-        .app-user-meta span { font-size: 9.5px; color: #94a3b8; text-transform: uppercase; }
+        .app-user-meta span { font-size: 9.5px; color: #cbd5e1; text-transform: uppercase; }
 
         .page-strip {
-            background: #ffffff;
-            border: 1px solid #e2e8f0;
-            border-radius: 10px;
-            padding: 10px 16px;
-            margin-bottom: 10px;
+            background: rgba(34, 72, 136, 0.42);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            border-radius: 12px;
+            padding: 12px 18px;
+            margin-bottom: 14px;
             display: flex;
             align-items: center;
             justify-content: space-between;
+            backdrop-filter: blur(10px);
         }
-        .page-breadcrumb { font-size: 11px; color: #64748b; }
-        .page-breadcrumb b { color: #0284c7; }
-        .page-title { font-size: 18px; font-weight: 800; color: #0f172a; margin: 1px 0 0 0; }
-        .page-subtitle { font-size: 12px; color: #64748b; }
+        .page-breadcrumb { font-size: 11px; color: #cbd5e1; }
+        .page-breadcrumb b { color: #38bdf8; }
+        .page-title { font-size: 19px; font-weight: 800; color: #ffffff; margin: 2px 0 0 0; }
+        .page-subtitle { font-size: 12px; color: #e2e8f0; }
 
+        /* ---------------- PESTAÑAS (TABS) ---------------- */
+        [data-baseweb="tab-list"] {
+            background-color: rgba(15, 38, 84, 0.45) !important;
+            border: 1px solid rgba(255, 255, 255, 0.15) !important;
+            border-radius: 10px !important;
+            padding: 4px 8px !important;
+            gap: 6px !important;
+            margin-bottom: 14px !important;
+        }
+        [data-baseweb="tab"] {
+            color: #cbd5e1 !important;
+            font-weight: 600 !important;
+            font-size: 13px !important;
+            border-radius: 7px !important;
+            padding: 8px 14px !important;
+        }
+        [data-baseweb="tab"] p {
+            color: inherit !important;
+        }
+        [data-baseweb="tab"][aria-selected="true"] {
+            color: #ffffff !important;
+            font-weight: 700 !important;
+            background-color: rgba(11, 132, 243, 0.28) !important;
+        }
+        [data-baseweb="tab-highlight"] {
+            background-color: #38bdf8 !important;
+        }
+        [data-baseweb="tab-border"] {
+            background-color: transparent !important;
+        }
+
+        /* ---------------- FORMULARIOS E INPUTS ---------------- */
         div[data-testid="stForm"] {
-            background-color: #ffffff;
-            padding: 18px 20px;
-            border-radius: 12px;
-            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
-            border: 1px solid #e2e8f0;
+            background: rgba(15, 38, 84, 0.55) !important;
+            padding: 22px 24px !important;
+            border-radius: 16px !important;
+            border: 1px solid rgba(255, 255, 255, 0.16) !important;
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            box-shadow: 0 16px 36px rgba(0, 0, 0, 0.28) !important;
         }
 
-        /* Tarjetas KPI Almacén */
+        /* Cajas de texto, fecha, número */
+        div[data-testid="stTextInputRootElement"],
+        div[data-testid="stNumberInputContainer"],
+        div[data-baseweb="input"],
+        div[data-baseweb="base-input"],
+        div[data-baseweb="select"] > div,
+        [data-testid="stDateInput"] > div > div {
+            background-color: rgba(255, 255, 255, 0.08) !important;
+            border: 1px solid rgba(255, 255, 255, 0.22) !important;
+            border-radius: 9px !important;
+            color: #ffffff !important;
+            box-shadow: none !important;
+        }
+
+        [data-testid="stAppViewContainer"] input,
+        [data-testid="stAppViewContainer"] textarea {
+            background-color: transparent !important;
+            color: #ffffff !important;
+            -webkit-text-fill-color: #ffffff !important;
+            font-size: 14px !important;
+            caret-color: #ffffff !important;
+        }
+        [data-testid="stAppViewContainer"] input::placeholder {
+            color: rgba(255, 255, 255, 0.55) !important;
+            -webkit-text-fill-color: rgba(255, 255, 255, 0.55) !important;
+        }
+
+        /* Botones +/- de number_input y calendario */
+        [data-testid="stNumberInputStepUp"],
+        [data-testid="stNumberInputStepDown"] {
+            background-color: rgba(255, 255, 255, 0.10) !important;
+            color: #ffffff !important;
+            border-color: rgba(255, 255, 255, 0.16) !important;
+        }
+        [data-testid="stNumberInputStepUp"]:hover,
+        [data-testid="stNumberInputStepDown"]:hover {
+            background-color: rgba(56, 189, 248, 0.25) !important;
+        }
+
+        /* Iconos dentro de inputs */
+        div[data-baseweb="select"] svg,
+        [data-testid="stDateInput"] svg,
+        [data-testid="stTextInputRootElement"] button svg {
+            fill: #e2e8f0 !important;
+            color: #e2e8f0 !important;
+        }
+
+        /* Menú desplegable del selectbox y calendario (popover) */
+        div[data-baseweb="popover"],
+        div[data-baseweb="popover"] ul,
+        div[data-baseweb="popover"] li,
+        div[data-baseweb="menu"] {
+            background-color: #0d2b61 !important;
+            color: #ffffff !important;
+            border-color: rgba(255, 255, 255, 0.18) !important;
+        }
+        div[data-baseweb="popover"] li:hover,
+        div[data-baseweb="popover"] li[aria-selected="true"] {
+            background-color: #17458f !important;
+            color: #ffffff !important;
+        }
+
+        /* Foco en inputs */
+        div[data-testid="stTextInputRootElement"]:focus-within,
+        div[data-testid="stNumberInputContainer"]:focus-within,
+        div[data-baseweb="select"] > div:focus-within,
+        [data-testid="stDateInput"] > div > div:focus-within {
+            border-color: #38bdf8 !important;
+            box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.24) !important;
+        }
+
+        /* ---------------- BOTONES ---------------- */
+        [data-testid="stFormSubmitButton"] > button,
+        [data-testid="stForm"] button[kind="formSubmit"],
+        [data-testid="stForm"] button[kind="secondaryFormSubmit"],
+        [data-testid="stForm"] button[kind="primaryFormSubmit"] {
+            background: linear-gradient(180deg, #0b84f3 0%, #006ee0 100%) !important;
+            color: #ffffff !important;
+            -webkit-text-fill-color: #ffffff !important;
+            font-weight: 700 !important;
+            font-size: 13.5px !important;
+            border: 1px solid rgba(56, 189, 248, 0.45) !important;
+            border-radius: 9px !important;
+            padding: 9px 20px !important;
+            margin-top: 6px !important;
+            box-shadow: 0 4px 14px rgba(0, 110, 224, 0.38) !important;
+        }
+        [data-testid="stFormSubmitButton"] > button:hover {
+            background: linear-gradient(180deg, #1b8ef7 0%, #0078f0 100%) !important;
+            transform: translateY(-1px);
+        }
+
+        .stButton > button {
+            background-color: rgba(255, 255, 255, 0.10) !important;
+            color: #ffffff !important;
+            border: 1px solid rgba(255, 255, 255, 0.22) !important;
+            border-radius: 8px !important;
+            font-weight: 600 !important;
+            font-size: 13px !important;
+        }
+        .stButton > button:hover {
+            background-color: rgba(56, 189, 248, 0.22) !important;
+            border-color: #38bdf8 !important;
+        }
+
+        /* ---------------- METRICAS (st.metric) ---------------- */
+        [data-testid="stMetric"] {
+            background: rgba(15, 38, 84, 0.52) !important;
+            border: 1px solid rgba(255, 255, 255, 0.15) !important;
+            border-radius: 12px !important;
+            padding: 12px 16px !important;
+        }
+        [data-testid="stMetricLabel"] p {
+            color: #cbd5e1 !important;
+            font-size: 12px !important;
+            font-weight: 600 !important;
+        }
+        [data-testid="stMetricValue"] {
+            color: #ffffff !important;
+            font-weight: 800 !important;
+        }
+
+        /* ---------------- DATAFRAMES ---------------- */
+        [data-testid="stDataFrame"] {
+            border-radius: 10px !important;
+            overflow: hidden !important;
+            border: 1px solid rgba(255, 255, 255, 0.15) !important;
+            background: rgba(9, 25, 58, 0.75) !important;
+        }
+
+        /* ---------------- ALERTAS ---------------- */
+        [data-testid="stAlert"] {
+            border-radius: 10px !important;
+            border: 1px solid rgba(255, 255, 255, 0.18) !important;
+            background: rgba(15, 38, 84, 0.65) !important;
+        }
+        [data-testid="stAlert"] p {
+            color: #f8fafc !important;
+        }
+
+        /* ---------------- TARJETAS KPI ALMACÉN ---------------- */
         .alm-kpi-grid {
             display: grid;
             grid-template-columns: repeat(4, 1fr);
@@ -276,33 +502,41 @@ def local_css():
             margin-bottom: 14px;
         }
         .alm-kpi {
-            background: #ffffff;
-            border: 1px solid #e2e8f0;
-            border-radius: 10px;
-            padding: 12px 14px;
+            background: rgba(15, 38, 84, 0.55);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            border-radius: 12px;
+            padding: 14px 16px;
+            backdrop-filter: blur(10px);
         }
         .alm-kpi-label {
             font-size: 10.5px;
             font-weight: 700;
-            color: #64748b;
+            color: #cbd5e1;
             text-transform: uppercase;
-            letter-spacing: 0.6px;
+            letter-spacing: 0.7px;
         }
         .alm-kpi-val {
-            font-size: 22px;
+            font-size: 23px;
             font-weight: 800;
-            color: #0f172a;
-            margin-top: 2px;
+            color: #ffffff;
+            margin-top: 3px;
         }
         .alm-kpi-sub {
-            font-size: 11px;
-            color: #64748b;
+            font-size: 11.5px;
+            color: #94a3b8;
             margin-top: 2px;
         }
-        .badge-ok { background: #dcfce7; color: #166534; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 700; }
-        .badge-warn { background: #fef3c7; color: #92400e; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 700; }
-        .badge-bad { background: #fee2e2; color: #991b1b; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 700; }
-        .badge-info { background: #e0f2fe; color: #075985; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 700; }
+
+        /* Expanders del área principal */
+        [data-testid="stAppViewContainer"] div[data-testid="stExpander"] details {
+            background: rgba(15, 38, 84, 0.50) !important;
+            border: 1px solid rgba(255, 255, 255, 0.15) !important;
+            border-radius: 10px !important;
+        }
+        [data-testid="stAppViewContainer"] div[data-testid="stExpander"] summary {
+            color: #ffffff !important;
+            font-weight: 600 !important;
+        }
     </style>
     """, unsafe_allow_html=True)
 
@@ -625,29 +859,28 @@ def generar_datos_dashboard(_libro, proyecto, es_portafolio):
 
 
 # =========================================================================
-# GRÁFICO SVG AUXILIAR PARA MÓDULO ALMACÉN
+# GRÁFICO DE BARRAS OSCURO (GLASSMORPHISM)
 # =========================================================================
-def render_barras_svg(titulo, datos_pares, color="#0284c7"):
-    """Genera un gráfico de barras horizontales en HTML/SVG sin librerías externas."""
+def render_barras_svg(titulo, datos_pares, color="#38bdf8"):
     max_val = max([v for _, v in datos_pares], default=1) or 1
     filas_html = ""
     for etiqueta, valor in datos_pares:
         pct = int((valor / max_val) * 100) if max_val > 0 else 0
         filas_html += f"""
-        <div style="margin-bottom:10px;">
-            <div style="display:flex;justify-content:space-between;font-size:12px;color:#334155;font-weight:600;margin-bottom:3px;">
+        <div style="margin-bottom:12px;">
+            <div style="display:flex;justify-content:space-between;font-size:12.5px;color:#e2e8f0;font-weight:600;margin-bottom:4px;">
                 <span>{etiqueta}</span>
-                <span>{valor:,.2f}</span>
+                <span style="color:#ffffff;font-weight:700;">{valor:,.2f}</span>
             </div>
-            <div style="background:#e2e8f0;height:10px;border-radius:99px;overflow:hidden;">
+            <div style="background:rgba(255,255,255,0.12);height:10px;border-radius:99px;overflow:hidden;">
                 <div style="width:{pct}%;background:{color};height:10px;border-radius:99px;"></div>
             </div>
         </div>
         """
     st.markdown(f"""
-        <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:16px;">
-            <div style="font-size:13px;font-weight:800;color:#0f172a;margin-bottom:12px;">{titulo}</div>
-            {filas_html if filas_html else '<div style="font-size:12px;color:#64748b;">Sin datos para graficar.</div>'}
+        <div style="background:rgba(15,38,84,0.55);border:1px solid rgba(255,255,255,0.16);border-radius:14px;padding:18px;backdrop-filter:blur(12px);margin-bottom:12px;">
+            <div style="font-size:13.5px;font-weight:800;color:#ffffff;margin-bottom:14px;">{titulo}</div>
+            {filas_html if filas_html else '<div style="font-size:12.5px;color:#cbd5e1;">Sin datos para graficar.</div>'}
         </div>
     """, unsafe_allow_html=True)
 
@@ -727,7 +960,6 @@ try:
                             rol_detectado = str(fila.get(col_rol, "Campo")).strip()
                             rol_norm = normalizar_rol(rol_detectado)
 
-                            # Ruta inicial según rol
                             if rol_norm == "logistica":
                                 pagina_inicial = "log_cs"
                             elif rol_norm == "campo":
@@ -773,7 +1005,6 @@ try:
     es_campo = rol_norm == "campo"
     es_logistica = rol_norm == "logistica"
 
-    # Inicializar página según rol si no existe
     if "pagina_actual" not in st.session_state:
         if es_logistica:
             st.session_state.pagina_actual = "log_cs"
@@ -811,7 +1042,6 @@ try:
         </div>
     """, unsafe_allow_html=True)
 
-    # Selector de proyecto según rol
     if es_pmo:
         opciones_selector = ["📊 Portafolio Global (Todos)"] + lista_todos_proyectos
         proyecto_global = st.sidebar.selectbox("Vista de Proyecto", opciones_selector)
@@ -843,7 +1073,7 @@ try:
         menu_boton("🏠 Inicio / Tablero", "btn_home_pmo", "Home")
         with st.sidebar.expander("ADMINISTRACION", expanded=True):
             menu_boton("Carga de Excel (ETL)", "btn_carga", "admin_carga")
-        with st.sidebar.expander("ALMACEN Y COMPRAS", expanded=False):
+        with st.sidebar.expander("ALMACEN Y COMPRAS", expanded=True):
             menu_boton("Panel de Almacén (LOG)", "btn_log_pmo", "log_cs")
 
     elif es_campo:
@@ -991,6 +1221,7 @@ try:
                     st.success("✅ Reporte RS guardado.")
                     st.rerun()
 
+        st.markdown("#### Historial reciente RS")
         if not df_rs.empty:
             st.dataframe(df_rs.tail(20), use_container_width=True)
 
@@ -1037,19 +1268,19 @@ try:
                 st.success("✅ Tareo TH guardado.")
                 st.rerun()
 
+        st.markdown("#### Historial reciente TH")
         if not df_th.empty:
             st.dataframe(df_th.tail(20), use_container_width=True)
 
     # =========================================================================
-    # VISTA 4: ALMACÉN, COMPRAS Y STOCK (3 PESTAÑAS)
+    # VISTA 4: ALMACÉN, COMPRAS Y STOCK
     # =========================================================================
     elif pagina == "log_cs":
         df_cs = leer_tabla(libro, "CS_Compras")
         df_stock = leer_tabla(libro, "Inventario_Stock")
         df_mov = leer_tabla(libro, "CS_Movimientos")
 
-        # Filtrar por obra si no es "Todas las Obras"
-        if not es_portafolio and proyecto_global != "📦 Todas las Obras":
+        if not es_portafolio and proyecto_global not in ["📦 Todas las Obras", "Portafolio"]:
             if not df_cs.empty and "Proyecto" in df_cs.columns:
                 df_cs_f = df_cs[df_cs["Proyecto"].astype(str).str.strip() == proyecto_global]
             else:
@@ -1068,15 +1299,22 @@ try:
         # ---------------------------------------------------------------------
         with tab_reg:
             st.markdown("#### 📝 Registro de Pedido / Requerimiento de Almacén")
+
+            proy_base = ""
+            for cand in [proyecto_asignado, proyecto_global]:
+                txt = str(cand or "").strip()
+                if txt and not any(k in txt.lower() for k in ["portafolio", "todas las obras", "sin proyecto"]):
+                    proy_base = txt
+                    break
+
             with st.form("form_cs_reg"):
                 col1, col2, col3 = st.columns(3)
                 c_fecha = col1.date_input("Fecha", value=date.today())
-                c_proy_default = proyecto_asignado if proyecto_asignado else (proyecto_global if proyecto_global != "📦 Todas las Obras" else "")
-                c_proy = col2.text_input("Proyecto / Obra", value=c_proy_default)
-                c_cod = col3.text_input("Código Requerimiento (Ej. REQ-001)")
+                c_proy = col2.text_input("Proyecto / Obra", value=proy_base, placeholder="Ej. Edificio Almare")
+                c_cod = col3.text_input("Código Requerimiento", placeholder="Ej. REQ-001")
 
-                col4, col5, col6, col7 = st.columns([2, 1.2, 1.2, 1])
-                c_desc = col4.text_input("Descripción del material o servicio")
+                col4, col5, col6, col7 = st.columns([2.2, 1.3, 1.2, 1.0])
+                c_desc = col4.text_input("Descripción del material o servicio", placeholder="Ej. Cemento Portland Tipo I")
                 c_cat = col5.selectbox("Categoría", ["Acero", "Concreto", "Agregados", "Acabados", "Instalaciones", "Servicios", "Seguridad", "Otros"])
                 c_cant = col6.number_input("Cantidad", min_value=0.0, value=1.0, step=1.0)
                 c_unid = col7.selectbox("Unidad", ["und", "m³", "m²", "kg", "tn", "bolsa", "glb"])
@@ -1084,10 +1322,10 @@ try:
                 col8, col9, col10, col11 = st.columns(4)
                 c_mp = col8.number_input("Monto Presupuestado (S/)", min_value=0.0, value=0.0, step=100.0)
                 c_mr = col9.number_input("Monto Real (S/)", min_value=0.0, value=0.0, step=100.0)
-                c_prov = col10.text_input("Proveedor")
+                c_prov = col10.text_input("Proveedor", placeholder="Razón social")
                 c_est = col11.selectbox("Estado", ["Pendiente", "Cotizado", "Aprobado", "Comprado", "Recibido", "Observado"])
 
-                c_coment = st.text_input("Comentario / Observación")
+                c_coment = st.text_input("Comentario / Observación", placeholder="Detalle adicional")
                 guardar_cs = st.form_submit_button("Guardar Registro")
 
                 if guardar_cs:
@@ -1136,7 +1374,7 @@ try:
                 pendientes = total_req - cerrados
                 avance_pct = round((cerrados / total_req) * 100, 1) if total_req > 0 else 0.0
                 desv_pct = round(((mr - mp) / mp) * 100, 1) if mp > 0 else 0.0
-                desv_color = "#dc2626" if desv_pct > 0 else "#16a34a"
+                desv_color = "#f87171" if desv_pct > 0 else "#4ade80"
 
                 st.markdown(f"""
                     <div class="alm-kpi-grid">
@@ -1168,7 +1406,7 @@ try:
                 with col_g1:
                     conteo_estados = estados_serie.value_counts().to_dict()
                     pares_estado = list(conteo_estados.items())
-                    render_barras_svg("📌 Requerimientos por Estado", pares_estado, color="#0284c7")
+                    render_barras_svg("📌 Requerimientos por Estado", pares_estado, color="#38bdf8")
 
                 with col_g2:
                     if "Categoria" in df_cs_f.columns:
@@ -1178,7 +1416,7 @@ try:
                         pares_cat = [(str(k), float(v)) for k, v in agrup.items()]
                     else:
                         pares_cat = []
-                    render_barras_svg("💰 Gasto Real por Categoría (S/)", pares_cat, color="#0f766e")
+                    render_barras_svg("💰 Gasto Real por Categoría (S/)", pares_cat, color="#2dd4bf")
 
                 st.markdown("#### Detalle de estatus por requerimiento")
                 cols_est = [c for c in ["Codigo_Req", "Proyecto", "Descripcion", "Categoria", "Cantidad", "Unidad", "Estado", "Monto_Presupuestado", "Monto_Real", "Proveedor", "Fecha"] if c in df_cs_f.columns]
@@ -1195,14 +1433,14 @@ try:
                 with st.form("form_stock_item"):
                     st.markdown("**1) Registrar / Actualizar Material en Catálogo**")
                     s1, s2 = st.columns(2)
-                    st_cod = s1.text_input("Código (Ej. MAT-001)")
+                    st_cod = s1.text_input("Código", placeholder="Ej. MAT-001")
                     st_cat = s2.selectbox("Categoría", ["Acero", "Concreto", "Agregados", "Acabados", "Instalaciones", "Seguridad", "Otros"])
-                    st_mat = st.text_input("Material / Descripción")
+                    st_mat = st.text_input("Material / Descripción", placeholder="Ej. Fierro corrugado 1/2\"")
                     s3, s4, s5 = st.columns(3)
                     st_unid = s3.selectbox("Unidad", ["und", "m³", "m²", "kg", "tn", "bolsa"])
                     st_act = s4.number_input("Stock Actual", min_value=0.0, value=0.0, step=1.0)
                     st_min = s5.number_input("Stock Mínimo Alerta", min_value=0.0, value=10.0, step=1.0)
-                    st_ubic = st.text_input("Ubicación en Almacén (Ej. Pasillo A-1)")
+                    st_ubic = st.text_input("Ubicación en Almacén", placeholder="Ej. Pasillo A-1")
 
                     if st.form_submit_button("Guardar en Inventario"):
                         if not st_mat.strip():
@@ -1226,15 +1464,15 @@ try:
 
             with col_form2:
                 with st.form("form_stock_mov"):
-                    st.markdown("**2) Registrar Movimiento (Entrada / Salida) y Ajustar Stock**")
+                    st.markdown("**2) Registrar Movimiento (Entrada / Salida)**")
                     m1, m2 = st.columns(2)
-                    m_cod = m1.text_input("Código o Material existente")
+                    m_cod = m1.text_input("Código o Material existente", placeholder="Ej. MAT-001")
                     m_tipo = m2.selectbox("Tipo Movimiento", ["Entrada", "Salida"])
                     m3, m4 = st.columns(2)
                     m_cant = m3.number_input("Cantidad a mover", min_value=0.1, value=1.0, step=1.0)
-                    m_proy = m4.text_input("Obra destino / origen", value=proyecto_asignado or "General")
+                    m_proy = m4.text_input("Obra destino / origen", value=proy_base or "General")
                     m_resp = st.text_input("Responsable / Solicitante", value=nombre_actual)
-                    m_obs = st.text_input("Observación")
+                    m_obs = st.text_input("Observación", placeholder="Guía, vale de salida, etc.")
 
                     if st.form_submit_button("Registrar Movimiento"):
                         if not m_cod.strip():
@@ -1252,7 +1490,7 @@ try:
                                 "Observacion": m_obs
                             })
                             st.cache_data.clear()
-                            st.success("✅ Movimiento registrado en CS_Movimientos. Ajusta el stock actual en la tabla si es necesario.")
+                            st.success("✅ Movimiento registrado en CS_Movimientos.")
                             st.rerun()
 
             st.markdown("#### Estado actual del inventario")
@@ -1275,34 +1513,33 @@ try:
                         </div>
                         <div class="alm-kpi">
                             <div class="alm-kpi-label">Stock Saludable (OK)</div>
-                            <div class="alm-kpi-val" style="color:#16a34a;">{ok}</div>
+                            <div class="alm-kpi-val" style="color:#4ade80;">{ok}</div>
                             <div class="alm-kpi-sub">Por encima del mínimo</div>
                         </div>
                         <div class="alm-kpi">
                             <div class="alm-kpi-label">Alertas Stock Bajo</div>
-                            <div class="alm-kpi-val" style="color:#d97706;">{bajos - agotados}</div>
+                            <div class="alm-kpi-val" style="color:#fbbf24;">{max(0, bajos - agotados)}</div>
                             <div class="alm-kpi-sub">Reponer pronto</div>
                         </div>
                         <div class="alm-kpi">
                             <div class="alm-kpi-label">Agotados</div>
-                            <div class="alm-kpi-val" style="color:#dc2626;">{agotados}</div>
+                            <div class="alm-kpi-val" style="color:#f87171;">{agotados}</div>
                             <div class="alm-kpi-sub">Stock = 0</div>
                         </div>
                     </div>
                 """, unsafe_allow_html=True)
 
-                # Gráfico Top Stock vs Mínimo
                 pares_stock = [
                     (f"{r.get('Material', r.get('Codigo', ''))} ({r.get('Unidad', '')})", float(r["Stock_Actual_Num"]))
                     for _, r in df_st.head(8).iterrows()
                 ]
-                render_barras_svg("📊 Top Materiales por Stock Actual", pares_stock, color="#2563eb")
+                render_barras_svg("📊 Top Materiales por Stock Actual", pares_stock, color="#60a5fa")
 
                 st.markdown("#### Tabla de Inventario")
                 cols_st = [c for c in ["Codigo", "Material", "Categoria", "Unidad", "Stock_Actual", "Stock_Minimo", "Ubicacion", "Estado", "Ultima_Actualizacion"] if c in df_st.columns]
                 st.dataframe(df_st[cols_st], use_container_width=True)
             else:
-                st.info("Aún no hay materiales en `Inventario_Stock`. Usa el formulario superior para agregar el primer SKU.")
+                st.info("Aún no hay materiales en Inventario_Stock. Usa el formulario superior para agregar el primer SKU.")
 
             st.markdown("#### Últimos movimientos de almacén")
             if not df_mov.empty:
