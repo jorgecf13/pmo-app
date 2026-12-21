@@ -4,17 +4,23 @@ import gspread
 from google.oauth2.service_account import Credentials
 from datetime import date, timedelta
 import json
+import base64
 import streamlit.components.v1 as components
 
 # =========================================================================
 # CONFIGURACIÓN INICIAL Y ESTILOS (CSS)
 # =========================================================================
 st.set_page_config(
-    page_title="INTEGRA PMO",
+    page_title="INTEGRA PMO | SEMBRA",
     layout="wide",
     page_icon="🏗️",
     initial_sidebar_state="expanded"
 )
+
+# Configuración de marca y dominio de correo
+DOMINIO_CORREO = "@sembra.com"
+CORREO_SOPORTE = "sistemas@sembra.com"
+TITULO_SISTEMA = "SISTEMA INTEGRAL DE EJECUCIÓN DE OBRAS"
 
 
 def local_css():
@@ -92,7 +98,7 @@ def login_dm_css():
 
         /* Centrar y limitar el ancho del contenedor */
         .block-container {
-            max-width: 420px !important;
+            max-width: 430px !important;
             margin: 0 auto !important;
             padding-top: 5vh !important;
             padding-bottom: 2rem !important;
@@ -102,40 +108,31 @@ def login_dm_css():
             z-index: 1;
         }
 
-        /* Encabezado / Logo DM */
+        /* Encabezado / Logo Sembra */
         .dm-header {
             text-align: center;
             margin-bottom: 24px;
         }
-        .dm-logo-row {
+        .dm-logo-box {
             display: flex;
-            align-items: center;
             justify-content: center;
-            gap: 12px;
-            margin-bottom: 10px;
+            align-items: center;
+            margin-bottom: 12px;
         }
-        .dm-logo-icon {
-            width: 52px;
-            height: 52px;
+        .dm-logo-img {
+            max-width: 250px;
+            max-height: 95px;
+            width: auto;
+            height: auto;
+            object-fit: contain;
+            /* Convierte el logo a blanco para que resalte sobre el azul */
+            filter: brightness(0) invert(1);
         }
-        .dm-logo-text {
-            text-align: left;
-            line-height: 1;
-        }
-        .dm-logo-dm {
-            font-size: 44px;
+        .dm-logo-fallback {
+            font-size: 42px;
             font-weight: 800;
-            letter-spacing: -2px;
+            letter-spacing: 2px;
             color: #ffffff;
-            display: block;
-        }
-        .dm-logo-sub {
-            font-size: 10.5px;
-            font-weight: 700;
-            letter-spacing: 2.4px;
-            color: #ffffff;
-            display: block;
-            margin-top: 2px;
         }
         .dm-system-title {
             font-size: 11.5px;
@@ -269,6 +266,14 @@ def login_dm_css():
     """, unsafe_allow_html=True)
 
 
+def obtener_logo_base64(ruta="logo.png"):
+    try:
+        with open(ruta, "rb") as f:
+            return base64.b64encode(f.read()).decode("utf-8")
+    except Exception:
+        return ""
+
+
 local_css()
 
 
@@ -338,27 +343,23 @@ try:
     df_usuarios = leer_tabla(libro, "Usuarios_Roles")
 
     # =========================================================================
-    # LOGIN ESTILO DM CONSTRUCTORA
+    # LOGIN ESTILO SEMBRA / GLASSMORPHISM AZUL
     # =========================================================================
     if "usuario" not in st.session_state:
         login_dm_css()
 
-        # Encabezado con Logo DM CONSTRUCTORA (SVG blanco)
-        st.markdown("""
+        logo_b64 = obtener_logo_base64("logo.png")
+        if logo_b64:
+            logo_html = f'<img src="data:image/png;base64,{logo_b64}" class="dm-logo-img" alt="Sembra">'
+        else:
+            logo_html = '<div class="dm-logo-fallback">SEMBRA</div>'
+
+        st.markdown(f"""
             <div class="dm-header">
-                <div class="dm-logo-row">
-                    <svg class="dm-logo-icon" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
-                        <path d="M6 56V14L30 4V56H6Z" fill="#FFFFFF"/>
-                        <path d="M30 24L46 15V56H30V24Z" fill="#FFFFFF" fill-opacity="0.95"/>
-                        <path d="M14 50V20.5L24 16V50H14Z" fill="#123775"/>
-                        <path d="M35 50V26.5L41 23V50H35Z" fill="#123775"/>
-                    </svg>
-                    <div class="dm-logo-text">
-                        <span class="dm-logo-dm">DM</span>
-                        <span class="dm-logo-sub">CONSTRUCTORA</span>
-                    </div>
+                <div class="dm-logo-box">
+                    {logo_html}
                 </div>
-                <div class="dm-system-title">Sistema Integral de Ejecución de Obras</div>
+                <div class="dm-system-title">{TITULO_SISTEMA}</div>
             </div>
         """, unsafe_allow_html=True)
 
@@ -367,8 +368,17 @@ try:
             st.markdown('<div class="dm-card-subtitle">Inicia sesión para acceder a tus aplicativos</div>', unsafe_allow_html=True)
             st.markdown('<div class="dm-divider-text">Acceso de la Comunidad</div>', unsafe_allow_html=True)
 
-            email_input = st.text_input("Correo", placeholder="Correo", label_visibility="collapsed")
-            password_input = st.text_input("Contraseña", placeholder="Contraseña", type="password", label_visibility="collapsed")
+            email_input = st.text_input(
+                "Correo",
+                placeholder=f"usuario{DOMINIO_CORREO}",
+                label_visibility="collapsed"
+            )
+            password_input = st.text_input(
+                "Contraseña",
+                placeholder="Contraseña",
+                type="password",
+                label_visibility="collapsed"
+            )
 
             ingresar = st.form_submit_button("Ingresar", use_container_width=True)
 
@@ -378,6 +388,8 @@ try:
 
                 if not correo_limpio or not pass_limpio:
                     st.error("Por favor, ingresa tu correo y contraseña.")
+                elif not correo_limpio.endswith(DOMINIO_CORREO):
+                    st.error(f"Usa tu correo corporativo {DOMINIO_CORREO}.")
                 elif df_usuarios.empty:
                     st.error("Base de datos de usuarios vacía.")
                 else:
@@ -428,14 +440,14 @@ try:
                             }
                             st.rerun()
 
-            st.markdown("""
+            st.markdown(f"""
                 <div class="dm-forgot-wrap">
-                    <a href="mailto:sistemas@dmeta.com.pe?subject=Recuperaci%C3%B3n%20de%20contrase%C3%B1a%20PMO">
+                    <a href="mailto:{CORREO_SOPORTE}?subject=Recuperaci%C3%B3n%20de%20contrase%C3%B1a%20PMO">
                         ▸ ¿Olvidó su contraseña?
                     </a>
                 </div>
                 <div class="dm-card-footer">
-                    ¿Problemas? <a href="mailto:sistemas@dmeta.com.pe">sistemas@dmeta.com.pe</a>
+                    ¿Problemas? <a href="mailto:{CORREO_SOPORTE}">{CORREO_SOPORTE}</a>
                 </div>
             """, unsafe_allow_html=True)
 
@@ -452,7 +464,7 @@ try:
         st.sidebar.image("logo.png", use_container_width=True)
     except:
         st.sidebar.markdown(
-            "<h2 style='text-align: center; font-family: Georgia; letter-spacing: 5px;'>INTEGRA</h2>",
+            "<h2 style='text-align: center; font-family: Georgia; letter-spacing: 5px;'>SEMBRA</h2>",
             unsafe_allow_html=True
         )
 
