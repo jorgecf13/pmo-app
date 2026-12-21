@@ -11,7 +11,7 @@ import streamlit.components.v1 as components
 # CONFIGURACIÓN INICIAL Y ESTILOS (CSS)
 # =========================================================================
 st.set_page_config(
-    page_title="INTEGRA PMO | SEMBRA",
+    page_title="PMO | SEMBRA",
     layout="wide",
     page_icon="🏗️",
     initial_sidebar_state="expanded"
@@ -19,7 +19,7 @@ st.set_page_config(
 
 DOMINIO_CORREO = "@sembra.com"
 CORREO_SOPORTE = "sistemas@sembra.com"
-TITULO_SISTEMA = "SISTEMA INTEGRAL DE EJECUCIÓN DE OBRAS"
+TITULO_SISTEMA = "GESTIÓN DE EJECUCIÓN DE OBRAS"
 
 
 def local_css():
