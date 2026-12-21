@@ -5,13 +5,15 @@ from google.oauth2.service_account import Credentials
 from datetime import date, timedelta
 import json
 import base64
+import io
+from PIL import Image
 import streamlit.components.v1 as components
 
 # =========================================================================
 # CONFIGURACIÓN INICIAL Y ESTILOS (CSS)
 # =========================================================================
 st.set_page_config(
-    page_title="PMO | SEMBRA",
+    page_title="INTEGRA PMO | SEMBRA",
     layout="wide",
     page_icon="🏗️",
     initial_sidebar_state="expanded"
@@ -119,13 +121,11 @@ def login_dm_css():
             margin-bottom: 10px;
         }
         .dm-logo-img {
-            height: 58px !important;
+            height: 62px !important;
             width: auto !important;
-            max-width: 220px !important;
+            max-width: 230px !important;
             object-fit: contain !important;
-            /* Convierte fondo blanco + letras negras a fondo transparente + letras blancas */
-            filter: invert(1) !important;
-            mix-blend-mode: screen !important;
+            /* Ya no necesita filtros porque el PNG se genera transparente y blanco desde Python */
         }
         .dm-logo-fallback {
             font-size: 40px;
@@ -235,7 +235,7 @@ def login_dm_css():
             color: rgba(255, 255, 255, 0.75) !important;
         }
 
-        /* Botón Ingresar (compatible con nuevas versiones de Streamlit) */
+        /* Botón Ingresar */
         [data-testid="stFormSubmitButton"] > button,
         [data-testid="stForm"] .stFormSubmitButton > button,
         [data-testid="stForm"] button[kind="formSubmit"],
@@ -309,11 +309,36 @@ def login_dm_css():
 
 
 def obtener_logo_base64(ruta="logo.png"):
+    """
+    Convierte logo.png (letras negras sobre fondo blanco) en un PNG blanco
+    con fondo 100% transparente usando Pillow.
+    """
     try:
-        with open(ruta, "rb") as f:
-            return base64.b64encode(f.read()).decode("utf-8")
+        img = Image.open(ruta).convert("RGBA")
+        r0, g0, b0, a0 = img.getpixel((0, 0))
+
+        # Si el fondo es blanco/claro (no transparente), lo volvemos transparente y el logo blanco
+        if a0 > 200 and r0 > 190 and g0 > 190 and b0 > 190:
+            gray = img.convert("L")
+            # Invertimos luminancia: negro (logo) -> alpha 255, blanco (fondo) -> alpha 0
+            alpha = gray.point(lambda p: 255 - p)
+            logo_blanco = Image.new("RGBA", img.size, (255, 255, 255, 0))
+            logo_blanco.putalpha(alpha)
+            img_out = logo_blanco
+        else:
+            # Si ya tiene fondo transparente, se usa tal cual
+            img_out = img
+
+        buffer = io.BytesIO()
+        img_out.save(buffer, format="PNG")
+        return base64.b64encode(buffer.getvalue()).decode("utf-8")
+
     except Exception:
-        return ""
+        try:
+            with open(ruta, "rb") as f:
+                return base64.b64encode(f.read()).decode("utf-8")
+        except Exception:
+            return ""
 
 
 local_css()
