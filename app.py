@@ -36,7 +36,7 @@ HOJAS_REQUERIDAS = {
 
 
 # =========================================================================
-# ESTILOS CSS
+# ESTILOS CSS (PLATAFORMA AUTENTICADA)
 # =========================================================================
 def local_css():
     st.markdown("""
@@ -95,7 +95,6 @@ def local_css():
             width: auto !important;
             max-width: 150px !important;
             object-fit: contain !important;
-            filter: drop-shadow(0 0 0 transparent) !important;
         }
 
         .sb-section-label {
@@ -280,19 +279,9 @@ def local_css():
             align-items: center;
             justify-content: center;
         }
-        .app-user-meta {
-            line-height: 1.1;
-        }
-        .app-user-meta strong {
-            display: block;
-            font-size: 11.5px;
-            color: #ffffff;
-        }
-        .app-user-meta span {
-            font-size: 9.5px;
-            color: #94a3b8;
-            text-transform: uppercase;
-        }
+        .app-user-meta { line-height: 1.1; }
+        .app-user-meta strong { display: block; font-size: 11.5px; color: #ffffff; }
+        .app-user-meta span { font-size: 9.5px; color: #94a3b8; text-transform: uppercase; }
 
         .page-strip {
             background: #ffffff;
@@ -304,45 +293,10 @@ def local_css():
             align-items: center;
             justify-content: space-between;
         }
-        .page-breadcrumb {
-            font-size: 11px;
-            color: #64748b;
-        }
+        .page-breadcrumb { font-size: 11px; color: #64748b; }
         .page-breadcrumb b { color: #0284c7; }
-        .page-title {
-            font-size: 18px;
-            font-weight: 800;
-            color: #0f172a;
-            margin: 1px 0 0 0;
-        }
-        .page-subtitle {
-            font-size: 12px;
-            color: #64748b;
-        }
-
-        /* Tarjetas KPI nativas */
-        .kpi-card {
-            background: #ffffff;
-            border: 1px solid #e2e8f0;
-            border-radius: 10px;
-            padding: 12px 14px;
-        }
-        .kpi-label {
-            font-size: 11px;
-            color: #64748b;
-            font-weight: 600;
-            text-transform: uppercase;
-        }
-        .kpi-value {
-            font-size: 22px;
-            font-weight: 800;
-            color: #0f172a;
-            margin-top: 2px;
-        }
-        .kpi-sub {
-            font-size: 11px;
-            color: #64748b;
-        }
+        .page-title { font-size: 18px; font-weight: 800; color: #0f172a; margin: 1px 0 0 0; }
+        .page-subtitle { font-size: 12px; color: #64748b; }
 
         /* Botones y formularios del área principal */
         .stButton > button {
@@ -592,10 +546,13 @@ def reemplazar_hoja(_libro, nombre_hoja, df_nuevo):
 
 
 def verificar_password(pass_guardado, pass_ingresado):
+    if pass_guardado is None or pd.isna(pass_guardado):
+        return True
+
     pass_guardado = str(pass_guardado).strip()
     pass_ingresado = str(pass_ingresado).strip()
 
-    if not pass_guardado:
+    if pass_guardado == "" or pass_guardado.lower() == "nan":
         return True
 
     if pass_guardado.startswith("sha256$"):
@@ -606,20 +563,33 @@ def verificar_password(pass_guardado, pass_ingresado):
     return pass_ingresado == pass_guardado
 
 
+def convertir_numero_seguro(valor, defecto=0.0):
+    try:
+        if valor is None or pd.isna(valor):
+            return defecto
+        return float(valor)
+    except Exception:
+        return defecto
+
+
 # =========================================================================
-# DATOS DEL TABLERO (LECTURA REAL + FALLBACK SIMULADO)
+# DATOS DEL TABLERO (LECTURA REAL + FALLBACK SIMULADO SEGURO)
 # =========================================================================
 def generar_datos_dashboard(_libro, proyecto, es_portafolio):
     df_proy = leer_tabla(_libro, "Maestro_Proyectos")
     df_rs = leer_tabla(_libro, "RS_Campo")
-    df_th = leer_tabla(_libro, "TH_Tareo")
 
     # --- 1. BURBUJAS (CPI vs SPI) ---
     if not df_proy.empty and "Nombre_Proyecto" in df_proy.columns:
         df_b = df_proy.copy()
         df_b["Proyecto"] = df_b["Nombre_Proyecto"].astype(str)
+
         for col in ["SPI", "CPI", "Presupuesto"]:
-            df_b[col] = pd.to_numeric(df_b.get(col, 0), errors="coerce").fillna(1.0 if col != "Presupuesto" else 10000)
+            defecto = 10000.0 if col == "Presupuesto" else 1.0
+            if col in df_b.columns:
+                df_b[col] = pd.to_numeric(df_b[col], errors="coerce").fillna(defecto)
+            else:
+                df_b[col] = defecto
 
         if not es_portafolio:
             filtro = df_b["Proyecto"].str.strip().str.lower() == str(proyecto).strip().lower()
@@ -646,13 +616,17 @@ def generar_datos_dashboard(_libro, proyecto, es_portafolio):
     # --- 2. CURVA S ---
     if not df_proy.empty and "Avance_Plan" in df_proy.columns and "Avance_Real" in df_proy.columns:
         if not es_portafolio:
-            f = df_proy[df_proy["Nombre_Proyecto"].astype(str).str.strip().str.lower() == str(proyecto).strip().lower()]
+            f = df_proy[
+                df_proy["Nombre_Proyecto"].astype(str).str.strip().str.lower()
+                == str(proyecto).strip().lower()
+            ]
             fila = f.iloc[0] if not f.empty else df_proy.iloc[0]
         else:
             fila = df_proy.iloc[0]
 
-        ap = float(pd.to_numeric(fila.get("Avance_Plan", 100), errors="coerce") or 100)
-        ar = float(pd.to_numeric(fila.get("Avance_Real", 80), errors="coerce") or 80)
+        ap = convertir_numero_seguro(fila.get("Avance_Plan", 100), 100.0)
+        ar = convertir_numero_seguro(fila.get("Avance_Real", 80), 80.0)
+
         fechas = pd.date_range(start="2026-01-01", periods=10, freq="ME").strftime("%Y-%m-%d").tolist()
         plan = [round(ap * (i + 1) / 10, 1) for i in range(10)]
         real = [round(ar * (i + 1) / 10, 1) if i < 7 else None for i in range(10)]
@@ -669,8 +643,14 @@ def generar_datos_dashboard(_libro, proyecto, es_portafolio):
     if not df_rs.empty and "Causa" in df_rs.columns:
         df_r = df_rs.copy()
         if not es_portafolio and "Proyecto" in df_r.columns:
-            df_r = df_r[df_r["Proyecto"].astype(str).str.strip().str.lower() == str(proyecto).strip().lower()]
-        df_r = df_r[(df_r["Causa"].astype(str).str.strip() != "") & (df_r["Causa"].astype(str).str.lower() != "nan")]
+            df_r = df_r[
+                df_r["Proyecto"].astype(str).str.strip().str.lower()
+                == str(proyecto).strip().lower()
+            ]
+        df_r = df_r[
+            (df_r["Causa"].astype(str).str.strip() != "")
+            & (df_r["Causa"].astype(str).str.lower() != "nan")
+        ]
         if not df_r.empty:
             vc = df_r["Causa"].value_counts().reset_index()
             vc.columns = ["Causa", "Frecuencia"]
@@ -692,7 +672,11 @@ def generar_datos_dashboard(_libro, proyecto, es_portafolio):
 try:
     libro = conectar_google()
     df_proyectos = leer_tabla(libro, "Maestro_Proyectos")
-    lista_todos_proyectos = df_proyectos["Nombre_Proyecto"].dropna().astype(str).tolist() if not df_proyectos.empty and "Nombre_Proyecto" in df_proyectos.columns else []
+    lista_todos_proyectos = (
+        df_proyectos["Nombre_Proyecto"].dropna().astype(str).tolist()
+        if not df_proyectos.empty and "Nombre_Proyecto" in df_proyectos.columns
+        else []
+    )
     df_usuarios = leer_tabla(libro, "Usuarios_Roles")
 
     # =========================================================================
@@ -936,7 +920,6 @@ try:
                 html_content = html_content.replace("fetch('datos_tablero_pmo.json')", f"Promise.resolve({{ json: () => Promise.resolve({json_string}) }})")
                 html_content = html_content.replace('fetch("datos_tablero_pmo.json")', f"Promise.resolve({{ json: () => Promise.resolve({json_string}) }})")
 
-                # Sincronizar el selector interno del HTML con el proyecto elegido en el sidebar
                 html_content = html_content.replace("P01 · Edificio Almare (simulación)", str(proyecto_global))
                 html_content = html_content.replace("P01 - Edificio Almare (simulación)", str(proyecto_global))
 
@@ -956,7 +939,6 @@ try:
         st.markdown("### 📋 Reporte Diario / Semanal de Campo (RS)")
         df_rs = leer_tabla(libro, "RS_Campo")
 
-        # KPIs rápidos
         if not df_rs.empty and "Cumplio" in df_rs.columns:
             df_filtro = df_rs if es_portafolio else df_rs[df_rs["Proyecto"].astype(str).str.strip() == proyecto_global]
             total = len(df_filtro)
