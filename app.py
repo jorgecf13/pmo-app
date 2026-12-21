@@ -76,9 +76,9 @@ def local_css():
     st.markdown("""
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+        *, *::before, *::after { box-sizing: border-box !important; }
         html, body, [class*="css"] { font-family: 'Inter', sans-serif !important; }
 
-        /* Header transparente pero permitiendo interacción con el botón del sidebar */
         header[data-testid="stHeader"] {
             background: transparent !important;
             height: auto !important;
@@ -93,7 +93,7 @@ def local_css():
             display: none !important;
         }
 
-        /* FLECHA FLOTANTE PARA MOSTRAR EL MENÚ CUANDO ESTÁ OCULTO */
+        /* Flecha flotante para mostrar menú cuando está colapsado */
         [data-testid="stSidebarCollapsedControl"],
         [data-testid="collapsedControl"] {
             display: flex !important;
@@ -157,7 +157,6 @@ def local_css():
         [data-testid="stAppViewContainer"] .main span,
         [data-testid="stAppViewContainer"] .main label { color: #f1f5f9 !important; }
 
-        /* SIDEBAR */
         [data-testid="stSidebar"] {
             background-color: #091326 !important;
             border-right: 1px solid rgba(255,255,255,0.10) !important;
@@ -165,7 +164,6 @@ def local_css():
         }
         [data-testid="stSidebar"] * { color: #e2e8f0 !important; }
 
-        /* Flecha << dentro de la barra lateral abierta */
         [data-testid="stSidebar"] [data-testid="stSidebarCollapseButton"],
         [data-testid="stSidebar"] button[kind="header"] {
             display: flex !important;
@@ -378,10 +376,19 @@ def login_dm_css():
     st.markdown("""
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+        *, *::before, *::after { box-sizing: border-box !important; }
+
+        /* Ocultar header, sidebar y controles en login */
+        header[data-testid="stHeader"],
+        [data-testid="stToolbar"],
+        #MainMenu,
+        footer,
         [data-testid="stSidebar"],
         [data-testid="collapsedControl"],
         [data-testid="stSidebarCollapsedControl"],
-        [data-testid="stSidebarCollapseButton"] { display: none !important; }
+        [data-testid="stSidebarCollapseButton"] {
+            display: none !important;
+        }
 
         [data-testid="stAppViewContainer"] {
             background: radial-gradient(circle at 50% 35%, #17458f 0%, #0d2b61 55%, #091d42 100%) !important;
@@ -396,56 +403,98 @@ def login_dm_css():
             mask-image: radial-gradient(circle at center, black 30%, transparent 85%);
             pointer-events: none; z-index: 0;
         }
+
+        /* Contenedor ancho fijo y centrado para que NO se reduzca */
         .block-container {
-            max-width: 430px !important; margin: 0 auto !important;
-            padding-top: 6vh !important; padding-bottom: 2rem !important; position: relative; z-index: 1;
+            width: 100% !important;
+            min-width: 400px !important;
+            max-width: 460px !important;
+            margin: 0 auto !important;
+            padding-top: 5.5vh !important;
+            padding-bottom: 2rem !important;
+            padding-left: 0rem !important;
+            padding-right: 0rem !important;
+            position: relative;
+            z-index: 1;
         }
+
         .dm-header { text-align: center; margin-bottom: 24px; }
         .dm-logo-box { display: flex; justify-content: center; align-items: center; margin-bottom: 10px; }
-        .dm-logo-img { height: 62px !important; width: auto !important; max-width: 230px !important; object-fit: contain !important; }
+        .dm-logo-img { height: 64px !important; width: auto !important; max-width: 240px !important; object-fit: contain !important; }
         .dm-logo-fallback { font-size: 40px; font-weight: 800; letter-spacing: 2px; color: #ffffff; }
-        .dm-system-title { font-size: 11.5px; font-weight: 600; letter-spacing: 2.2px; color: rgba(255,255,255,0.75); text-transform: uppercase; }
+        .dm-system-title {
+            font-size: 11.5px; font-weight: 600; letter-spacing: 2.2px;
+            color: rgba(255,255,255,0.78); text-transform: uppercase;
+        }
 
+        /* Tarjeta de login con ancho garantizado */
         div[data-testid="stForm"] {
+            width: 100% !important;
+            min-width: 400px !important;
+            max-width: 440px !important;
+            margin: 0 auto !important;
             background: rgba(34,72,136,0.42) !important;
             border: 1px solid rgba(255,255,255,0.16) !important;
-            border-radius: 16px !important; padding: 30px 28px 22px !important;
-            backdrop-filter: blur(14px); box-shadow: 0 20px 45px rgba(0,0,0,0.35) !important;
+            border-radius: 16px !important;
+            padding: 32px 30px 24px !important;
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            box-shadow: 0 20px 45px rgba(0,0,0,0.35) !important;
         }
-        .dm-card-title { text-align: center; font-size: 18px; font-weight: 700; color: #ffffff; margin-bottom: 4px; }
-        .dm-card-subtitle { text-align: center; font-size: 12.5px; color: rgba(255,255,255,0.68); margin-bottom: 18px; }
+
+        .dm-card-title { text-align: center; font-size: 19px; font-weight: 700; color: #ffffff; margin-bottom: 6px; }
+        .dm-card-subtitle {
+            text-align: center; font-size: 12.5px; color: rgba(255,255,255,0.72);
+            margin-bottom: 20px; white-space: nowrap;
+        }
         .dm-divider-text {
-            display: flex; align-items: center; gap: 12px; margin-bottom: 14px;
-            color: rgba(255,255,255,0.58); font-size: 10.5px; font-weight: 600; letter-spacing: 1.6px; text-transform: uppercase;
+            display: flex; align-items: center; gap: 12px; margin-bottom: 16px;
+            color: rgba(255,255,255,0.58); font-size: 10.5px; font-weight: 600;
+            letter-spacing: 1.6px; text-transform: uppercase;
         }
-        .dm-divider-text::before, .dm-divider-text::after { content: ""; flex: 1; height: 1px; background: rgba(255,255,255,0.14); }
+        .dm-divider-text::before, .dm-divider-text::after {
+            content: ""; flex: 1; height: 1px; background: rgba(255,255,255,0.14);
+        }
+
         [data-testid="stForm"] [data-testid="stTextInputRootElement"],
         [data-testid="stForm"] [data-baseweb="input"] {
             background-color: rgba(255,255,255,0.10) !important;
-            border: 1px solid rgba(255,255,255,0.22) !important; border-radius: 9px !important;
+            border: 1px solid rgba(255,255,255,0.22) !important;
+            border-radius: 9px !important;
+            box-shadow: none !important;
         }
         [data-testid="stForm"] input {
             background: transparent !important; border: none !important;
             color: #ffffff !important; -webkit-text-fill-color: #ffffff !important;
-            padding: 11px 14px !important;
+            padding: 12px 14px !important; font-size: 14px !important;
         }
         [data-testid="stForm"] input::placeholder {
-            color: rgba(255,255,255,0.65) !important; -webkit-text-fill-color: rgba(255,255,255,0.65) !important;
+            color: rgba(255,255,255,0.65) !important;
+            -webkit-text-fill-color: rgba(255,255,255,0.65) !important;
         }
+        [data-testid="stForm"] [data-testid="stTextInputRootElement"]:focus-within {
+            border-color: #38bdf8 !important;
+            box-shadow: 0 0 0 3px rgba(56,189,248,0.25) !important;
+        }
+
         [data-testid="stFormSubmitButton"] > button,
         [data-testid="stForm"] button[kind="formSubmit"] {
             width: 100% !important;
             background: linear-gradient(180deg, #0b84f3 0%, #006ee0 100%) !important;
-            color: #ffffff !important; font-weight: 700 !important; font-size: 14.5px !important;
-            border: none !important; border-radius: 9px !important; padding: 11px !important;
+            color: #ffffff !important; -webkit-text-fill-color: #ffffff !important;
+            font-weight: 700 !important; font-size: 14.5px !important;
+            border: none !important; border-radius: 9px !important;
+            padding: 12px !important; margin-top: 8px !important;
+            box-shadow: 0 4px 14px rgba(0,110,224,0.38) !important;
         }
-        .dm-forgot-wrap { text-align: center; margin-top: 16px; margin-bottom: 18px; }
-        .dm-forgot-wrap a { color: rgba(255,255,255,0.78); font-size: 12.5px; text-decoration: none; }
+
+        .dm-forgot-wrap { text-align: center; margin-top: 18px; margin-bottom: 20px; }
+        .dm-forgot-wrap a { color: rgba(255,255,255,0.80); font-size: 12.5px; text-decoration: none; }
         .dm-card-footer {
-            border-top: 1px solid rgba(255,255,255,0.12); padding-top: 14px;
-            text-align: center; font-size: 12px; color: rgba(255,255,255,0.68);
+            border-top: 1px solid rgba(255,255,255,0.12); padding-top: 15px;
+            text-align: center; font-size: 12px; color: rgba(255,255,255,0.70);
         }
-        .dm-card-footer a { color: rgba(255,255,255,0.88); text-decoration: none; font-weight: 500; }
+        .dm-card-footer a { color: rgba(255,255,255,0.90); text-decoration: none; font-weight: 500; }
     </style>
     """, unsafe_allow_html=True)
 
