@@ -31,7 +31,9 @@ HOJAS_REQUERIDAS = {
     "ETL_Logs": ["Fecha_Hora", "Usuario", "Hoja", "Modo", "Filas", "Estado"]
 }
 
-HOJAS_CANDIDATAS_FASES = ["Maestro_Fases", "Fases_Proyecto", "Plan_Fases", "Fases", "Planificacion_Fases", "EDT_Fases", "Cronograma_Fases"]
+HOJAS_CANDIDATAS_FASES = ["Fases_Proyecto", "Maestro_Fases", "Plan_Fases", "Fases", "Planificacion_Fases", "EDT_Fases", "Cronograma_Fases"]
+COLUMNAS_FASES = ["Proyecto", "Fase", "Orden", "Peso_Pct", "Presupuesto_Fase", "Ingreso_Fase", "Avance_Plan", "Avance_Real", "Responsable", "Estado"]
+ROLES_CAMPO = ["campo", "capataz"]
 
 def normalizar_texto(txt):
     if txt is None: return ""
@@ -383,7 +385,8 @@ def asegurar_columnas_hoja(_libro, nombre_hoja, columnas_requeridas):
     faltantes = [c for c in columnas_requeridas if c not in encabezados_actuales]
     if faltantes:
         nuevos = encabezados_actuales + faltantes
-        ws.update("A1", [nuevos])
+        if ws.col_count < len(nuevos): ws.resize(cols=len(nuevos))
+        ws.update(values=[nuevos], range_name="A1")
         return ws, nuevos
     return ws, encabezados_actuales
 
@@ -395,16 +398,52 @@ def agregar_registro(_libro, nombre_hoja, registro_dict):
         ws.append_row(encabezados)
     ws.append_row(["" if registro_dict.get(col) is None else str(registro_dict.get(col, "")) for col in encabezados])
 
+def fila_a_texto(registro, encabezados):
+    return ["" if registro.get(h) is None else str(registro.get(h, "")) for h in encabezados]
+
+def escribir_hoja_completa(ws, matriz, value_input_option="RAW", previos=None):
+    # Todo va en UNA sola petición y sin borrar antes: si Google la rechaza, los datos anteriores quedan intactos.
+    # Las filas sobrantes de la versión anterior se vacían en esa misma petición.
+    previos = ws.get_all_values() if previos is None else previos
+    alto = max(len(matriz), len(previos))
+    ancho = max([len(f) for f in matriz] + [len(f) for f in previos] + [1])
+    completa = [list(f) + [""] * (ancho - len(f)) for f in matriz] + [[""] * ancho for _ in range(alto - len(matriz))]
+    if ws.row_count < alto or ws.col_count < ancho:
+        ws.resize(rows=max(ws.row_count, alto), cols=max(ws.col_count, ancho))
+    ws.update(values=completa, range_name="A1", value_input_option=value_input_option)
+
+def reemplazar_filas_proyecto(ws, encabezados, proyectos, filas_nuevas):
+    # Cambia solo las filas de los proyectos indicados y conserva las demás tal como están en la hoja.
+    previos = ws.get_all_values(value_render_option="UNFORMATTED_VALUE", date_time_render_option="FORMATTED_STRING")
+    col_proy = _buscar_columna(encabezados, ["Proyecto", "Nombre_Proyecto", "Obra"])
+    if not col_proy: raise ValueError(f"La hoja `{ws.title}` no tiene columna de Proyecto. No se cambió nada.")
+    i_proy, objetivo = encabezados.index(col_proy), {str(p).strip().lower() for p in proyectos}
+    conservar = [f for f in previos[1:] if any(str(c).strip() for c in f) and str(f[i_proy] if len(f) > i_proy else "").strip().lower() not in objetivo]
+    escribir_hoja_completa(ws, [encabezados] + conservar + filas_nuevas, previos=previos)
+
+def validar_columnas_carga(encabezados, columnas_archivo, reemplazar):
+    if not encabezados: return
+    faltan = [c for c in encabezados if c and c not in columnas_archivo]
+    if reemplazar and faltan: raise ValueError(f"Al archivo le faltan columnas de la hoja: {', '.join(faltan)}. No se cambió nada.")
+    if len(faltan) == len([c for c in encabezados if c]): raise ValueError("Ninguna columna del archivo coincide con la hoja destino. No se cambió nada.")
+
 def reemplazar_hoja(_libro, nombre_hoja, df_nuevo):
     ws = obtener_o_crear_hoja(_libro, nombre_hoja)
-    ws.clear()
-    df_limpio = df_nuevo.fillna("").astype(str)
-    ws.update([df_limpio.columns.tolist()] + df_limpio.values.tolist(), value_input_option="USER_ENTERED")
+    df_limpio = df_nuevo.astype(object).where(df_nuevo.notna(), "").astype(str)
+    escribir_hoja_completa(ws, [[str(c) for c in df_limpio.columns]] + df_limpio.values.tolist(), value_input_option="USER_ENTERED")
+
+def pagina_inicial_por_rol(rol_norm):
+    # None = rol sin pantallas asignadas: no debe entrar a la plataforma.
+    if rol_norm in ["gerencia", "pmo"]: return "Home"
+    if rol_norm in ROLES_CAMPO or "produccion" in rol_norm: return "prod_panel"
+    if rol_norm == "logistica": return "log_panel"
+    return None
 
 def verificar_password(pass_guardado, pass_ingresado):
-    if pass_guardado is None or pd.isna(pass_guardado): return True
+    # Sin contraseña registrada no se entra (antes se aceptaba cualquiera).
+    if pass_guardado is None or pd.isna(pass_guardado): return False
     pass_guardado, pass_ingresado = str(pass_guardado).strip(), str(pass_ingresado).strip()
-    if pass_guardado == "" or pass_guardado.lower() == "nan": return True
+    if pass_guardado == "" or pass_guardado.lower() == "nan": return False
     if pass_guardado.startswith("sha256$"):
         return hashlib.sha256(pass_ingresado.encode()).hexdigest() == pass_guardado.replace("sha256$", "")
     return pass_ingresado == pass_guardado
@@ -439,16 +478,14 @@ def _buscar_columna(columnas, candidatos):
     return None
 
 def detectar_hoja_fases(_libro):
-    nombres_hojas = [ws.title for ws in _libro.worksheets()]
+    # Solo sirve una hoja con columnas de Proyecto y Fase. Los catálogos (Codigo_Subfase, Descripcion) no son plan de fases.
+    hojas = {normalizar_texto(ws.title): ws for ws in _libro.worksheets()}
     for cand in HOJAS_CANDIDATAS_FASES:
-        for h in nombres_hojas:
-            if normalizar_texto(h) == normalizar_texto(cand): return h
-    for h in nombres_hojas:
-        if h in ["Insumos_Proyecto", "Usuarios_Roles", "ETL_Logs", "RS_Campo", "Restricciones_Produccion", "TH_Tareo"]: continue
-        df_tmp = leer_tabla(_libro, h)
-        if df_tmp.empty: continue
-        if _buscar_columna(df_tmp.columns, ["Proyecto", "Nombre_Proyecto", "Obra", "Proyecto_Obra"]) and _buscar_columna(df_tmp.columns, ["Fase", "Etapa", "Nombre_Fase", "Partida_Grupo"]):
-            return h
+        ws = hojas.get(normalizar_texto(cand))
+        if ws is None: continue
+        encabezados = [normalizar_texto(c) for c in ws.row_values(1)]
+        if any(c in encabezados for c in ["proyecto", "nombre_proyecto", "obra", "proyecto_obra"]) and any(c in encabezados for c in ["fase", "etapa", "nombre_fase", "partida_grupo"]):
+            return ws.title
     return None
 
 @st.cache_data(ttl=180)
@@ -566,7 +603,7 @@ def consolidar_avance_produccion(libro, proyecto, fase_filtro="Todas"):
     if df_rs.empty or "Proyecto" not in df_rs.columns: return pd.DataFrame(), pd.DataFrame()
     p_low = str(proyecto or "").strip().lower()
     df_r = df_rs[df_rs["Proyecto"].astype(str).str.strip().str.lower() == p_low].copy()
-    if fase_filtro and fase_filtro != "Todas" and "Fase" in df_r.columns:
+    if fase_filtro and fase_filtro not in ["Todas", "Todas las fases"] and "Fase" in df_r.columns:
         df_r = df_r[df_r["Fase"].astype(str).str.strip() == fase_filtro]
     if df_r.empty: return pd.DataFrame(), pd.DataFrame()
 
@@ -706,25 +743,19 @@ def detectar_columnas_fases(df):
         "estado": _buscar_columna(df.columns, ["Estado", "Situacion"])
     }
 
-def guardar_fases_proyecto(libro, df_fases, proyecto_forzado, modo, usuario):
+def guardar_fases_proyecto(libro, df_fases, proyecto_forzado, modo, usuario, proyectos_validos=None):
     cols = detectar_columnas_fases(df_fases)
     if not cols["fase"]: raise ValueError("No se encontró la columna de Fase/Etapa en el archivo.")
-    hoja_destino = detectar_hoja_fases(libro)
-    if not hoja_destino:
-        hoja_destino = "Maestro_Fases"
-        ws_dest = obtener_o_crear_hoja(libro, hoja_destino, ["Proyecto", "Fase", "Orden", "Peso_Pct", "Presupuesto_Fase", "Ingreso_Fase", "Avance_Plan", "Avance_Real", "Responsable", "Estado"])
-    else:
-        ws_dest = obtener_o_crear_hoja(libro, hoja_destino)
-    encabezados_dest = ws_dest.row_values(1)
-    if not encabezados_dest:
-        encabezados_dest = ["Proyecto", "Fase", "Orden", "Peso_Pct", "Presupuesto_Fase", "Ingreso_Fase", "Avance_Plan", "Avance_Real", "Responsable", "Estado"]
-        ws_dest.append_row(encabezados_dest)
+    oficiales = {str(p).strip().lower(): str(p).strip() for p in (proyectos_validos or [])}
     nuevas_filas = []
     for idx, row in df_fases.iterrows():
         fase_val = str(row.get(cols["fase"], "")).strip()
         if not fase_val or fase_val.lower() == "nan": continue
         proy_val = str(row.get(cols["proyecto"], "")).strip() if cols["proyecto"] else ""
         if not proy_val or proy_val.lower() == "nan": proy_val = proyecto_forzado
+        if oficiales and proy_val.lower() not in oficiales:
+            raise ValueError(f"El proyecto `{proy_val}` del archivo no existe en Maestro_Proyectos. Corrige el nombre; no se cambió nada.")
+        proy_val = oficiales.get(proy_val.lower(), proy_val)
         nuevas_filas.append({
             "Proyecto": proy_val, "Fase": fase_val,
             "Orden": int(convertir_numero_seguro(row.get(cols["orden"], idx + 1), idx + 1)) if cols["orden"] else idx + 1,
@@ -737,26 +768,15 @@ def guardar_fases_proyecto(libro, df_fases, proyecto_forzado, modo, usuario):
             "Estado": str(row.get(cols["estado"], "Activa")).strip() if cols["estado"] else "Activa"
         })
     if not nuevas_filas: raise ValueError("El archivo no contiene filas de fases válidas.")
-    df_nuevas = pd.DataFrame(nuevas_filas)
-    if modo == "Reemplazar fases del proyecto":
-        registros_actuales = ws_dest.get_all_records()
-        encabezados_actuales = ws_dest.row_values(1)
-        if registros_actuales and encabezados_actuales:
-            col_proy_actual = _buscar_columna(encabezados_actuales, ["Proyecto", "Nombre_Proyecto", "Obra"])
-            proy_low = str(proyecto_forzado).strip().lower()
-            conservar = [[reg.get(h, "") for h in encabezados_actuales] for reg in registros_actuales if str(reg.get(col_proy_actual, "")).strip().lower() != proy_low]
-            ws_dest.clear()
-            ws_dest.append_row(encabezados_actuales)
-            for fila in conservar: ws_dest.append_row(["" if v is None else str(v) for v in fila])
-        else:
-            ws_dest.append_row(encabezados_dest)
-        for _, r in df_nuevas.iterrows():
-            ws_dest.append_row(["" if r.get(h) is None else str(r.get(h, "")) for h in encabezados_actuales])
-        return len(df_nuevas), hoja_destino
-    else:
-        for _, r in df_nuevas.iterrows():
-            ws_dest.append_row(["" if r.get(h) is None else str(r.get(h, "")) for h in encabezados_dest])
-        return len(df_nuevas), hoja_destino
+    # El archivo ya está validado: recién aquí se toca la hoja.
+    hoja_destino = detectar_hoja_fases(libro) or "Fases_Proyecto"
+    if hoja_destino != "Fases_Proyecto" and not {"Proyecto", "Fase"}.issubset(libro.worksheet(hoja_destino).row_values(1)):
+        raise ValueError(f"En la hoja `{hoja_destino}` renombra los encabezados a `Proyecto` y `Fase`. No se cambió nada.")
+    ws_dest, encabezados = asegurar_columnas_hoja(libro, hoja_destino, COLUMNAS_FASES)
+    filas, proyectos = [fila_a_texto(r, encabezados) for r in nuevas_filas], sorted({r["Proyecto"] for r in nuevas_filas})
+    if modo == "Reemplazar fases del proyecto": reemplazar_filas_proyecto(ws_dest, encabezados, proyectos, filas)
+    else: ws_dest.append_rows(filas)
+    return len(filas), hoja_destino, proyectos
 
 # =========================================================================
 # APP PRINCIPAL
@@ -794,19 +814,16 @@ try:
                     else:
                         fila = user_data.iloc[0]
                         col_pass = next((c for c in df_usuarios.columns if str(c).strip().lower() in ["contraseña", "contrasena", "password", "clave"]), None)
-                        pass_ok = verificar_password(fila.get(col_pass, ""), pass_limpio) if col_pass else True
-                        if not pass_ok: st.error("Contraseña incorrecta.")
+                        pass_ok = verificar_password(fila.get(col_pass, ""), pass_limpio) if col_pass else False
+                        col_rol = next((c for c in df_usuarios.columns if str(c).strip().lower() == "rol"), "Rol")
+                        rol_detectado = str(fila.get(col_rol, "")).strip()
+                        pagina_inicial = pagina_inicial_por_rol(normalizar_rol(rol_detectado))
+                        if not col_pass or str(fila.get(col_pass, "")).strip().lower() in ["", "nan", "none"]: st.error(f"Tu usuario no tiene contraseña registrada. Escribe a {CORREO_SOPORTE}.")
+                        elif not pass_ok: st.error("Contraseña incorrecta.")
+                        elif not pagina_inicial: st.error(f"Tu rol ({rol_detectado or 'sin rol'}) no tiene pantallas asignadas. Escribe a {CORREO_SOPORTE}.")
                         else:
                             proy_raw = fila.get("Proyecto_Asignado", "")
                             col_nombre = next((c for c in df_usuarios.columns if str(c).strip().lower() == "nombre"), "Nombre")
-                            col_rol = next((c for c in df_usuarios.columns if str(c).strip().lower() == "rol"), "Rol")
-                            rol_detectado = str(fila.get(col_rol, "Campo")).strip()
-                            rol_norm = normalizar_rol(rol_detectado)
-                            es_prod_login = ("produccion" in rol_norm) or ("supervisor" in rol_norm and "produccion" in rol_norm)
-                            if rol_norm == "logistica": pagina_inicial = "log_panel"
-                            elif rol_norm == "campo": pagina_inicial = "prod_panel"
-                            elif es_prod_login: pagina_inicial = "prod_panel"
-                            else: pagina_inicial = "Home"
                             st.session_state.usuario = {"email": correo_limpio, "nombre": fila.get(col_nombre, correo_limpio), "rol": rol_detectado, "proyecto_asignado": str(proy_raw).strip() if pd.notna(proy_raw) else ""}
                             st.session_state.pagina_actual = pagina_inicial
                             st.rerun()
@@ -822,7 +839,7 @@ try:
     proyecto_asignado = st.session_state.usuario["proyecto_asignado"]
     logo_b64 = obtener_logo_base64("logo.png")
     es_pmo = rol_norm in ["gerencia", "pmo"]
-    es_campo = rol_norm == "campo"
+    es_campo = rol_norm in ROLES_CAMPO
     es_logistica = rol_norm == "logistica"
     es_produccion = ("produccion" in rol_norm) or ("supervisor" in rol_norm and "produccion" in rol_norm)
     puede_validar = es_pmo or es_produccion
@@ -946,6 +963,9 @@ try:
             fase_sel = "Sin Fase"
         return proy_sel, fase_sel, df_fases_p
 
+    # El aviso se guarda en sesión porque st.rerun() borra lo que se muestra justo antes.
+    if st.session_state.get("aviso_carga"): st.success(st.session_state.pop("aviso_carga"))
+
     # ---------------- HOME PMO ----------------
     if pagina == "Home":
         if "⚠️" in proyecto_global: st.error("⚠️ Tu usuario no tiene un proyecto válido asignado.")
@@ -969,7 +989,7 @@ try:
         st.markdown("### 📥 Carga de Insumos Consolidados y Fases del Proyecto")
         hoja_fases_actual = detectar_hoja_fases(libro)
         if hoja_fases_actual: st.info(f"📌 Plan de fases detectado en la hoja existente: `{hoja_fases_actual}`.")
-        else: st.warning("No se detectó hoja de fases existente. Al cargar el archivo se creará `Maestro_Fases`.")
+        else: st.warning("No se detectó hoja de fases existente. Al cargar el archivo se creará `Fases_Proyecto`.")
 
         tab1, tab2, tab3 = st.tabs(["📦 1. Insumos Consolidados (Metrado / Ppto Base / Meta)", "🧩 2. Fases del Proyecto", "📋 3. Insumos Cargados"])
         with tab1:
@@ -997,31 +1017,26 @@ try:
                     st.caption(f"Filas válidas: **{len(df_proc)}** | Ppto Base: **S/ {df_proc['Ppto_Base'].sum():,.2f}** | Meta: **S/ {df_proc['Meta_Total'].sum():,.2f}**")
                     if st.button("💾 Guardar Insumos en Google Sheets", key="btn_save_insumos"):
                         ws_ins, encabezados_ins = asegurar_columnas_hoja(libro, "Insumos_Proyecto", HOJAS_REQUERIDAS["Insumos_Proyecto"])
-                        if modo_ins == "Reemplazar insumos del proyecto seleccionado":
-                            registros_act = ws_ins.get_all_records()
-                            proy_low = str(proy_ins_sel).strip().lower()
-                            conservar = [[reg.get(h, "") for h in encabezados_ins] for reg in registros_act if str(reg.get("Proyecto", "")).strip().lower() != proy_low]
-                            ws_ins.clear()
-                            ws_ins.append_row(encabezados_ins)
-                            for f in conservar: ws_ins.append_row(["" if v is None else str(v) for v in f])
-                        for _, r in df_proc.iterrows(): ws_ins.append_row(["" if r.get(h) is None else str(r.get(h, "")) for h in encabezados_ins])
+                        filas_ins = [fila_a_texto(r, encabezados_ins) for r in df_proc.to_dict(orient="records")]
+                        if modo_ins == "Reemplazar insumos del proyecto seleccionado": reemplazar_filas_proyecto(ws_ins, encabezados_ins, [proy_ins_sel], filas_ins)
+                        else: ws_ins.append_rows(filas_ins)
                         agregar_registro(libro, "ETL_Logs", {"Fecha_Hora": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "Usuario": email_actual or nombre_actual, "Hoja": "Insumos_Proyecto", "Modo": modo_ins, "Filas": len(df_proc), "Estado": "OK"})
                         st.cache_data.clear()
-                        st.success(f"✅ Se guardaron {len(df_proc)} insumos para `{proy_ins_sel}`.")
+                        st.session_state.aviso_carga = f"✅ Se guardaron {len(df_proc)} insumos para `{proy_ins_sel}`."
                         st.rerun()
                 except Exception as e: st.error(f"Error procesando insumos: {e}")
 
         with tab2:
             st.markdown("#### Archivo Excel de Fases del Proyecto")
+            proy_fase_sel = st.selectbox("Proyecto al que pertenecen las fases", lista_todos_proyectos if lista_todos_proyectos else ["Obra General"], key="proy_fase_sel")
             plantilla_fases = pd.DataFrame([
-                {"Proyecto": "Edificio Almare", "Fase": "1. Preliminares y Mov. Tierras", "Orden": 1, "Peso_Pct": 8.0, "Presupuesto_Fase": 160000.0, "Ingreso_Fase": 195000.0, "Avance_Plan": 100.0, "Avance_Real": 95.0, "Responsable": "Ing. Residente", "Estado": "Activa"},
-                {"Proyecto": "Edificio Almare", "Fase": "2. Cimentación y Estructuras", "Orden": 2, "Peso_Pct": 27.0, "Presupuesto_Fase": 540000.0, "Ingreso_Fase": 658000.0, "Avance_Plan": 60.0, "Avance_Real": 52.0, "Responsable": "Ing. Estructuras", "Estado": "Activa"},
+                {"Proyecto": proy_fase_sel, "Fase": "1. Preliminares y Mov. Tierras", "Orden": 1, "Peso_Pct": 8.0, "Presupuesto_Fase": 160000.0, "Ingreso_Fase": 195000.0, "Avance_Plan": 100.0, "Avance_Real": 95.0, "Responsable": "Ing. Residente", "Estado": "Activa"},
+                {"Proyecto": proy_fase_sel, "Fase": "2. Cimentación y Estructuras", "Orden": 2, "Peso_Pct": 27.0, "Presupuesto_Fase": 540000.0, "Ingreso_Fase": 658000.0, "Avance_Plan": 60.0, "Avance_Real": 52.0, "Responsable": "Ing. Estructuras", "Estado": "Activa"},
             ])
             buf_fases = io.BytesIO()
             with pd.ExcelWriter(buf_fases, engine="openpyxl") as writer: plantilla_fases.to_excel(writer, index=False, sheet_name="Fases")
             st.download_button("⬇️ Descargar plantilla Excel de Fases", data=buf_fases.getvalue(), file_name="plantilla_fases_proyecto.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="dl_plantilla_fases")
 
-            proy_fase_sel = st.selectbox("Proyecto al que pertenecen las fases", lista_todos_proyectos if lista_todos_proyectos else ["Obra General"], key="proy_fase_sel")
             archivo_fases = st.file_uploader("Sube Excel/CSV de Fases del proyecto", type=["xlsx", "xls", "csv"], key="up_fases")
             modo_fases = st.radio("Modo de carga de fases", ["Reemplazar fases del proyecto", "Añadir fases al final"], horizontal=True, key="modo_fases")
             if archivo_fases is not None:
@@ -1029,10 +1044,10 @@ try:
                     df_fases_up = pd.read_csv(archivo_fases) if archivo_fases.name.lower().endswith(".csv") else pd.read_excel(archivo_fases)
                     st.dataframe(df_fases_up.head(15), use_container_width=True)
                     if st.button("💾 Guardar Fases en el Plan del Proyecto", key="btn_save_fases"):
-                        n_fases, hoja_usada = guardar_fases_proyecto(libro, df_fases_up, proy_fase_sel, modo_fases, email_actual or nombre_actual)
+                        n_fases, hoja_usada, proys_fases = guardar_fases_proyecto(libro, df_fases_up, proy_fase_sel, modo_fases, email_actual or nombre_actual, lista_todos_proyectos)
                         agregar_registro(libro, "ETL_Logs", {"Fecha_Hora": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "Usuario": email_actual or nombre_actual, "Hoja": hoja_usada, "Modo": modo_fases, "Filas": n_fases, "Estado": "OK"})
                         st.cache_data.clear()
-                        st.success(f"✅ Se guardaron {n_fases} fases para `{proy_fase_sel}` en `{hoja_usada}`.")
+                        st.session_state.aviso_carga = f"✅ Se guardaron {n_fases} fases de {', '.join(proys_fases)} en `{hoja_usada}`."
                         st.rerun()
                 except Exception as e: st.error(f"Error procesando fases: {e}")
 
@@ -1555,6 +1570,7 @@ try:
                 else:
                     try:
                         df_subido = pd.read_csv(archivo) if archivo.name.lower().endswith(".csv") else pd.read_excel(archivo)
+                        validar_columnas_carga(libro.worksheet(hoja_destino).row_values(1), [str(c) for c in df_subido.columns], modo == "Reemplazar toda la hoja")
                         if modo == "Reemplazar toda la hoja":
                             reemplazar_hoja(libro, hoja_destino, df_subido)
                             filas_proc = len(df_subido)
@@ -1562,8 +1578,7 @@ try:
                             ws = obtener_o_crear_hoja(libro, hoja_destino)
                             encabezados = ws.row_values(1) or df_subido.columns.tolist()
                             if not ws.row_values(1): ws.append_row(encabezados)
-                            for _, row in df_subido.iterrows():
-                                ws.append_row([str(row.get(c, "")) if pd.notna(row.get(c, "")) else "" for c in encabezados])
+                            ws.append_rows([[str(row.get(c, "")) if pd.notna(row.get(c, "")) else "" for c in encabezados] for _, row in df_subido.iterrows()])
                             filas_proc = len(df_subido)
                         agregar_registro(libro, "ETL_Logs", {"Fecha_Hora": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "Usuario": email_actual or nombre_actual, "Hoja": hoja_destino, "Modo": modo, "Filas": filas_proc, "Estado": "OK"})
                         st.cache_data.clear()
