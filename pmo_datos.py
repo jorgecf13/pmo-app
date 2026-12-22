@@ -35,6 +35,15 @@ HOJA_REPORTE = {"RS": ("RS_Campo", "Fecha"), "TH": ("TH_Tareo", "Fecha"), "KX": 
 # Quién valida cada hoja. Lo que registra el propio Ing. de Producción lo valida la PMO.
 COLS_REGISTRO = COLS_VALIDACION + ["Id_Registro", "Historial"]
 VALIDADOR = {"RS_Campo": "produccion", "TH_Tareo": "produccion", "CS_Compras": "pmo", "CS_Movimientos": "pmo", "CS_Recepciones": "pmo"}
+# Función de cada rol en la app. La clave es el rol como se escribe en Usuarios_Roles, sin tildes, puntos ni mayúsculas.
+# Un rol que no está aquí vale por su propio nombre. Si cambias esta lista, cambia también la de Recordatorios_WhatsApp.gs.
+FUNCION_ROL = {
+    "residente": "produccion", "residente_de_obra": "produccion", "ing_residente": "produccion", "ingeniero_residente": "produccion",
+    "ingeniero_de_campo": "campo", "ing_de_campo": "campo",
+    "jefe_de_almacen": "almacen", "almacenero": "almacen",
+    "jefe_de_oficina_tecnica": "oficina_tecnica", "jefe_de_ssoma": "ssoma", "jefe_de_proyectos": "proyectos",
+}
+REPORTA_COMO = {"almacen": "logistica"}  # le tocan los mismos reportes, aunque vea menos pantallas
 HOJAS_TABLERO = list(TABLAS_FORMATOS) + ["Maestro_Proyectos", "RS_Campo", "TH_Tareo", "CS_Compras", "CS_Movimientos", "Cierres_Mensuales"]
 HOJAS_TAREAS = ["Maestro_Proyectos", "Usuarios_Roles", "Config_Reportes", "Cumplimiento_Reportes", "Cierres_Mensuales", "Restricciones_Produccion"] + list(VALIDADOR)
 
@@ -615,9 +624,15 @@ def filas_cierre(tablero, fin_mes, usuario):
 # ---------------------------------------------------------------- tareas del día y recordatorios
 LETRAS = "LMXJVSD"
 
+def limpiar_rol(rol): return re.sub(r"_+", "_", norm(rol).replace(".", "_")).strip("_")
+
+def funcion(rol):
+    r = limpiar_rol(rol)
+    return FUNCION_ROL.get(r, "produccion" if "produccion" in r else r)
+
 def rol_en(rol, lista):
-    r = norm(rol)
-    return any(x == r or (x == "produccion" and "produccion" in r) for x in (norm(p) for p in str(lista).split(",")))
+    f = funcion(rol)
+    return any(x and x in (limpiar_rol(rol), f, REPORTA_COMO.get(f)) for x in (limpiar_rol(p) for p in str(lista).split(",")))
 
 def dia_habil(fecha):
     return sum(1 for i in range(1, fecha.day + 1) if date(fecha.year, fecha.month, i).weekday() < 5) if fecha.weekday() < 5 else 0
@@ -652,7 +667,7 @@ def usuarios(df):
 
 def validador_de(hoja, autor_rol):
     v = VALIDADOR[hoja]
-    return "pmo" if v == "produccion" and "produccion" in norm(autor_rol) else v
+    return "pmo" if v == "produccion" and funcion(autor_rol) == "produccion" else v
 
 def tareas_del_dia(t, momento=None):
     """Una fila por persona y reporte que le toca hoy, con su estado."""

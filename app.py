@@ -42,6 +42,17 @@ HOJAS_REQUERIDAS = {
 HOJAS_CANDIDATAS_FASES = ["Fases_Proyecto", "Maestro_Fases", "Plan_Fases", "Fases", "Planificacion_Fases", "EDT_Fases", "Cronograma_Fases"]
 COLUMNAS_FASES = ["Proyecto", "Fase", "Orden", "Peso_Pct", "Presupuesto_Fase", "Ingreso_Fase", "Avance_Plan", "Avance_Real", "Responsable", "Estado"]
 ROLES_CAMPO = ["campo", "capataz"]
+# Pantallas de cada función sin menú propio. La primera es la de inicio.
+P_CAMPO, P_ALMACEN = "CAMPO Y PRODUCCION", "ALMACEN Y LOGISTICA"
+MENU_ROL = {
+    "proyectos": {P_CAMPO: [("📊 Panel de Producción (Inicio)", "prod_panel"), ("🏗️ Avance por Fase / Partidas", "prod_avance"), ("⚠️ Restricciones", "prod_restricciones")]},
+    "ssoma": {P_CAMPO: [("📊 Panel de Producción (Inicio)", "prod_panel"), ("⚠️ Restricciones", "prod_restricciones")]},
+    "oficina_tecnica": {P_CAMPO: [("📊 Panel de Producción (Inicio)", "prod_panel"), ("🏗️ Avance por Fase / Partidas", "prod_avance"), ("⚠️ Restricciones", "prod_restricciones"), ("📑 Reportes de Campo", "prod_reportes")],
+                        P_ALMACEN: [("📊 Panel Logística", "log_panel"), ("📦 Inventario y Stock", "log_stock"), ("📑 Reportes y Exportación", "log_reportes")]},
+    "almacen": {P_ALMACEN: [("📦 Inventario y Stock (Inicio)", "log_stock"), ("🔄 Movimientos / Kardex", "log_kardex"), ("✅ Recepción y Calidad", "log_recepcion"), ("📝 Requerimientos y Compras", "log_compras")]},
+}
+# Funciones que no ven los montos del presupuesto meta.
+SIN_MONTOS = ROLES_CAMPO + ["proyectos", "ssoma", "almacen"]
 UNIDADES = ["m2", "m3", "ml", "und", "kg", "tn", "bol", "gln", "glb", "pto", "mes"]
 
 # Registros que pasan por validación: nombre, columnas que se muestran y campos que el autor puede corregir.
@@ -57,7 +68,7 @@ CAUSAS = ["Ninguna", "Materiales", "Mano de obra", "Frente no liberado", "Diseñ
 
 normalizar_texto = D.norm
 
-def normalizar_rol(rol): return normalizar_texto(rol)
+def normalizar_rol(rol): return D.funcion(rol)
 
 def convertir_numero_seguro(valor, defecto=0.0): return D.num(valor, defecto)
 
@@ -481,8 +492,9 @@ def reemplazar_hoja(_libro, nombre_hoja, df_nuevo):
 def pagina_inicial_por_rol(rol_norm):
     # None = rol sin pantallas asignadas: no debe entrar a la plataforma.
     if rol_norm in ["gerencia", "pmo"]: return "Home"
-    if rol_norm in ROLES_CAMPO or "produccion" in rol_norm: return "prod_panel"
+    if rol_norm in ROLES_CAMPO or rol_norm == "produccion": return "prod_panel"
     if rol_norm == "logistica": return "log_panel"
+    if rol_norm in MENU_ROL: return next(iter(MENU_ROL[rol_norm].values()))[0][1]
     return None
 
 def verificar_password(pass_guardado, pass_ingresado):
@@ -835,29 +847,30 @@ try:
     es_pmo = rol_norm in ["gerencia", "pmo"]
     es_campo = rol_norm in ROLES_CAMPO
     es_logistica = rol_norm == "logistica"
-    es_produccion = ("produccion" in rol_norm) or ("supervisor" in rol_norm and "produccion" in rol_norm)
+    es_produccion = rol_norm == "produccion"
     puede_validar = es_pmo or es_produccion
+    ve_montos = rol_norm not in SIN_MONTOS
+    sin_meta = lambda df: df if ve_montos else df.drop(columns=["Meta", "Total_Meta"], errors="ignore")
+    # Quien tiene una obra asignada trabaja solo en ella; «Portafolio» abre todas.
+    obra_usuario = next((p for p in lista_todos_proyectos if p.strip().lower() == proyecto_asignado.strip().lower()), None)
+    ve_todas = es_pmo or (obra_usuario is None and D.norm(proyecto_asignado) in ("portafolio", "todas", "todos", "todas_las_obras"))
 
     if "pagina_actual" not in st.session_state:
-        st.session_state.pagina_actual = "log_panel" if es_logistica else ("prod_panel" if (es_campo or es_produccion) else "Home")
+        st.session_state.pagina_actual = pagina_inicial_por_rol(rol_norm) or "mis_tareas"
 
     # ---------------- SIDEBAR ----------------
     st.sidebar.markdown(f'<div class="sb-logo-wrap"><img src="data:image/png;base64,{logo_b64}" class="sb-logo" alt="Sembra"></div>' if logo_b64 else '<div class="sb-logo-wrap"><span style="font-size:20px;font-weight:800;color:#fff;">SEMBRA</span></div>', unsafe_allow_html=True)
-    st.sidebar.markdown(f'<div class="sb-section-label">Aplicativos</div><div class="sb-pills"><div class="sb-pill {"active" if es_pmo else ""}">PMO</div><div class="sb-pill {"active" if (es_campo or es_produccion) else ""}">OBRA</div><div class="sb-pill {"active" if es_logistica else ""}">LOG</div></div><div class="sb-user-card"><div class="sb-user-name">👤 {nombre_actual}</div><div class="sb-user-role">Rol: {rol_actual}</div></div>', unsafe_allow_html=True)
+    st.sidebar.markdown(f'<div class="sb-section-label">Aplicativos</div><div class="sb-pills"><div class="sb-pill {"active" if es_pmo else ""}">PMO</div><div class="sb-pill {"active" if not es_pmo and rol_norm not in ("logistica", "almacen") else ""}">OBRA</div><div class="sb-pill {"active" if rol_norm in ("logistica", "almacen") else ""}">LOG</div></div><div class="sb-user-card"><div class="sb-user-name">👤 {nombre_actual}</div><div class="sb-user-role">Rol: {rol_actual}</div></div>', unsafe_allow_html=True)
 
     if es_pmo:
         proyecto_global = st.sidebar.selectbox("Vista de Proyecto", ["📊 Portafolio Global (Todos)"] + lista_todos_proyectos)
-    elif es_logistica:
+    elif ve_todas and rol_norm in ("logistica", "almacen"):
         proyecto_global = st.sidebar.selectbox("Obra / Centro de Costo", ["📦 Todas las Obras"] + (lista_todos_proyectos or ["Obra General"]))
-    elif es_produccion:
-        if proyecto_asignado and proyecto_asignado.strip().lower() in [p.strip().lower() for p in lista_todos_proyectos]:
-            match_p = [p for p in lista_todos_proyectos if p.strip().lower() == proyecto_asignado.strip().lower()]
-            proyecto_global = st.sidebar.selectbox("Vista de Proyecto", match_p)
-        else:
-            proyecto_global = st.sidebar.selectbox("Vista de Proyecto", lista_todos_proyectos or ["Obra General"])
+    elif ve_todas:
+        proyecto_global = st.sidebar.selectbox("Vista de Proyecto", lista_todos_proyectos or ["Obra General"])
     else:
-        match = [p for p in lista_todos_proyectos if p.strip().lower() == proyecto_asignado.strip().lower()]
-        proyecto_global = st.sidebar.selectbox("Vista de Proyecto", [match[0]] if match else [proyecto_asignado or "Obra General"])
+        proyecto_global = st.sidebar.selectbox("Vista de Proyecto", [obra_usuario or proyecto_asignado or "Obra General"])
+        if not obra_usuario: st.sidebar.warning("Tu obra asignada no está en la lista de proyectos. Avisa a la PMO.")
 
     if st.sidebar.button("🔄 Actualizar Datos", use_container_width=True):
         st.cache_data.clear()
@@ -918,6 +931,10 @@ try:
             menu_boton("🔄 Movimientos / Kardex", "btn_log_kardex", "log_kardex")
             menu_boton("✅ Recepción y Calidad", "btn_log_recepcion", "log_recepcion")
             menu_boton("📑 Reportes y Exportación", "btn_log_reportes", "log_reportes")
+    else:
+        for seccion, pantallas in MENU_ROL.get(rol_norm, {}).items():
+            with st.sidebar.expander(seccion, expanded=True):
+                for texto_m, destino_m in pantallas: menu_boton(texto_m, f"btn_{rol_norm}_{destino_m}", destino_m)
 
     if st.sidebar.button("Cerrar Sesión", use_container_width=True):
         del st.session_state.usuario
@@ -1087,7 +1104,7 @@ try:
                     guardar_celulares(libro, {r["Email"]: D.celular_wa(r["Celular"]) for _, r in df_cel.iterrows()})
                     terminar("✅ Celulares guardados.")
         with r_hor:
-            st.markdown("Estos horarios son una **propuesta inicial**: ajústalos a lo que acuerdes con cada obra. En *Días* usa L, M, X, J, V, S, D; en el cierre mensual, el número de día hábil. *Aviso min* es con cuántos minutos de anticipación se avisa.")
+            st.markdown("Estos horarios son una **propuesta inicial**: ajústalos a lo que acuerdes con cada obra. En *Días* usa L, M, X, J, V, S, D; en el cierre mensual, el número de día hábil. *Aviso min* es con cuántos minutos de anticipación se avisa. En *Rol*, «campo» incluye al Ingeniero de Campo, «produccion» al Residente y «logistica» al Jefe de Almacén.")
             cfg = D.tabla_config(leer_tablas(libro, tuple(D.HOJAS_TAREAS))["Config_Reportes"]).astype({"Aviso_Min": int})
             cfg = cfg.assign(Dias=cfg["Dias"].astype(str), Hora_Limite=cfg["Hora_Limite"].astype(str))
             cfg_n = st.data_editor(cfg, hide_index=True, disabled=["Codigo", "Reporte"], use_container_width=True, key="editor_cfg", column_config={"Frecuencia": st.column_config.SelectboxColumn(options=["Diario", "Semanal", "Mensual"]), "Activo": st.column_config.SelectboxColumn(options=["Sí", "No"])})
@@ -1268,7 +1285,7 @@ try:
             with col_g3: render_barras_svg("📌 PPC por Fase (%)", [(str(r["Fase"]), float(r["PPC_Pct"])) for _, r in with_ppc.iterrows()], color="#2dd4bf")
             with col_g4: render_barras_svg("📈 Avance Real por Fase (%)", [(str(r["Fase"]), float(r["Avance_Real"])) for _, r in df_ag_fase.iterrows() if r["Avance_Real"] > 0] if "Avance_Real" in df_ag_fase.columns else [], color="#60a5fa")
             st.markdown("#### Resumen por Fase (solo aprobados)")
-            st.dataframe(df_ag_fase, use_container_width=True, hide_index=True)
+            st.dataframe(sin_meta(df_ag_fase), use_container_width=True, hide_index=True)
         if not df_rs_v.empty:
             st.markdown("#### Últimos registros de campo (RS), todos los estados")
             st.dataframe(tabla_visible(df_rs_v.tail(20)), use_container_width=True, hide_index=True)
@@ -1276,12 +1293,12 @@ try:
     # ---------------- VALIDACIÓN ----------------
     elif pagina == "prod_validacion":
         if not puede_validar:
-            st.error("⛔ Solo el Ing. de Producción, PMO o Gerencia pueden validar registros.")
+            st.error("⛔ Solo el Residente, el Ing. de Producción, la PMO o Gerencia pueden validar registros.")
             st.stop()
         st.markdown("### ✅ Validación de registros")
         st.markdown("Cada registro nace **Pendiente**. Al **aprobarlo** entra a los avances, costos y stock; al **observarlo** vuelve a su autor con tu comentario para que lo corrija; al **rechazarlo** queda fuera. Todo queda en su historial.")
-        asignado = [p for p in lista_todos_proyectos if p.strip().lower() == proyecto_asignado.strip().lower()]
-        proy_val = st.selectbox("Proyecto a validar", asignado if (asignado and not es_pmo) else ["Todos"] + lista_todos_proyectos, index=(lista_todos_proyectos.index(proyecto_global) + 1) if (es_pmo and proyecto_global in lista_todos_proyectos) else 0, key="val_proy_sel")
+        opciones_val = ["Todos"] + lista_todos_proyectos if ve_todas else [proyecto_global]
+        proy_val = st.selectbox("Proyecto a validar", opciones_val, index=opciones_val.index(proyecto_global) if proyecto_global in opciones_val else 0, key="val_proy_sel")
         t_val = leer_tablas(libro, tuple(D.HOJAS_TAREAS + ["Partidas_Proyecto", "Insumos_Proyecto", "Inventario_Stock"]))
         hojas_val = list(VALIDABLES) if es_pmo else ["RS_Campo", "TH_Tareo"]
         en_proy = lambda r: proy_val == "Todos" or str(r.get("Proyecto", "")).strip().lower() == proy_val.strip().lower()
@@ -1289,7 +1306,7 @@ try:
         if not es_pmo:
             propios = sum(str(r.get("Registrado_Por", "")).strip().lower() == usuario_reg for h in hojas_val for r in pend[h])
             pend = {h: [r for r in rs if str(r.get("Registrado_Por", "")).strip().lower() != usuario_reg] for h, rs in pend.items()}
-            if propios: st.info(f"Tienes {cuantos(propios, 'registro')} tuyos sin validar: lo hace la PMO.")
+            if propios: st.info(f"Tienes {cuantos(propios, 'registro')} sin validar: lo hace la PMO.")
         saldos = {}
         for p in {r["Proyecto"] for r in pend["RS_Campo"]}:
             df_av = D.avance_partidas(t_val, p)
@@ -1393,12 +1410,12 @@ try:
         else:
             st.markdown("#### Por fase")
             st.caption("El avance se pondera con la meta de cada partida; el plan es la línea base a la fecha de hoy.")
-            st.dataframe(df_ag_fase, use_container_width=True, hide_index=True)
+            st.dataframe(sin_meta(df_ag_fase), use_container_width=True, hide_index=True)
         if not df_ag_part.empty:
             st.markdown("#### Por partida")
             solo_mov = st.checkbox("Solo partidas con avance o que ya debieron empezar", value=True, key="av_solo_mov")
             if solo_mov: df_ag_part = df_ag_part[(df_ag_part["Aprobado"] > 0) | (df_ag_part["Por_Validar"] > 0) | (df_ag_part["Avance_Plan"] > 0)]
-            st.dataframe(df_ag_part.drop(columns=["Cumplidas", "Programadas"]), use_container_width=True, hide_index=True)
+            st.dataframe(sin_meta(df_ag_part.drop(columns=["Cumplidas", "Programadas"])), use_container_width=True, hide_index=True)
 
     # ---------------- RESTRICCIONES ----------------
     elif pagina == "prod_restricciones":
@@ -1449,7 +1466,7 @@ try:
         proy_op, fase_op, _ = resolver_proyecto_y_fase()
         t_rc = leer_tablas(libro, tuple(D.HOJAS_TABLERO + ["Restricciones_Produccion"]))
         df_rs, df_rest, df_th = t_rc["RS_Campo"], t_rc["Restricciones_Produccion"], t_rc["TH_Tareo"]
-        df_ag_fase, df_ag_part = D.avance_fases(t_rc, proy_op), D.avance_partidas(t_rc, proy_op)
+        df_ag_fase, df_ag_part = sin_meta(D.avance_fases(t_rc, proy_op)), sin_meta(D.avance_partidas(t_rc, proy_op))
         tipo_rep = st.selectbox("Selecciona el reporte de campo", ["1. Registro Diario/Semanal (RS)", "2. Consolidado Avance por Fase (aprobados)", "3. Consolidado Avance por Partida (aprobados)", "4. Restricciones de Producción", "5. Tareo (TH)"])
         df_exp = df_rs if tipo_rep.startswith("1") else (df_ag_fase if tipo_rep.startswith("2") else (df_ag_part if tipo_rep.startswith("3") else (df_rest if tipo_rep.startswith("4") else df_th)))
         if not df_exp.empty:
@@ -1528,7 +1545,7 @@ try:
         t_cs = leer_tablas(libro, tuple(D.HOJAS_TABLERO))
         df_plan = D.del_proyecto(t_cs["Plan_Compras"], proy_op)
         plan = {r["Codigo"]: r for r in df_plan.to_dict(orient="records")} if not df_plan.empty else {}
-        cod_plan = st.selectbox("Compra o servicio del plan", ["Fuera del plan"] + list(plan), format_func=lambda c: c if c not in plan else f"{c} · {plan[c]['Compra']} (meta S/ {D.num(plan[c]['Meta']):,.0f})", key=f"cs_plan_{proy_op}")
+        cod_plan = st.selectbox("Compra o servicio del plan", ["Fuera del plan"] + list(plan), format_func=lambda c: c if c not in plan else f"{c} · {plan[c]['Compra']}" + (f" (meta S/ {D.num(plan[c]['Meta']):,.0f})" if ve_montos else ""), key=f"cs_plan_{proy_op}")
         pl = plan.get(cod_plan, {})
         a_almacen = str(pl.get("Se_Registra_En", "")).lower().startswith("kardex")
         with st.form(f"form_cs_{proy_op}_{cod_plan}_{n_reg}"):
@@ -1593,7 +1610,7 @@ try:
                     if s: sal[(str(p).strip().upper(), str(c).strip().upper())] = sal.get((str(p).strip().upper(), str(c).strip().upper()), 0.0) + s * q
             g["Consumido"] = [sal.get((str(p).strip().upper(), str(c).strip().upper()), 0.0) for p, c in zip(g["Proyecto"], g["Codigo"])]
             g["Saldo"] = g["Cantidad"] - g["Consumido"]
-            st.dataframe(tabla_visible(g.sort_values("Meta", ascending=False)), use_container_width=True, hide_index=True)
+            st.dataframe(tabla_visible(sin_meta(g.sort_values("Meta", ascending=False))), use_container_width=True, hide_index=True)
 
     # ---------------- LOGÍSTICA: KARDEX ----------------
     elif pagina == "log_kardex":
