@@ -14,7 +14,9 @@ import pmo_datos as D
 # =========================================================================
 st.set_page_config(page_title="PMO | SEMBRA", layout="wide", page_icon="🏗️", initial_sidebar_state="auto")
 
-DOMINIO_CORREO = "@sembra.com"
+DOMINIO_CORREO = "@sembra.pe"
+# Se aceptan ambos dominios: quien decide si entra es la hoja Usuarios_Roles, donde el correo debe estar registrado.
+DOMINIOS_ACEPTADOS = (DOMINIO_CORREO, "@sembra.com")
 CORREO_SOPORTE = "sistemas@sembra.com"
 TITULO_SISTEMA = "GESTIÓN DE EJECUCIÓN DE OBRAS"
 SHEET_ID = "1FDjwsTW5uP-XQNXdw5N8v8inn3WwWXM7uZYNBIof6u8"
@@ -797,7 +799,7 @@ try:
             if ingresar:
                 correo_limpio, pass_limpio = email_input.strip().lower(), password_input.strip()
                 if not correo_limpio or not pass_limpio: st.error("Por favor, ingresa tu correo y contraseña.")
-                elif not correo_limpio.endswith(DOMINIO_CORREO): st.error(f"Usa tu correo corporativo {DOMINIO_CORREO}.")
+                elif not correo_limpio.endswith(DOMINIOS_ACEPTADOS): st.error(f"Usa tu correo corporativo {DOMINIO_CORREO}.")
                 elif df_usuarios.empty: st.error("Base de datos de usuarios vacía.")
                 else:
                     col_email = next((c for c in df_usuarios.columns if str(c).strip().lower() == "email"), "Email")
