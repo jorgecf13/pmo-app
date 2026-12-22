@@ -379,6 +379,12 @@ def sumar_historial(registro, accion, usuario, comentario=""):
 # ---------------------------------------------------------------- tablero ejecutivo
 RECURSOS = [("MO", "Mano de obra"), ("MAT", "Materiales"), ("EQ", "Equipos"), ("SC", "Subcontratos")]
 
+def clave_obra(nombre): return re.sub(r"[^a-z0-9]", "", norm(nombre))
+
+def codigo_obra(r):
+    cod = re.sub(r"\D", "", str(r.get("Prefijo", "") or "")) or re.sub(r"\D", "", str(r.get("ID_Proyecto", "") or ""))
+    return str(int(cod)).zfill(2) if cod else ""
+
 def lista_proyectos(maestro):
     out = []
     if maestro is None or maestro.empty or "Nombre_Proyecto" not in maestro.columns: return out

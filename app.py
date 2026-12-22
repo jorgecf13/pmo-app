@@ -606,13 +606,18 @@ def guardar_formatos(libro, leidos, usuario):
     ws, enc = asegurar_columnas_hoja(libro, "Maestro_Proyectos", HOJAS_REQUERIDAS["Maestro_Proyectos"])
     previos = ws.get_all_values()
     maestro = [dict(zip(enc, list(f) + [""] * (len(enc) - len(f)))) for f in previos[1:] if any(str(c).strip() for c in f)]
-    por_nombre = {m["Nombre_Proyecto"].strip().lower(): m for m in maestro}
+    # La clave ignora espacios y tildes: INSPIRADOS e INSPIRA DOS son la misma obra.
+    por_nombre = {D.clave_obra(m["Nombre_Proyecto"]): m for m in maestro}
     fichas = {}
     for r in leidos:
         for p in r["proyectos"]:
-            k = p["Nombre_Proyecto"].strip().lower()
-            if k not in fichas or k == r["proyecto"].strip().lower(): fichas[k] = p
-        fichas.setdefault(r["proyecto"].strip().lower(), {"ID_Proyecto": f"P-{r['prefijo']}", "Nombre_Proyecto": r["proyecto"], "Prefijo": r["prefijo"]})
+            k = D.clave_obra(p["Nombre_Proyecto"])
+            if k not in fichas or k == D.clave_obra(r["proyecto"]): fichas[k] = p
+        fichas.setdefault(D.clave_obra(r["proyecto"]), {"ID_Proyecto": f"P-{r['prefijo']}", "Nombre_Proyecto": r["proyecto"], "Prefijo": r["prefijo"]})
+    codigos = {D.codigo_obra(m): m["Nombre_Proyecto"] for m in maestro if D.codigo_obra(m)}
+    for k, p in fichas.items():
+        cod = D.codigo_obra(p)
+        if k not in por_nombre and cod in codigos: raise ValueError(f"el código {cod} ya es de «{codigos[cod]}» en Maestro_Proyectos y el formato lo usa para «{p['Nombre_Proyecto']}». Corrige el nombre o el código en esa hoja y vuelve a guardar")
     nuevos = []
     for k, p in fichas.items():
         if k in por_nombre: por_nombre[k].update({c: v for c, v in p.items() if v and c not in ("ID_Proyecto", "Nombre_Proyecto")})
@@ -621,7 +626,7 @@ def guardar_formatos(libro, leidos, usuario):
 
     destino = {}
     for r in leidos:
-        nombre = por_nombre[r["proyecto"].strip().lower()]["Nombre_Proyecto"]
+        nombre = por_nombre[D.clave_obra(r["proyecto"])]["Nombre_Proyecto"]
         for hoja, filas in r["tablas"].items():
             d = destino.setdefault(hoja, {})
             d[nombre] = [{**f, "Proyecto": nombre} for f in filas]
@@ -643,6 +648,9 @@ def guardar_formatos(libro, leidos, usuario):
         ws_l, enc_l = asegurar_columnas_hoja(libro, "ETL_Logs", HOJAS_REQUERIDAS["ETL_Logs"])
         ws_l.append_rows([fila_a_texto(b, enc_l) for b in bitacora])
     if nuevos: resumen.insert(0, f"✅ Proyectos agregados al maestro: {', '.join(nuevos)}.")
+    for k, obra in {D.clave_obra(r["proyecto"]): r["proyecto"] for r in leidos}.items():
+        nombre = por_nombre[k]["Nombre_Proyecto"]
+        if nombre.strip().lower() != obra.strip().lower(): resumen.append(f"ℹ️ {obra} se guardó como «{nombre}», que es como figura en Maestro_Proyectos.")
     return resumen
 
 def guardar_celulares(libro, celulares):
@@ -946,8 +954,8 @@ try:
     con_plan = set(obtener_plan_fases(libro)[0].get("Proyecto", pd.Series(dtype=str)))
     idx_obra = next((i for i, p in enumerate(lista_todos_proyectos) if p.strip() in con_plan), 0)
 
-    def resolver_proyecto_y_fase(permitir_todas=False):
-        if not permitir_todas and proyecto_global not in ["📦 Todas las Obras", "📊 Portafolio Global (Todos)"]: proy_sel = proyecto_global
+    def resolver_proyecto_y_fase():
+        if proyecto_global not in ["📦 Todas las Obras", "📊 Portafolio Global (Todos)"]: proy_sel = proyecto_global
         else: proy_sel = st.selectbox("Seleccionar Proyecto / Obra", lista_todos_proyectos if lista_todos_proyectos else ["Obra General"], index=idx_obra, key="sel_proyecto_operativo")
         df_fases_p = obtener_fases_proyecto(libro, proy_sel)
         lista_fases = df_fases_p["Fase"].dropna().astype(str).tolist() if not df_fases_p.empty else []
@@ -1322,7 +1330,7 @@ try:
     # ---------------- REGISTRO DIARIO (RS) ----------------
     elif pagina == "plan_rs":
         st.markdown("### 📝 Registro Diario de Producción en Campo (RS)")
-        proy_op, fase_op, _ = resolver_proyecto_y_fase(permitir_todas=False)
+        proy_op, fase_op, _ = resolver_proyecto_y_fase()
         t_rs = leer_tablas(libro, tuple(D.HOJAS_TABLERO))
         df_part = D.avance_partidas(t_rs, proy_op)
         if not df_part.empty: df_part = df_part[df_part["Fase"] == fase_op]
@@ -1393,7 +1401,7 @@ try:
     # ---------------- RESTRICCIONES ----------------
     elif pagina == "prod_restricciones":
         st.markdown("### ⚠️ Restricciones de Producción (Último Planificador)")
-        proy_op, fase_op, _ = resolver_proyecto_y_fase(permitir_todas=False)
+        proy_op, fase_op, _ = resolver_proyecto_y_fase()
         df_rest = leer_tablas(libro, ("Restricciones_Produccion",))["Restricciones_Produccion"]
         with st.form(f"form_restriccion_{n_reg}"):
             st.markdown(f"**Registrar restricción** · Proyecto: `{proy_op}` | Fase: `{fase_op}`")
@@ -1436,7 +1444,7 @@ try:
     # ---------------- REPORTES DE CAMPO ----------------
     elif pagina == "prod_reportes":
         st.markdown("### 📑 Reportes y Exportación de Campo / Producción")
-        proy_op, fase_op, _ = resolver_proyecto_y_fase(permitir_todas=False)
+        proy_op, fase_op, _ = resolver_proyecto_y_fase()
         t_rc = leer_tablas(libro, tuple(D.HOJAS_TABLERO + ["Restricciones_Produccion"]))
         df_rs, df_rest, df_th = t_rc["RS_Campo"], t_rc["Restricciones_Produccion"], t_rc["TH_Tareo"]
         df_ag_fase, df_ag_part = D.avance_fases(t_rc, proy_op), D.avance_partidas(t_rc, proy_op)
@@ -1451,7 +1459,7 @@ try:
     # ---------------- TAREO (TH) ----------------
     elif pagina == "plan_th":
         st.markdown("### ⏱️ Tareo de Horas Hombre (TH) e ISP")
-        proy_op, fase_op, _ = resolver_proyecto_y_fase(permitir_todas=False)
+        proy_op, fase_op, _ = resolver_proyecto_y_fase()
         df_th = D.del_proyecto(leer_tablas(libro, ("TH_Tareo",))["TH_Tareo"], proy_op)
         th_ok = D.solo_aprobados(df_th)
         hh_p, hh_r = (D.cnum(th_ok, "HH_Plan").sum(), D.cnum(th_ok, "HH_Real").sum()) if not th_ok.empty else (0.0, 0.0)
@@ -1514,7 +1522,7 @@ try:
     # ---------------- LOGÍSTICA: COMPRAS ----------------
     elif pagina == "log_compras":
         st.markdown("### 📝 Requerimientos y Compras")
-        proy_op, fase_op, _ = resolver_proyecto_y_fase(permitir_todas=True)
+        proy_op, fase_op, _ = resolver_proyecto_y_fase()
         t_cs = leer_tablas(libro, tuple(D.HOJAS_TABLERO))
         df_plan = D.del_proyecto(t_cs["Plan_Compras"], proy_op)
         plan = {r["Codigo"]: r for r in df_plan.to_dict(orient="records")} if not df_plan.empty else {}
@@ -1588,7 +1596,7 @@ try:
     # ---------------- LOGÍSTICA: KARDEX ----------------
     elif pagina == "log_kardex":
         st.markdown("### 🔄 Movimientos / Kardex")
-        proy_op, fase_op, _ = resolver_proyecto_y_fase(permitir_todas=True)
+        proy_op, fase_op, _ = resolver_proyecto_y_fase()
         t_kx = leer_tablas(libro, ("Inventario_Stock", "CS_Movimientos", "Insumos_Proyecto"))
         df_ins, df_st = D.del_proyecto(t_kx["Insumos_Proyecto"], proy_op), D.tabla_stock(t_kx, proy_op)
         cat = {}
@@ -1627,7 +1635,7 @@ try:
     # ---------------- LOGÍSTICA: RECEPCIÓN ----------------
     elif pagina == "log_recepcion":
         st.markdown("### ✅ Recepción y Control de Calidad")
-        proy_op, fase_op, _ = resolver_proyecto_y_fase(permitir_todas=True)
+        proy_op, fase_op, _ = resolver_proyecto_y_fase()
         t_re = leer_tablas(libro, ("CS_Recepciones", "CS_Compras"))
         df_cs, df_rec = D.del_proyecto(t_re["CS_Compras"], proy_op), D.del_proyecto(t_re["CS_Recepciones"], proy_op)
         reqs = {str(r["Codigo_Req"]): r for r in df_cs.to_dict(orient="records")} if not df_cs.empty else {}

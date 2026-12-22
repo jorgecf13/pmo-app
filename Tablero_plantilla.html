@@ -107,7 +107,7 @@ return api;})();
 </header>
 
 <p class="pm-take" id="hallazgo" data-take="rojo"><b data-draw="nrojo" data-source="semaforo_cartera" data-field="obras_en_rojo" data-row="0">—</b> de <b data-draw="nobras" data-source="semaforo_cartera" data-field="obras_con_datos" data-row="0">—</b> obras con datos tienen al menos un indicador en rojo; la que más preocupa es <b data-draw="peor" data-source="semaforo_cartera" data-field="peor" data-row="0">—</b>.</p>
-<p class="pm-take" id="hallazgo-inicio" data-take="inicio" hidden>Las obras tienen cargadas su meta y su línea base; faltan avances y costos aprobados para medir su desempeño.</p> <p class="pm-take" id="hallazgo-ok" data-take="ok" hidden>Ninguna obra con datos tiene indicadores en rojo al cierre.</p>
+<p class="pm-take" id="hallazgo-vacio" data-take="vacio" hidden>Aún no hay obras con presupuesto meta cargado. Súbelo en «Cargar formatos SEM-PMO».</p> <p class="pm-take" id="hallazgo-inicio" data-take="inicio" hidden>Las obras tienen cargadas su meta y su línea base; faltan avances y costos aprobados para medir su desempeño.</p> <p class="pm-take" id="hallazgo-ok" data-take="ok" hidden>Ninguna obra con datos tiene indicadores en rojo al cierre.</p>
 
 <nav class="pm-tabs" role="tablist" id="pestanas">
   <button class="pm-tab" type="button" role="tab" data-tab="cartera" aria-selected="true">Cartera</button>
@@ -575,8 +575,8 @@ dash.calc('cambios_tot', {inputs: ['cambios'], title: 'Totales de cambios de alc
 dash.onData(() => {
   const s = dash.data('semaforo_cartera');
   const r = s.status === 'ok' && Array.isArray(s.data) ? s.data[0] : null;
-  const kp = dash.data('kpis'); const medidas = kp.status === 'ok' ? kp.data.filter((k) => k.cpi != null || k.spi != null).length : 0;
-  const estado = r && r.obras_en_rojo > 0 ? 'rojo' : (medidas > 0 ? 'ok' : 'inicio');
+  const kp = dash.data('kpis'); const cargadas = kp.status === 'ok' ? kp.data.filter((k) => k.tiene_datos !== 'No').length : 0; const medidas = kp.status === 'ok' ? kp.data.filter((k) => k.cpi != null || k.spi != null).length : 0;
+  const estado = r && r.obras_en_rojo > 0 ? 'rojo' : (medidas > 0 ? 'ok' : (cargadas > 0 ? 'inicio' : 'vacio'));
   document.querySelectorAll('[data-take]').forEach((p) => { p.hidden = p.getAttribute('data-take') !== estado; });
   const k = window.PM.rowOf('kpis');
   document.querySelectorAll('#p-sindatos').forEach((p) => { p.hidden = !(k && k.tiene_datos !== 'Sí'); });
