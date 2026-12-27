@@ -1,6 +1,7 @@
 # Datos de la app PMO SEMBRA: lee los formatos SEM-PMO, arma el tablero y calcula las tareas del día.
 # No usa Streamlit ni Google: recibe tablas y devuelve tablas, para poder probarlo por separado.
 import io, json, math, re, unicodedata
+from calendar import monthrange
 from datetime import date, datetime, timedelta, timezone
 
 import pandas as pd
@@ -23,28 +24,45 @@ COLS_CIERRE = ["Proyecto", "Cierre", "Avance_Real", "Avance_Plan", "Venta_Ganada
 COLS_CONFIG = ["Codigo", "Reporte", "Rol_Responsable", "Frecuencia", "Dias", "Hora_Limite", "Aviso_Min", "Activo"]
 # Propuesta inicial de horarios: se cambia en la app, página Recordatorios.
 CONFIG_DEFECTO = [
-    ["RS", "Reporte diario de avance", "campo, capataz", "Diario", "L,M,X,J,V,S", "18:00", 60, "Sí"],
-    ["TH", "Tareo de horas hombre", "campo, capataz", "Diario", "L,M,X,J,V,S", "18:00", 60, "Sí"],
+    ["RS", "Reporte diario de avance", "produccion, capataz", "Diario", "L,M,X,J,V,S", "18:00", 60, "Sí"],
+    ["TH", "Tareo de horas hombre", "produccion, capataz", "Diario", "L,M,X,J,V,S", "18:00", 60, "Sí"],
     ["KX", "Movimientos de almacén", "logistica", "Diario", "L,M,X,J,V,S", "17:30", 60, "Sí"],
-    ["COR", "Corregir registros observados", "campo, capataz, logistica, produccion", "Diario", "L,M,X,J,V,S", "18:00", 60, "Sí"],
-    ["VAL", "Validar registros pendientes", "produccion, pmo", "Diario", "L,M,X,J,V,S", "20:00", 60, "Sí"],
+    ["COR", "Corregir registros observados", "todos", "Diario", "L,M,X,J,V,S", "18:00", 60, "Sí"],
+    ["VAL", "Validar registros pendientes", "produccion, residencia, pmo", "Diario", "L,M,X,J,V,S", "20:00", 60, "Sí"],
     ["RES", "Restricciones de la semana", "produccion", "Semanal", "V", "17:00", 120, "Sí"],
     ["CIE", "Cierre mensual del tablero", "pmo", "Mensual", "5", "18:00", 240, "Sí"],
 ]
 HOJA_REPORTE = {"RS": ("RS_Campo", "Fecha"), "TH": ("TH_Tareo", "Fecha"), "KX": ("CS_Movimientos", "Fecha"), "RES": ("Restricciones_Produccion", "Fecha_Registro")}
-# Quién valida cada hoja. Lo que registra el propio Ing. de Producción lo valida la PMO.
 COLS_REGISTRO = COLS_VALIDACION + ["Id_Registro", "Historial"]
-VALIDADOR = {"RS_Campo": "produccion", "TH_Tareo": "produccion", "CS_Compras": "pmo", "CS_Movimientos": "pmo", "CS_Recepciones": "pmo"}
+# Quién valida cada hoja. Producción responde por la distribución del tareo en fases; Residencia, por el avance, el concreto y el almacén.
+# Nadie valida lo suyo: sube al siguiente nivel. También sube si la obra no tiene a esa persona.
+NIVEL = ["produccion", "residencia", "pmo"]
+NOMBRE_NIVEL = {"produccion": "Producción", "residencia": "Residencia", "pmo": "la PMO"}
+VALIDADOR = {"RS_Campo": "residencia", "TH_Tareo": "produccion", "Concreto_Vaciados": "residencia", "CS_Compras": "pmo", "CS_Movimientos": "residencia", "CS_Recepciones": "pmo", "Planilla_Semanal": "pmo", "Flujo_Movimientos": "pmo"}
+# Hojas que se llenan en la app para el control de obra.
+TABLAS_CONTROL = {
+    "Parametros_Obra": ["Proyecto", "Clave", "Valor", "Actualizado_Por", "Fecha"],
+    "Personal_Obra": ["Proyecto", "Codigo", "Trabajador", "Categoria", "Cuadrilla", "Costo_HH", "Activo", "Actualizado_Por", "Fecha"],
+    "Asistencia_Obra": ["Fecha", "Proyecto", "Codigo", "Trabajador", "Estado", "HH_Dia", "Observacion", "Registrado_Por", "Id_Registro", "Historial"],
+    "Ratios_HH": ["Proyecto", "Item", "Partida", "Unidad", "IP_Meta", "IP_Venta", "Fuente", "Actualizado_Por", "Fecha"],
+    "Planilla_Semanal": ["Fecha", "Proyecto", "Tipo", "Categoria", "Fase", "Trabajadores", "HH_Pagadas", "Costo_Total", "Fecha_Pago", "Estado", "Comentario", "Registrado_Por"] + COLS_REGISTRO + ["Codigo", "Trabajador"],
+    "Concreto_Vaciados": ["Fecha", "Proyecto", "Etapa", "Fase", "Codigo_Partida", "Partida", "Elemento", "Sector", "Codigo", "Material", "M3_Teorico", "M3_Recibido", "M3_Reusado", "Costo_Unitario", "Proveedor", "Guias", "Comentario", "Registrado_Por"] + COLS_REGISTRO + ["Mixers", "Detalle_Mixers", "Subfase"],
+    "Flujo_Movimientos": ["Fecha", "Proyecto", "Tipo", "Concepto", "Monto", "Documento", "Comentario", "Registrado_Por"] + COLS_REGISTRO,
+}
 # Función de cada rol en la app. La clave es el rol como se escribe en Usuarios_Roles, sin tildes, puntos ni mayúsculas.
 # Un rol que no está aquí vale por su propio nombre. Si cambias esta lista, cambia también la de Recordatorios_WhatsApp.gs.
 FUNCION_ROL = {
-    "residente": "produccion", "residente_de_obra": "produccion", "ing_residente": "produccion", "ingeniero_residente": "produccion",
-    "ingeniero_de_campo": "campo", "ing_de_campo": "campo",
+    "residente": "residencia", "residente_de_obra": "residencia", "ing_residente": "residencia", "ingeniero_residente": "residencia",
+    # Campo y producción son la misma función.
+    "campo": "produccion", "ingeniero_de_campo": "produccion", "ing_de_campo": "produccion", "jefe_de_campo": "produccion",
+    # El maestro y el tareador pasan la asistencia y el tareo, igual que un capataz.
+    "maestro": "capataz", "maestro_de_obra": "capataz", "tareador": "capataz",
     "jefe_de_almacen": "almacen", "almacenero": "almacen",
+    "administrador": "administracion", "administrador_de_obra": "administracion", "administracion_de_obra": "administracion",
     "jefe_de_oficina_tecnica": "oficina_tecnica", "jefe_de_ssoma": "ssoma", "jefe_de_proyectos": "proyectos",
 }
-REPORTA_COMO = {"almacen": "logistica"}  # le tocan los mismos reportes, aunque vea menos pantallas
-HOJAS_TABLERO = list(TABLAS_FORMATOS) + ["Maestro_Proyectos", "RS_Campo", "TH_Tareo", "CS_Compras", "CS_Movimientos", "Cierres_Mensuales"]
+REPORTA_COMO = {"almacen": "logistica", "produccion": "campo"}  # también le toca lo que en Recordatorios esté puesto con ese otro nombre
+HOJAS_TABLERO = list(TABLAS_FORMATOS) + ["Maestro_Proyectos", "RS_Campo", "TH_Tareo", "CS_Compras", "CS_Movimientos", "Cierres_Mensuales", "Parametros_Obra", "Ratios_HH", "Planilla_Semanal", "Concreto_Vaciados", "Flujo_Movimientos", "Insumos_Proyecto", "Inventario_Stock"]
 HOJAS_TAREAS = ["Maestro_Proyectos", "Usuarios_Roles", "Config_Reportes", "Cumplimiento_Reportes", "Cierres_Mensuales", "Restricciones_Produccion"] + list(VALIDADOR)
 
 
@@ -297,7 +315,7 @@ def avance_partidas(t, proyecto, corte=None):
         i, met, ini, fin = str(p["Item"]).strip(), num(p["Metrado"]), a_fecha(p["Inicio_LB"]), a_fecha(p["Fin_LB"])
         a = acum.get(i, [0.0, 0.0, 0, 0, 0])
         plan = 0.0 if not ini or not fin or corte < ini else (1.0 if corte >= fin else ((corte - ini).days + 1) / ((fin - ini).days + 1))
-        filas.append({"Item": i, "Fase": str(p["Fase"]), "Partida": p["Partida"], "Capitulo": p["Capitulo"], "Unidad": p["Unidad"], "Metrado": met, "Aprobado": round(a[0], 4), "Por_Validar": round(a[1], 4), "Saldo": round(met - a[0] - a[1], 4),
+        filas.append({"Item": i, "Fase": str(p["Fase"]), "Subfase": str(p.get("Subfase", "") or "").strip(), "Partida": p["Partida"], "Capitulo": p["Capitulo"], "Unidad": p["Unidad"], "Metrado": met, "Aprobado": round(a[0], 4), "Por_Validar": round(a[1], 4), "Saldo": round(met - a[0] - a[1], 4),
                       "Avance_Plan": round(plan * 100, 1), "Avance_Real": round(min(1.0, a[0] / met) * 100, 1) if met > 0 else 0.0, "Total_Meta": num(p["Total_Meta"]), "Inicio_LB": ini, "Fin_LB": fin, "Registros": a[2], "Cumplidas": a[3], "Programadas": a[4]})
     return pd.DataFrame(filas)
 
@@ -319,27 +337,28 @@ def avance_acumulado(df, partidas, proyecto, fecha):
                          "Avance_Plan": p["Avance_Plan"], "Avance_Real": round(min(1.0, q / p["Metrado"]) * 100, 1) if p["Metrado"] > 0 else "", "Cumplio": "No programado", "Comentario": "Avance acumulado a la fecha"})
     return regs, errores
 
-def avance_fases(t, proyecto, corte=None):
-    """Avance por fase, ponderado por la meta de cada partida. Sin partidas cargadas solo se puede medir el PPC."""
+def avance_fases(t, proyecto, corte=None, por="Fase"):
+    """Avance por fase o por subfase, ponderado por la meta de cada partida. Sin partidas cargadas solo se puede medir el PPC."""
     p = avance_partidas(t, proyecto, corte)
     filas = []
     if not p.empty:
-        for f, g in p.groupby("Fase"):
+        for f, g in p.groupby(por):
             peso = g["Total_Meta"].sum()
             real, plan = ((g[c] * g["Total_Meta"]).sum() / peso if peso > 0 else 0.0 for c in ("Avance_Real", "Avance_Plan"))
-            filas.append({"Fase": f, "Avance_Real": round(real, 1), "Avance_Plan": round(plan, 1), "Brecha_Pt": round(real - plan, 1), "Meta": round(peso, 2), "Registros": int(g["Registros"].sum()), "PPC_Pct": round(g["Cumplidas"].sum() / g["Programadas"].sum() * 100, 1) if g["Programadas"].sum() else None,
+            filas.append({por: f, "Avance_Real": round(real, 1), "Avance_Plan": round(plan, 1), "Brecha_Pt": round(real - plan, 1), "Meta": round(peso, 2), "Registros": int(g["Registros"].sum()), "PPC_Pct": round(g["Cumplidas"].sum() / g["Programadas"].sum() * 100, 1) if g["Programadas"].sum() else None,
                           "Semaforo": "Rojo" if real - plan < -5 else ("Ámbar" if real - plan < 0 else "Verde")})
         return pd.DataFrame(filas)
     rs = solo_aprobados(del_proyecto(t.get("RS_Campo"), proyecto))
     if rs.empty: return pd.DataFrame()
-    for f, g in rs.groupby(columna(rs, "Fase").astype(str)):
+    for f, g in rs.groupby(columna(rs, por).astype(str)):
         x = calcular_ppc(g)
-        filas.append({"Fase": f, "Registros": len(g), "PPC_Pct": round(x * 100, 1) if x is not None else None})
+        filas.append({por: f, "Registros": len(g), "PPC_Pct": round(x * 100, 1) if x is not None else None})
     return pd.DataFrame(filas)
 
 def tabla_stock(t, proyecto=None):
     """Existencia por obra y material: el conteo registrado más los movimientos aprobados después."""
     filas, clave = {}, lambda p, c: (str(p).strip().upper() or "SIN OBRA", str(c).strip().upper())
+    ref = precios_ref(t)
     vacia = lambda k: {"Proyecto": k[0], "Codigo": k[1], "Material": "", "Categoria": "", "Unidad": "", "Stock": 0.0, "Stock_Minimo": 0.0, "Costo_Promedio": 0.0, "Ubicacion": ""}
     ins = t.get("Insumos_Proyecto")
     catalogo = {}
@@ -364,6 +383,7 @@ def tabla_stock(t, proyecto=None):
             x = filas.setdefault(k, {**vacia(k), "Material": r.get("Material", ""), "Unidad": r.get("Unidad", "")})
             q, cu, tipo = num(r.get("Cantidad")), num(r.get("Costo_Unitario")), norm(r.get("Tipo_Movimiento"))
             if "entrada" in tipo:
+                cu = cu or ref.get(k, (0.0, ""))[0]
                 if cu > 0: x["Costo_Promedio"] = (max(x["Stock"], 0) * x["Costo_Promedio"] + q * cu) / (max(x["Stock"], 0) + q) if q > 0 else x["Costo_Promedio"]
                 x["Stock"] += q
             elif "devol" in tipo: x["Stock"] += q
@@ -383,6 +403,740 @@ def tabla_stock(t, proyecto=None):
 def sumar_historial(registro, accion, usuario, comentario=""):
     previo = str(registro.get("Historial", "") or "").strip()
     return (previo + " | " if previo else "") + f"{ahora():%Y-%m-%d %H:%M} {accion} por {usuario}" + (f": {comentario}" if comentario else "")
+
+
+# ---------------------------------------------------------------- control de obra: parámetros
+CATEGORIAS = ["Capataz", "Operario", "Oficial", "Peón"]
+DIAS_SEMANA = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"]
+# Valores con los que arranca cada obra. Se cambian en la app y quedan guardados por obra en Parametros_Obra.
+PARAM_DEFECTO = {
+    "JORNADA_LV": 8.5, "JORNADA_SAB": 5.5, "COSTO_HH_OPERARIO": 28.0, "COSTO_HH_OFICIAL": 22.0, "COSTO_HH_PEON": 19.6,
+    "IGV_PCT": 18.0, "CAJA_INICIAL": 0.0, "DIAS_MAT": 30, "DIAS_SC": 30, "DIAS_GG": 15,
+    "ADELANTO_PCT": 0.0, "FECHA_ADELANTO": "", "TRAMO1_PCT": 100.0, "TRAMO1_DIAS": 30, "TRAMO2_DIAS": 60, "FACTORING": "NO", "FACTORING_COSTO": 1.5,
+    "GARANTIA_PCT": 5.0, "GARANTIA_FIANZA": "NO", "GARANTIA_MESES": 3, "DETRACCION_PCT": 4.0, "FIEL_PCT": 10.0, "FIANZA_COMISION": 3.5, "FIANZA_ENCAJE": 5.0,
+}
+# Rendimientos publicados que citan a CAPECO (encofrado de madera): solo orientan. No entran a ningún cálculo hasta que alguien guarda el ratio.
+IP_REFERENCIA = [
+    (("encofrado", "zapata"), "m2", 1.33, "1 operario + 1 oficial, 10 a 14 m²/día"), (("encofrado", "columna"), "m2", 1.60, "1 operario + 1 oficial, 8 a 12 m²/día"),
+    (("encofrado", "viga"), "m2", 1.88, "1 operario + 1 oficial, 7 a 10 m²/día"), (("encofrado", "losa"), "m2", 1.92, "1 operario + 1 oficial + 1 peón, 10 a 15 m²/día"),
+    (("encofrado", "escalera"), "m2", 2.67, "1 operario + 1 oficial, 5 a 7 m²/día"), (("acero",), "kg", 0.056, "1 operario + 1 oficial, 220 a 350 kg/día"),
+    (("tarrajeo", "cielo"), "m2", 1.20, "1 operario + 0.5 peón, 8 a 12 m²/día"), (("tarrajeo", "exterior"), "m2", 1.00, "1 operario + 0.5 peón, 10 a 14 m²/día"), (("tarrajeo",), "m2", 0.80, "1 operario + 0.5 peón, 12 a 18 m²/día"),
+]
+
+def parametros(t, proyecto):
+    p = dict(PARAM_DEFECTO)
+    x = del_proyecto(t.get("Parametros_Obra"), proyecto)
+    if not x.empty: p.update({str(k).strip().upper(): v for k, v in zip(columna(x, "Clave"), columna(x, "Valor")) if str(k).strip() and str(v).strip() != ""})
+    return p
+
+def es_si(v): return norm(v) in ("si", "x", "1", "true", "verdadero")
+
+def costo_hh(p, categoria):
+    # El capataz no tiene tarifa propia en la planilla de obreros: sin costo registrado vale como operario.
+    return num(p.get("COSTO_HH_" + norm(categoria).upper())) or num(p.get("COSTO_HH_OPERARIO"))
+
+def costos_persona(personal, proyecto, p):
+    """Costo por HH de cada obrero: el de su ficha o, si no tiene, el de su categoría. Es un estimado hasta que se aprueba la planilla."""
+    return {str(r["Codigo"]).strip(): num(r.get("Costo_HH")) or costo_hh(p, r.get("Categoria")) for r in del_proyecto(personal, proyecto).to_dict(orient="records")}
+
+def costo_hh_medio(p): return round(sum(num(p[k]) for k in ("COSTO_HH_OPERARIO", "COSTO_HH_OFICIAL", "COSTO_HH_PEON")) / 3, 2)
+
+def domingo(f): return f + timedelta(days=6 - f.weekday())
+
+def jornada(p, f): return 0.0 if f.weekday() == 6 else num(p["JORNADA_SAB" if f.weekday() == 5 else "JORNADA_LV"])
+
+def detalle_a_dict(txt):
+    # «C01=8.5;C02=4»: las horas de cada persona dentro de un registro de tareo.
+    return {k.strip(): num(v) for k, v in (x.split("=", 1) for x in str(txt or "").split(";") if "=" in x) if k.strip()}
+
+def dict_a_detalle(d): return ";".join(f"{k}={v:g}" for k, v in d.items() if v > 0)
+
+ETAPAS_CONCRETO = {"Muro anclado": "anclad", "Sótano": "sotano", "Torre": "torre"}  # etapa: cómo se reconoce en el nombre de la subfase
+EJEMPLO_ELEMENTO = {"Muro anclado": "MURO M-05 - ANILLO 2 - EJE A", "Sótano": "PLACA PL-03 - SÓTANO 1 - EJE B", "Torre": "COLUMNA C-12 - PISO 3 - EJE 2"}
+M3_MAX_MIXER = 15
+
+def clave_desperdicio(etapa): return f"DESPERDICIO:{norm(etapa).upper()}"
+
+def desperdicio_ppto(t, proyecto):
+    """% de desperdicio que trae el presupuesto en cada etapa. Solo las etapas que Oficina Técnica ya registró. {etapa: %}"""
+    p = parametros(t, proyecto)
+    return {e: num(p[clave_desperdicio(e)]) for e in ETAPAS_CONCRETO if str(p.get(clave_desperdicio(e), "")).strip() != ""}
+
+def subfase_de_etapa(subs, etapa):
+    """La subfase de concreto que corresponde a la etapa, para proponerla. Vacío si ninguna la nombra."""
+    raiz = ETAPAS_CONCRETO.get(etapa)
+    return next((s for s, d in subs.items() if raiz and raiz in norm(d["Nombre"]) and "concreto" in norm(d["Nombre"])), "")
+
+def limpiar_elemento(txt):
+    """Un mismo elemento se escribe siempre igual: mayúsculas, un solo espacio y « - » entre tipo, nivel y eje."""
+    x = re.sub(r"\s+", " ", str(txt or "")).strip().upper()
+    return re.sub(r"\s+[-–—]\s*|\s*[-–—]\s+", " - ", x).strip(" -–—")
+
+def guias_usadas(t, proyecto):
+    """Lo que ya se repartió de cada guía de concreto. {guía: [(elemento, m³)]}"""
+    v, out = del_proyecto(t.get("Concreto_Vaciados"), proyecto), {}
+    if v.empty: return out
+    for r in v[estado_validacion(v).str.lower().isin(APROBADOS + ["pendiente", "observado"])].to_dict(orient="records"):
+        for x in texto_a_mixers(r.get("Detalle_Mixers")): out.setdefault(norm(x["Guia"]), []).append((str(r.get("Elemento") or "").strip() or "otro elemento", x["M3"]))
+    return out
+
+def mixers_a_texto(filas):
+    """«T001-104 | 8 | 10:20; T001-105 | 7.5 | 10:55»: guía, m³ y hora de cada mixer de un vaciado."""
+    limpio = lambda x: re.sub(r"[|;]", " ", "" if x is None or x != x else str(x)).strip()
+    return "; ".join(f"{limpio(f['Guia'])} | {num(f['M3']):g} | {limpio(f.get('Hora'))}" for f in filas)
+
+def texto_a_mixers(txt):
+    partes = [[y.strip() for y in x.split("|")] for x in str(txt or "").split(";") if "|" in x]
+    return [{"Guia": p[0], "M3": num(p[1]), "Hora": p[2] if len(p) > 2 else ""} for p in partes]
+
+def revisar_mixers(filas):
+    """Limpia la lista de mixers y devuelve (mixers válidos, errores)."""
+    texto, buenos, errores = (lambda x: "" if x is None or x != x else str(x).strip()), [], []
+    for n, f in enumerate(filas, 1):
+        g, m, h = texto(f.get("Guia")), num(f.get("M3")), texto(f.get("Hora"))
+        if not g and m <= 0 and not h: continue
+        if not g: errores.append(f"Mixer {n}: falta la guía.")
+        elif m <= 0: errores.append(f"Mixer {n} ({g}): falta el volumen.")
+        elif m > M3_MAX_MIXER: errores.append(f"Mixer {n} ({g}): {m:g} m³ no entra en un mixer. Pon una fila por cada mixer.")
+        elif norm(g) in [norm(b["Guia"]) for b in buenos]: errores.append(f"La guía {g} está dos veces.")
+        else: buenos.append({"Guia": g, "M3": m, "Hora": h})
+    return buenos, errores
+
+def con_pendientes(t):
+    """La misma base, pero contando como aprobado lo que espera validación. Sirve para mostrar cuánto falta entrar."""
+    out = dict(t)
+    for h in VALIDADOR:
+        x = t.get(h)
+        if x is None or x.empty: continue
+        e = estado_validacion(x)
+        out[h] = x.assign(Estado_Validacion=e.where(~e.str.lower().isin(["pendiente", "observado"]), "Aprobado"))
+    return out
+
+
+# ---------------------------------------------------------------- tareo de planilla propia
+ESTADOS_ASISTENCIA = ["Asistió", "Falta", "Permiso", "Descanso médico", "Vacaciones", "Descanso"]
+
+def asistencia_del_dia(t, proyecto, fecha):
+    """{código: registro} de la asistencia confirmada ese día."""
+    x = del_proyecto(t.get("Asistencia_Obra"), proyecto)
+    if x.empty: return {}
+    return {str(r["Codigo"]).strip(): {**r, "_Fila": n} for n, r in x.to_dict(orient="index").items() if a_fecha(r["Fecha"]) == fecha}
+
+def armar_asistencia(fecha, proyecto, filas, previas=None):
+    """filas = [{Codigo, Trabajador, Estado, HH_Dia, Observacion}]; previas = horas ya repartidas por persona. Devuelve (registros, errores)."""
+    regs, errores, previas = [], [], previas or {}
+    for f in filas:
+        quien, estado = f["Trabajador"] or f["Codigo"], str(f.get("Estado") or "").strip()
+        hh, ya = num(f.get("HH_Dia")) if estado == "Asistió" else 0.0, num(previas.get(f["Codigo"]))
+        if estado not in ESTADOS_ASISTENCIA: errores.append(f"{quien}: elige si asistió.")
+        elif estado == "Asistió" and hh <= 0: errores.append(f"{quien}: asistió, pero no tiene horas.")
+        elif hh > 16: errores.append(f"{quien}: {hh:g} horas en un día es demasiado.")
+        elif ya > hh + 0.001: errores.append(f"{quien}: ya tiene {ya:g} HH repartidas en el tareo de ese día. Corrige primero el tareo.")
+        else: regs.append({"Fecha": str(fecha), "Proyecto": proyecto, "Codigo": f["Codigo"], "Trabajador": f["Trabajador"], "Estado": estado, "HH_Dia": round(hh, 2), "Observacion": "" if f.get("Observacion") is None or f["Observacion"] != f["Observacion"] else str(f["Observacion"]).strip()})
+    return regs, errores
+
+def por_repartir(t, proyecto, fecha):
+    """Horas de la asistencia que todavía no están en ninguna actividad. {código: HH}"""
+    ya = horas_del_dia(t, proyecto, fecha)
+    falta = {k: round(num(r.get("HH_Dia")) - ya.get(k, 0.0), 2) for k, r in asistencia_del_dia(t, proyecto, fecha).items()}
+    return {k: v for k, v in falta.items() if v > 0.01}
+
+def exceso_de_asistencia(t, registro, detalle, nombres):
+    """Al corregir un tareo: quién quedaría con más horas que las de su asistencia de ese día, contando sus otros registros."""
+    p, f = registro.get("Proyecto"), a_fecha(registro.get("Fecha"))
+    asis, ya, antes = asistencia_del_dia(t, p, f), horas_del_dia(t, p, f), detalle_a_dict(registro.get("Detalle"))
+    total = {k: ya.get(k, 0.0) - antes.get(k, 0.0) + num(v) for k, v in detalle.items()}
+    return [f"{nombres.get(k, k)}: quedaría con {h:g} HH ese día y su asistencia es de {num(asis[k].get('HH_Dia')):g}." for k, h in total.items() if k in asis and h > num(asis[k].get("HH_Dia")) + 0.001]
+
+def nombres_subfase(t, proyecto):
+    x = del_proyecto(t.get("Meta_Subfase"), proyecto)
+    return {} if x.empty else {str(s).strip(): str(d).strip() for s, d in zip(x["Subfase"], columna(x, "Descripcion"))}
+
+def subfases(t, proyecto):
+    """Las subfases de la obra: la misma lista para todos y en todos los controles. {código: {Fase, Nombre}}"""
+    out = {}
+    for hoja, nom in (("Meta_Subfase", "Descripcion"), ("Partidas_Proyecto", "Partida")):
+        x = del_proyecto(t.get(hoja), proyecto)
+        if x.empty: continue
+        for s, f, n in zip(x["Subfase"].astype(str).str.strip(), x["Fase"].astype(str), columna(x, nom).astype(str).str.strip()):
+            if s and s not in out: out[s] = {"Fase": f, "Nombre": n}
+    return dict(sorted(out.items()))
+
+def con_subfase(df, t, proyecto=None):
+    """La tabla con su subfase, código y nombre, junto a la fase. Los registros que no la guardaron toman la de su partida. Sin proyecto, cada fila usa el suyo."""
+    if df is None or df.empty: return df
+    if proyecto is None: return pd.concat([con_subfase(g, t, p) for p, g in df.groupby(columna(df, "Proyecto").astype(str), sort=False)]).loc[df.index]
+    nom, pp = subfases(t, proyecto), del_proyecto(t.get("Partidas_Proyecto"), proyecto)
+    sub = {} if pp.empty else dict(zip(pp["Item"].astype(str).str.strip(), pp["Subfase"].astype(str).str.strip()))
+    cod = ["" if s is None or s != s else str(s).strip() for s in columna(df, "Subfase")]
+    cod = [s or sub.get(str(i).strip(), "") for s, i in zip(cod, columna(df, "Codigo_Partida"))]
+    v = df.drop(columns=["Subfase"], errors="ignore").copy()
+    v.insert(list(v.columns).index("Fase") + 1 if "Fase" in v.columns else 0, "Subfase", [f"{s} {nom[s]['Nombre']}".strip() if s in nom else s for s in cod])
+    return v
+
+def actividades(t, proyecto):
+    """Todo lo que puede recibir horas: las partidas del presupuesto, sean de casa o de subcontrato, y cada subfase de costo directo para lo que no tiene partida."""
+    nom, out = nombres_subfase(t, proyecto), {}
+    for r in del_proyecto(t.get("Partidas_Proyecto"), proyecto).to_dict(orient="records"):
+        i, s = str(r["Item"]).strip(), str(r.get("Subfase", "") or "").strip()
+        out[i] = {"Item": i, "Partida": r["Partida"], "Unidad": r["Unidad"], "Fase": str(r["Fase"]), "Subfase": s, "Nombre_Subfase": nom.get(s, "")}
+    m = del_proyecto(t.get("Meta_Subfase"), proyecto)
+    if not m.empty:
+        for r in m[m["Tipo"].astype(str).str.upper() != "CI"].to_dict(orient="records"):
+            s = str(r["Subfase"]).strip()
+            out["GEN|" + s] = {"Item": "", "Partida": f"{nom.get(s) or 'Trabajos'} (sin partida)", "Unidad": "", "Fase": str(r["Fase"]), "Subfase": s, "Nombre_Subfase": nom.get(s, "")}
+    return out
+
+def armar_tareo(fecha, proyecto, filas, partidas, p, previas=None, frente="", comentario="", asistencia=None):
+    """Convierte la grilla del día en un registro por actividad, con su subfase y las horas de cada obrero en Detalle.
+    filas = [{Codigo, Trabajador, Costo_HH, Horas: {actividad: HH}}]; previas = horas ya registradas ese día; asistencia = {código: HH del día}, el tope de cada uno."""
+    previas, grupos, errores, tope = previas or {}, {}, [], jornada(p, fecha)
+    for f in filas:
+        horas = {k: num(v) for k, v in f["Horas"].items() if num(v) != 0}
+        if not horas: continue
+        persona, quien = f.get("Codigo"), f.get("Trabajador") or "Total del día"
+        if any(v < 0 for v in horas.values()): errores.append(f"{quien}: hay horas negativas."); continue
+        total, antes = sum(horas.values()), num(previas.get(persona)) if persona else 0.0
+        if persona and asistencia is not None and total + antes > num(asistencia.get(persona)) + 0.001:
+            errores.append(f"{quien}: repartes {total + antes:g} HH y su asistencia es de {num(asistencia.get(persona)):g}" + (f" (ya tenía {antes:g} repartidas)." if antes else ".")); continue
+        if persona and total + antes > 16: errores.append(f"{quien}: suma {total + antes:g} horas en el día" + (f" (ya tenía {antes:g} registradas)." if antes else ".")); continue
+        # Pasada la jornada son horas extra; se reparten entre las partidas en proporción a sus horas.
+        extra = max(0.0, total + antes - tope) - max(0.0, antes - tope) if persona else 0.0
+        for k, h in horas.items():
+            g = grupos.setdefault(k, {"hh": 0.0, "extra": 0.0, "costo": 0.0, "det": {}})
+            g["hh"] += h; g["extra"] += extra * h / total; g["costo"] += h * (num(f.get("Costo_HH")) or (costo_hh(p, f["Categoria"]) if f.get("Categoria") else costo_hh_medio(p)))
+            if persona: g["det"][persona] = g["det"].get(persona, 0.0) + h
+    orden = {k: i for i, k in enumerate(partidas)}
+    regs = []
+    for k, g in sorted(grupos.items(), key=lambda x: orden.get(x[0], 9999)):
+        q = partidas[k]
+        regs.append({"Fecha": str(fecha), "Proyecto": proyecto, "Fase": q["Fase"], "Subfase": str(q.get("Subfase", "") or ""), "Frente": frente, "Categoria": "", "HH_Plan": "", "HH_Real": round(g["hh"], 2), "Costo_HH": round(g["costo"] / g["hh"], 4),
+                     "Comentario": comentario, "Codigo_Partida": q.get("Item", ""), "Partida": q["Partida"], "Unidad": q.get("Unidad", ""), "HH_Extra": round(g["extra"], 2), "Trabajadores": len(g["det"]) or "", "Detalle": dict_a_detalle(g["det"])})
+    return regs, errores
+
+def corregir_tareo(registro, detalle, p, costos):
+    """Vuelve a calcular un registro de tareo cuando su autor corrige las horas de cada persona."""
+    d = {k: num(v) for k, v in detalle.items() if num(v) > 0}
+    hh = sum(d.values())
+    c = sum(v * (num(costos.get(k)) or costo_hh(p, registro.get("Categoria"))) for k, v in d.items())
+    return {"HH_Real": round(hh, 2), "HH_Extra": round(min(num(registro.get("HH_Extra")), hh), 2), "Costo_HH": round(c / hh, 4) if hh else 0, "Trabajadores": len(d), "Detalle": dict_a_detalle(d)}
+
+def _tareo(t, proyecto, estados=None):
+    th = del_proyecto(t.get("TH_Tareo"), proyecto)
+    if th.empty: return th
+    e = estado_validacion(th).str.lower()
+    th = th[e.isin(estados or APROBADOS) & ~columna(th, "Categoria").map(norm).str.contains("subcontrat")].copy()
+    th["_f"], th["_hh"], th["_c"], th["_i"] = columna(th, "Fecha").map(a_fecha), cnum(th, "HH_Real"), cnum(th, "Costo_HH"), columna(th, "Codigo_Partida").astype(str).str.strip()
+    # Los tareos anteriores no guardaban la subfase: se toma la de su partida.
+    pp = del_proyecto(t.get("Partidas_Proyecto"), proyecto)
+    sub = {} if pp.empty else dict(zip(pp["Item"].astype(str).str.strip(), columna(pp, "Subfase").astype(str).str.strip()))
+    th["_s"] = [str(s or "").strip() or sub.get(i, "") for s, i in zip(columna(th, "Subfase"), th["_i"])]
+    return th[th["_f"].notna() & (th["_hh"] > 0)]
+
+def horas_del_dia(t, proyecto, fecha):
+    """Horas ya registradas ese día por persona, para no tarear dos veces a la misma."""
+    th = _tareo(t, proyecto, APROBADOS + ["pendiente", "observado"])
+    out = {}
+    if th.empty: return out
+    for d in columna(th[th["_f"] == fecha], "Detalle"):
+        for k, v in detalle_a_dict(d).items(): out[k] = out.get(k, 0.0) + v
+    return out
+
+def costo_tareo(t, proyecto):
+    """Costo de mano de obra propia de cada registro. Con la planilla de la semana aprobada, lo pagado a cada obrero se reparte entre las actividades donde trabajó, según sus horas; mientras tanto vale el costo por HH estimado.
+    Un pago sin obrero (el total de la semana) se reparte entre las horas que no tienen pago propio.
+    Devuelve (tareo con _costo y _tarifa, [(domingo, monto)] de lo pagado que no tiene horas en el tareo)."""
+    th = _tareo(t, proyecto)
+    pl = solo_aprobados(del_proyecto(t.get("Planilla_Semanal"), proyecto))
+    suyo, general, sueltas = {}, {}, {}
+    if not pl.empty:
+        for f, tp, k, m in zip(columna(pl, "Fecha").map(a_fecha), columna(pl, "Tipo").map(norm), columna(pl, "Codigo").fillna("").astype(str).str.strip(), cnum(pl, "Costo_Total")):
+            if not f or tp == "staff" or m <= 0: continue
+            if k: suyo[(domingo(f), k)] = suyo.get((domingo(f), k), 0.0) + m
+            else: general[domingo(f)] = general.get(domingo(f), 0.0) + m
+    dets, hh, resto = [], {}, {}
+    if not th.empty:
+        th["_dom"] = th["_f"].map(domingo)
+        dets = [detalle_a_dict(x) for x in columna(th, "Detalle")]
+        for d, det in zip(th["_dom"], dets):
+            for k, v in det.items(): hh[(d, k)] = hh.get((d, k), 0.0) + v
+    tarifa = {x: m / hh[x] for x, m in suyo.items() if hh.get(x)}
+    libres = [max(0.0, h - sum(v for k, v in det.items() if (d, k) in tarifa)) for d, h, det in zip(th["_dom"], th["_hh"], dets)] if dets else []
+    for d, x in zip(th["_dom"] if dets else [], libres): resto[d] = resto.get(d, 0.0) + x
+    for (d, k), m in suyo.items():
+        if (d, k) not in tarifa: sueltas[d] = sueltas.get(d, 0.0) + m
+    for d, m in general.items():
+        if resto.get(d, 0.0) <= 0.001: sueltas[d] = sueltas.get(d, 0.0) + m
+    if not th.empty:
+        th["_costo"] = [sum(v * tarifa[(d, k)] for k, v in det.items() if (d, k) in tarifa) + x * (general[d] / resto[d] if general.get(d) and resto[d] > 0.001 else c) for d, det, x, c in zip(th["_dom"], dets, libres, th["_c"])]
+        th["_tarifa"] = th["_costo"] / th["_hh"]
+    return th, sorted(sueltas.items())
+
+def tareo_faseado(t, proyecto, dom, incluir_pendientes=True):
+    """Tareo de la semana por subfase, actividad y día, con sus HH meta, acumuladas y saldo (formato TH-001)."""
+    th = _tareo(t, proyecto, APROBADOS + (["pendiente", "observado"] if incluir_pendientes else []))
+    if th.empty: return pd.DataFrame()
+    th = th[th["_f"] <= dom]
+    ratios, met = ratios_hh(t, proyecto), {str(i).strip(): num(m) for i, m in zip(*[columna(del_proyecto(t.get("Partidas_Proyecto"), proyecto), c) for c in ("Item", "Metrado")])}
+    lunes, filas, nom = dom - timedelta(days=6), [], nombres_subfase(t, proyecto)
+    for (s, fase, i, part), g in th.groupby(["_s", columna(th, "Fase").astype(str), "_i", columna(th, "Partida").astype(str)]):
+        dias = [float(g.loc[g["_f"] == lunes + timedelta(days=n), "_hh"].sum()) for n in range(7)]
+        acum, meta = float(g["_hh"].sum()), num(ratios.get(i, {}).get("IP_Meta")) * met.get(i, 0.0)
+        filas.append({"Subfase": f"{s} {nom.get(s, '')}".strip() or fase, "Item": i, "Partida": part or "Sin partida", "Und": str(g["Unidad"].iloc[-1]) if "Unidad" in g else "", "HH_Meta": round(meta, 1) if meta else None, "HH_Anterior": round(acum - sum(dias), 1), **{d: round(h, 1) for d, h in zip(DIAS_SEMANA, dias)},
+                      "HH_Semana": round(sum(dias), 1), "HH_Acumuladas": round(acum, 1), "Saldo_HH": round(meta - acum, 1) if meta else None, "Consumo_Pct": round(acum / meta * 100, 1) if meta else None})
+    return pd.DataFrame(filas)
+
+def tareo_trabajadores(t, personal, proyecto, dom, p):
+    """Horas de cada trabajador por día de la semana: la base de la planilla semanal."""
+    th = _tareo(t, proyecto, APROBADOS + ["pendiente", "observado"])
+    lunes, dias, asis = dom - timedelta(days=6), {}, {}
+    if not th.empty:
+        for f, d in zip(th["_f"], columna(th, "Detalle")):
+            if not lunes <= f <= dom: continue
+            for k, v in detalle_a_dict(d).items(): dias.setdefault(k, [0.0] * 7)[f.weekday()] += v
+    a = del_proyecto(t.get("Asistencia_Obra"), proyecto)
+    if not a.empty:
+        for f, k, e, h in zip(a["Fecha"].map(a_fecha), a["Codigo"].astype(str).str.strip(), a["Estado"].astype(str).str.strip(), cnum(a, "HH_Dia")):
+            if not f or not lunes <= f <= dom: continue
+            x = asis.setdefault(k, [0.0, 0]); x[0] += h; x[1] += e == "Falta"; dias.setdefault(k, [0.0] * 7)
+    quien = {str(r["Codigo"]).strip(): r for r in del_proyecto(personal, proyecto).to_dict(orient="records")}
+    filas = []
+    for k, h in sorted(dias.items()):
+        extra = sum(max(0.0, x - jornada(p, lunes + timedelta(days=n))) for n, x in enumerate(h))
+        q = quien.get(k, {})
+        filas.append({"Codigo": k, "Trabajador": q.get("Trabajador", ""), "Categoria": q.get("Categoria", ""), **dict(zip(DIAS_SEMANA, h)), "HH_Total": round(sum(h), 2), "HH_Normales": round(sum(h) - extra, 2), "HH_Extra": round(extra, 2),
+                      "HH_Asistencia": round(asis[k][0], 2) if k in asis else None, "Por_Repartir": round(max(0.0, asis[k][0] - sum(h)), 2) if k in asis else None, "Faltas": asis[k][1] if k in asis else None})
+    return pd.DataFrame(filas)
+
+
+# ---------------------------------------------------------------- ISP: productividad de la planilla propia
+def ratios_hh(t, proyecto):
+    x = del_proyecto(t.get("Ratios_HH"), proyecto)
+    return {} if x.empty else {str(r["Item"]).strip(): r for r in x.to_dict(orient="records") if num(r.get("IP_Meta")) > 0}
+
+def es_casa(v): return any(x in norm(v) for x in ("casa", "house"))
+
+def _metrados(t, proyecto):
+    """Avance aprobado como (fecha, partida, metrado, quién). Quién lo ejecutó se elige en el reporte de avance: True in house, False subcontrato, None sin indicar."""
+    rs = solo_aprobados(del_proyecto(t.get("RS_Campo"), proyecto))
+    if rs.empty: return []
+    return [(f, i, m, es_casa(e) if str(e or "").strip() else None) for f, i, m, e in zip(columna(rs, "Fecha").map(a_fecha), columna(rs, "Codigo_Partida").astype(str).str.strip(), cnum(rs, "Metrado_Real"), columna(rs, "Ejecuta").fillna("")) if f and m > 0]
+
+def ip_referencia(partida, unidad):
+    n, u = norm(partida), norm(str(unidad).replace("²", "2").replace("³", "3"))
+    return next(((ip, de) for claves, und, ip, de in IP_REFERENCIA if u == und and all(c in n for c in claves) and "desencofrado" not in n), (None, ""))
+
+def isp_subfases(t, proyecto, corte=None):
+    """ISP por subfase. HH ganadas (valor ganado) = metrado aprobado que el reporte de avance marca in house × ratio. HH invertidas = tareo aprobado de esa subfase.
+    El resultado es ganadas − invertidas. Se compara solo donde hay ambas y ningún ratio falta. Devuelve (tabla, resumen)."""
+    corte = corte or hoy(); lunes = domingo(corte) - timedelta(days=6)
+    th, part, ratios, sub = _tareo(t, proyecto), {str(r["Item"]).strip(): r for r in del_proyecto(t.get("Partidas_Proyecto"), proyecto).to_dict(orient="records")}, ratios_hh(t, proyecto), subfases(t, proyecto)
+    x, sin_ratio, res = {}, set(), {"hh": 0.0, "hh_sin_subfase": 0.0, "sin_ejecutor": 0}
+    def de(s): return x.setdefault(s, {"inv": 0.0, "inv_s": 0.0, "gan": 0.0, "gan_s": 0.0, "ven": 0.0, "met": 0.0, "met_s": 0.0, "und": set(), "sc": False, "falta": False, "falta_v": False})
+    if not th.empty:
+        for s, f, h in zip(th["_s"], th["_f"], th["_hh"]):
+            if f > corte: continue
+            res["hh"] += h
+            if not s: res["hh_sin_subfase"] += h; continue
+            a = de(s); a["inv"] += h; a["inv_s"] += h if f >= lunes else 0.0
+    for f, i, m, casa in _metrados(t, proyecto):
+        if f > corte or i not in part: continue
+        a = de(str(part[i].get("Subfase", "") or "").strip()); res["sin_ejecutor"] += casa is None
+        if not casa: a["sc"] = True; continue
+        ipm, ipv = num(ratios.get(i, {}).get("IP_Meta")), num(ratios.get(i, {}).get("IP_Venta"))
+        a["met"] += m; a["gan"] += m * ipm; a["ven"] += m * ipv; a["und"].add(norm(part[i]["Unidad"])); a["falta_v"] |= ipv <= 0
+        if f >= lunes: a["met_s"] += m; a["gan_s"] += m * ipm
+        if ipm <= 0: a["falta"] = True; sin_ratio.add(i)
+    filas = []
+    for s, a in sorted(x.items()):
+        if not a["inv"] and not a["met"]: continue
+        ok = a["inv"] > 0 and a["met"] > 0 and not a["falta"]; ok_v = ok and not a["falta_v"]
+        una = a["met"] > 0 and len(a["und"]) == 1  # con una sola unidad la subfase también tiene su IP
+        estado = ("En meta" if a["gan"] >= a["inv"] - 1e-6 else ("Sobre presupuesto" if ok_v and a["inv"] > a["ven"] + 1e-6 else "Sobre meta")) if ok else ("Sin avance in house" if a["met"] <= 0 else ("Falta ratio" if a["falta"] else "Falta tareo"))
+        filas.append({"Subfase": s, "Nombre": sub.get(s, {}).get("Nombre", ""), "Fase": sub.get(s, {}).get("Fase", ""), "HH_Ganadas": round(a["gan"], 1) if a["met"] > 0 and not a["falta"] else None, "HH_Invertidas": round(a["inv"], 1), "HH_GP": round(a["gan"] - a["inv"], 1) if ok else None, "Indice": round(a["gan"] / a["inv"], 3) if ok else None,
+                      "HH_Ganadas_Venta": round(a["ven"], 1) if a["met"] > 0 and not a["falta_v"] else None, "HH_GP_Venta": round(a["ven"] - a["inv"], 1) if ok_v else None, "Ganadas_Semana": round(a["gan_s"], 1) if a["met"] > 0 and not a["falta"] else None, "Invertidas_Semana": round(a["inv_s"], 1), "Estado": estado, "Con_SC": "Sí" if a["sc"] else "No",
+                      "IP_Meta": round(a["gan"] / a["met"], 3) if una and not a["falta"] else None, "IP_Venta": round(a["ven"] / a["met"], 3) if una and not a["falta_v"] else None, "IP_Real": round(a["inv"] / a["met"], 3) if una and a["inv"] > 0 else None})
+    df = pd.DataFrame(filas)
+    con, con_v = (df[df[c].notna()] if len(df) else df for c in ("HH_GP", "HH_GP_Venta"))
+    suma = lambda q, c: round(float(q[c].sum()), 1) if len(q) else None
+    res.update({"ganadas": suma(con, "HH_Ganadas"), "invertidas": suma(con, "HH_Invertidas"), "hh_ganadas": suma(con, "HH_GP"), "hh_ganadas_venta": suma(con_v, "HH_GP_Venta"), "sin_ratio": sorted(sin_ratio),
+                "hh_sin_avance": round(float(df.loc[df["Estado"] == "Sin avance in house", "HH_Invertidas"].sum()), 1) if len(df) else 0.0, "sin_tareo": df.loc[df["Estado"] == "Falta tareo", "Subfase"].tolist() if len(df) else []})
+    res["indice"] = round(res["ganadas"] / res["invertidas"], 3) if res["invertidas"] else None
+    res["hh"], res["hh_sin_subfase"] = round(res["hh"], 1), round(res["hh_sin_subfase"], 1)
+    return df, res
+
+def isp_curva(t, proyecto, subs, corte=None):
+    """HH ganadas e invertidas de esas subfases, por semana y acumuladas."""
+    corte, subs, s = corte or hoy(), set(subs), {}
+    part, ratios, th = {str(r["Item"]).strip(): str(r.get("Subfase", "") or "").strip() for r in del_proyecto(t.get("Partidas_Proyecto"), proyecto).to_dict(orient="records")}, ratios_hh(t, proyecto), _tareo(t, proyecto)
+    if not th.empty:
+        for k, f, h in zip(th["_s"], th["_f"], th["_hh"]):
+            if k in subs and f <= corte: s.setdefault(domingo(f), [0.0, 0.0])[1] += h
+    for f, i, m, casa in _metrados(t, proyecto):
+        if casa and part.get(i) in subs and f <= corte: s.setdefault(domingo(f), [0.0, 0.0])[0] += m * num(ratios.get(i, {}).get("IP_Meta"))
+    out, ga, ia = [], 0.0, 0.0
+    d = min(s) if s else None
+    while s and d <= max(s):  # las semanas sin registros también van, para que la curva no salte
+        g, i = s.get(d, (0.0, 0.0)); ga += g; ia += i
+        out.append({"Semana_al": d, "Ganadas_Semana": round(g, 1), "Invertidas_Semana": round(i, 1), "Ganadas_Acum": round(ga, 1), "Invertidas_Acum": round(ia, 1), "Indice_Acum": round(ga / ia, 3) if ia > 0 else None}); d += timedelta(days=7)
+    return pd.DataFrame(out)
+
+def isp(t, proyecto, corte=None):
+    """El detalle del ISP por partida (formato ISP-001): IP = HH de casa ÷ metrado in house. Solo cuenta lo aprobado."""
+    corte = corte or hoy()
+    lunes, th = domingo(corte) - timedelta(days=6), _tareo(t, proyecto)
+    if not th.empty: th = th[th["_f"] <= corte]
+    if th.empty: return pd.DataFrame()
+    part, met = {str(r["Item"]).strip(): r for r in del_proyecto(t.get("Partidas_Proyecto"), proyecto).to_dict(orient="records")}, {}
+    for f, i, m, casa in _metrados(t, proyecto):
+        if f > corte: continue
+        a = met.setdefault(i, [0.0, 0.0, 0.0]); a[2] += m
+        if casa: a[0] += m; a[1] += m if f >= lunes else 0.0
+    ratios, filas = ratios_hh(t, proyecto), []
+    for i, g in th[th["_i"].isin(part)].groupby("_i"):
+        q, r = part[i], ratios.get(i, {})
+        hh, hs = float(g["_hh"].sum()), float(g.loc[g["_f"] >= lunes, "_hh"].sum())
+        (m, ms, mt), ipm, ipv, total = met.get(i, [0.0, 0.0, 0.0]), num(r.get("IP_Meta")), num(r.get("IP_Venta")), num(q["Metrado"])
+        ip = hh / m if m > 0 else None
+        gp = m * ipm - hh if m > 0 and ipm > 0 else None
+        gv = m * ipv - hh if m > 0 and ipv > 0 else None
+        # Solo se proyecta lo que hasta hoy hizo casa por completo: si también hay subcontrato, no se sabe quién hará el saldo.
+        todo_casa = m > 0 and mt - m < 1e-6
+        estado = "Sin avance in house" if ip is None else ("Falta ratio" if ipm <= 0 else ("En meta" if ip <= ipm * 1.0001 else ("Sobre presupuesto" if ipv > 0 and ip > ipv * 1.0001 else "Sobre meta")))
+        filas.append({"Subfase": str(q.get("Subfase", "") or "").strip(), "Item": i, "Partida": q["Partida"], "Unidad": q["Unidad"], "Metrado": total, "Metrado_Semana": round(ms, 2), "Metrado_Acum": round(m, 2), "Avance_Pct": round(min(1.0, mt / total) * 100, 1) if total > 0 else 0.0,
+                      "IP_Venta": ipv or None, "IP_Meta": ipm or None, "IP_Semana": round(hs / ms, 3) if ms > 0 else None, "IP_Acum": round(ip, 3) if ip is not None else None, "HH_Semana": round(hs, 1), "HH_Acum": round(hh, 1),
+                      "HH_GP_Semana": round(ms * ipm - hs, 1) if ms > 0 and ipm > 0 else None, "HH_GP_Acum": round(gp, 1) if gp is not None else None, "HH_GP_Venta": round(gv, 1) if gv is not None else None,
+                      "HH_Proyectadas": round(hh + max(0.0, total - mt) * ip, 0) if todo_casa else None, "HH_Meta": round(total * ipm, 0) if todo_casa and ipm > 0 else None, "Estado": estado})
+    return pd.DataFrame(filas)
+
+def isp_semanas(t, proyecto, item):
+    """HH, metrado in house e IP de una partida, semana a semana."""
+    th = _tareo(t, proyecto)
+    s = {}
+    if not th.empty:
+        for f, h in zip(th.loc[th["_i"] == item, "_f"], th.loc[th["_i"] == item, "_hh"]): s.setdefault(domingo(f), [0.0, 0.0])[0] += h
+    for f, i, m, casa in _metrados(t, proyecto):
+        if i == item and casa: s.setdefault(domingo(f), [0.0, 0.0])[1] += m
+    out, hh, mt = [], 0.0, 0.0
+    for d, (h, m) in sorted(s.items()):
+        hh += h; mt += m
+        out.append({"Semana_al": d, "HH": round(h, 1), "Metrado": round(m, 2), "IP_Semana": round(h / m, 3) if m > 0 and h > 0 else None, "IP_Acumulado": round(hh / mt, 3) if mt > 0 and hh > 0 else None})
+    return pd.DataFrame(out)
+
+def horas_sin_avance(t, proyecto, corte=None):
+    """Horas y costo de casa en subfases sin avance in house: apoyo a un subcontrato o avance que falta reportar. Suman al RO, pero no dan HH ganadas."""
+    corte = corte or hoy()
+    df, _ = isp_subfases(t, proyecto, corte)
+    if df.empty: return pd.DataFrame()
+    sc = dict(zip(df["Subfase"], df["Con_SC"]))
+    th, _ = costo_tareo(t, proyecto)
+    th = th[(th["_f"] <= corte) & th["_s"].isin(df.loc[df["Estado"] == "Sin avance in house", "Subfase"])]
+    if th.empty: return pd.DataFrame()
+    nom = nombres_subfase(t, proyecto)
+    return pd.DataFrame([{"Subfase": f"{s} {nom.get(s, '')}".strip(), "Item": i, "Partida": p, "HH": round(float(g["_hh"].sum()), 1), "Costo": round(float(g["_costo"].sum()), 2), "Desde": g["_f"].min(), "Hasta": g["_f"].max(), "Avance reportado": "Del subcontrato" if sc.get(s) == "Sí" else "Ninguno"} for (s, i, p), g in th.groupby(["_s", "_i", columna(th, "Partida").astype(str)])])
+
+def traslado_casa(t, proyecto):
+    """Meta que pasa de subcontratos a mano de obra propia. De cada partida con ratio pasa la parte que el avance aprobado marca in house. La meta total no cambia. {fase: S/}"""
+    ratios, parte = ratios_hh(t, proyecto), {}
+    for _, i, m, casa in _metrados(t, proyecto): a = parte.setdefault(i, [0.0, 0.0]); a[0] += m if casa else 0.0; a[1] += m
+    part, meta = del_proyecto(t.get("Partidas_Proyecto"), proyecto), del_proyecto(t.get("Meta_Subfase"), proyecto)
+    if not ratios or part.empty or meta.empty: return {}
+    costo, pide = costo_hh_medio(parametros(t, proyecto)), {}
+    for i, s, m in zip(part["Item"].astype(str).str.strip(), part["Subfase"].astype(str), cnum(part, "Metrado")):
+        if i in ratios and parte.get(i, [0.0])[0] > 0: pide[s] = pide.get(s, 0.0) + num(ratios[i]["IP_Meta"]) * m * parte[i][0] / parte[i][1] * costo
+    out = {}
+    for s, f, mo, sc in zip(meta["Subfase"].astype(str), meta["Fase"].astype(str), cnum(meta, "Meta_MO") + cnum(meta, "Cambio_MO"), cnum(meta, "Meta_SC") + cnum(meta, "Cambio_SC")):
+        x = min(max(0.0, pide.get(s, 0.0) - mo), max(0.0, sc))
+        if x > 0.5: out[f] = out.get(f, 0.0) + x
+    return out
+
+
+# ---------------------------------------------------------------- almacén y concreto: a qué precio pasa al costo
+def _clave_mat(p, c): return (str(p).strip().upper(), str(c).strip().upper())
+
+def precios_ref(t):
+    """Precio de referencia de cada material: el vigente que fijó la PMO u Oficina Técnica o, si no hay, el del presupuesto meta."""
+    ref, ins, pa = {}, t.get("Insumos_Proyecto"), t.get("Parametros_Obra")
+    if ins is not None and not ins.empty:
+        for p, c, v in zip(columna(ins, "Proyecto"), columna(ins, "Codigo"), cnum(ins, "Meta_Unidad")):
+            if v > 0: ref.setdefault(_clave_mat(p, c), (v, "Precio meta"))
+    if pa is not None and not pa.empty:
+        for p, k, v in zip(columna(pa, "Proyecto"), columna(pa, "Clave").astype(str), columna(pa, "Valor")):
+            if k.strip().upper().startswith("PRECIO:") and num(v) > 0: ref[_clave_mat(p, k.strip()[7:])] = (num(v), "Precio vigente")
+    return ref
+
+def es_concreto(material):
+    # El premezclado no pasa por almacén: se registra al vaciar, con su metrado teórico.
+    n = norm(material)
+    return "concreto" in n and "premez" in n
+
+def valorizar_kardex(t, proyecto):
+    """Costo de cada salida y devolución aprobada, en orden de fecha: su propio precio, el promedio de almacén o, si nunca hubo precio, el de referencia. {fila: (monto, origen)}"""
+    ref, stock, prom, out = precios_ref(t), {}, {}, {}
+    inv = del_proyecto(t.get("Inventario_Stock"), proyecto)
+    if not inv.empty:
+        for c, s, u in zip(columna(inv, "Codigo"), cnum(inv, "Stock_Actual"), cnum(inv, "Costo_Unitario")): k = str(c).strip().upper(); stock[k], prom[k] = s, u
+    mv = solo_aprobados(del_proyecto(t.get("CS_Movimientos"), proyecto))
+    if mv.empty: return out
+    for n, r in mv.sort_values("Fecha", key=lambda s: s.astype(str), kind="stable").iterrows():
+        k, tipo, q, cu = str(r.get("Codigo", "")).strip().upper(), norm(r.get("Tipo_Movimiento")), num(r.get("Cantidad")), num(r.get("Costo_Unitario"))
+        s, rf = stock.get(k, 0.0), ref.get(_clave_mat(proyecto, k), (0.0, "Sin precio"))
+        if "entrada" in tipo:
+            cu = cu or rf[0]
+            if cu > 0 and q > 0: prom[k] = (max(s, 0) * prom.get(k, 0.0) + q * cu) / (max(s, 0) + q)
+            stock[k] = s + q
+        elif "ajuste" in tipo: stock[k] = q
+        elif "salida" in tipo or "devol" in tipo:
+            signo = 1 if "salida" in tipo else -1
+            stock[k] = s - signo * q
+            if cu > 0: out[n] = (signo * (num(r.get("Costo_Total")) or q * cu), "Precio registrado")
+            elif prom.get(k): out[n] = (signo * q * prom[k], "Promedio de almacén")
+            else: out[n] = (signo * q * rf[0], rf[1])
+    return out
+
+def tabla_vaciados(t, proyecto, estados=None):
+    """Vaciados de concreto con su desperdicio: recibido − teórico − lo que se aprovechó en otro elemento."""
+    v = del_proyecto(t.get("Concreto_Vaciados"), proyecto)
+    if v.empty: return pd.DataFrame()
+    v = v[estado_validacion(v).str.lower().isin(estados or APROBADOS)].copy()
+    if v.empty: return pd.DataFrame()
+    ref, v = precios_ref(t), con_subfase(v, t, proyecto)
+    for c in ("M3_Teorico", "M3_Recibido", "M3_Reusado", "Costo_Unitario"): v[c] = cnum(v, c)
+    pr = [(u, "Precio registrado") if u > 0 else ref.get(_clave_mat(proyecto, c), (0.0, "Sin precio")) for u, c in zip(v["Costo_Unitario"], columna(v, "Codigo"))]
+    v["_f"], v["Precio"], v["Origen_Precio"] = columna(v, "Fecha").map(a_fecha), [a for a, _ in pr], [b for _, b in pr]
+    v["Desperdicio"] = (v["M3_Recibido"] - v["M3_Teorico"] - v["M3_Reusado"]).round(3)
+    v["Desperdicio_Pct"] = [round(d / m * 100, 1) if m > 0 else None for d, m in zip(v["Desperdicio"], v["M3_Teorico"])]
+    v["Costo"], v["Perdida"] = (v["M3_Recibido"] * v["Precio"]).round(2), (v["Desperdicio"] * v["Precio"]).round(2)
+    ppto = desperdicio_ppto(t, proyecto)
+    v["Etapa"] = [str(e or "").strip() or "Sin etapa" for e in columna(v, "Etapa")]
+    v["Ppto_Pct"] = pd.Series([ppto.get(e) for e in v["Etapa"]], index=v.index, dtype=float)
+    return v
+
+def curva_concreto(v):
+    """Cada fecha de vaciado: m³ del plano y de mixers, desperdicio del día y acumulado."""
+    x = v[v["_f"].notna()]
+    if x.empty: return pd.DataFrame()
+    g = x.groupby("_f", as_index=False).agg(M3_Teorico=("M3_Teorico", "sum"), M3_Recibido=("M3_Recibido", "sum"), Desperdicio=("Desperdicio", "sum"), Elementos=("Elemento", lambda s: ", ".join(dict.fromkeys(map(str, s))))).sort_values("_f")
+    pct = lambda d, m: [round(a / b * 100, 1) if b > 0 else None for a, b in zip(d, m)]
+    g["Dia_Pct"], g["Acum_Pct"] = pct(g["Desperdicio"], g["M3_Teorico"]), pct(g["Desperdicio"].cumsum(), g["M3_Teorico"].cumsum())
+    return g.reset_index(drop=True)
+
+def partidas_concreto(t, proyecto):
+    """Las partidas de concreto en m³ con su metrado del presupuesto y el volumen de plano ya vaciado, aprobado y por validar. {item: datos}"""
+    a = avance_partidas(t, proyecto)
+    if a.empty: return {}
+    out = {r["Item"]: {**{k: r[k] for k in ("Item", "Partida", "Subfase", "Fase", "Unidad", "Metrado")}, "Vaciado": 0.0, "Por_Validar": 0.0} for r in a.to_dict(orient="records") if "concreto" in norm(r["Partida"]) and norm(r["Unidad"]) == "m3"}
+    for campo, estados in (("Vaciado", APROBADOS), ("Por_Validar", ["pendiente", "observado"])):
+        v = tabla_vaciados(t, proyecto, estados)
+        if v.empty: continue
+        for i, m in zip(columna(v, "Codigo_Partida").astype(str).str.strip(), v["M3_Teorico"]):
+            if i in out: out[i][campo] = round(out[i][campo] + m, 3)
+    return out
+
+def estado_desperdicio(pct, ppto):
+    nada = lambda x: x is None or (isinstance(x, float) and math.isnan(x))
+    if nada(pct): return "Sin volumen del plano"
+    if pct < -1: return "Llegó menos que el plano"
+    if nada(ppto): return "Falta el % presupuestado"
+    return "Dentro de lo presupuestado" if pct <= ppto + 1e-9 else "Sobre lo presupuestado"
+
+def resumen_concreto(v, por):
+    """Suma los vaciados por las columnas pedidas. El % presupuestado de cada grupo pesa las etapas por su volumen del plano; si a una le falta, el grupo queda sin él."""
+    if v is None or v.empty: return pd.DataFrame()
+    v = v.assign(_ppto=v["M3_Teorico"] * v["Ppto_Pct"] / 100, _falta=v["Ppto_Pct"].isna())
+    g = v.groupby(por, as_index=False)[["M3_Teorico", "M3_Recibido", "M3_Reusado", "Desperdicio", "Costo", "Perdida", "_ppto", "_falta"]].sum()
+    g.insert(len(por), "Vaciados", v.groupby(por).size().values)
+    g["Desperdicio_Pct"] = [round(d / m * 100, 1) if m > 0 else None for d, m in zip(g["Desperdicio"], g["M3_Teorico"])]
+    g["Ppto_Pct"] = pd.Series([round(p / m * 100, 1) if m > 0 and not f else None for p, m, f in zip(g["_ppto"], g["M3_Teorico"], g["_falta"])], index=g.index, dtype=float)
+    g["Estado"] = [estado_desperdicio(a, b) for a, b in zip(g["Desperdicio_Pct"], g["Ppto_Pct"])]
+    return g.drop(columns=["_ppto", "_falta"]).round(2)
+
+def consumo_materiales(t, proyecto):
+    """Lo que ya salió a obra por fase y material (salidas menos devoluciones, más los vaciados aprobados). {(fase, código): cantidad}"""
+    out, mv, v = {}, solo_aprobados(del_proyecto(t.get("CS_Movimientos"), proyecto)), tabla_vaciados(t, proyecto)
+    if not mv.empty:
+        for f, c, tm, q in zip(columna(mv, "Fase"), columna(mv, "Codigo"), columna(mv, "Tipo_Movimiento").map(norm), cnum(mv, "Cantidad")):
+            s = 1 if "salida" in tm else (-1 if "devol" in tm else 0)
+            if s: k = (str(f).strip(), str(c).strip().upper()); out[k] = out.get(k, 0.0) + s * q
+    if not v.empty:
+        for f, c, q in zip(columna(v, "Fase"), columna(v, "Codigo"), v["M3_Recibido"]): k = (str(f).strip(), str(c).strip().upper()); out[k] = out.get(k, 0.0) + q
+    return out
+
+def stock_disponible(t, proyecto):
+    """Stock aprobado más las entradas y menos las salidas que esperan validación: lo que de verdad hay para entregar. {código: cantidad}"""
+    s = tabla_stock(con_pendientes(t), proyecto)
+    return {} if s.empty else dict(zip(s["Codigo"], s["Stock"]))
+
+
+# ---------------------------------------------------------------- resultado operativo y flujo de caja
+FUENTES = ["Tareo de planilla propia", "Planilla sin tareo", "Planilla de staff", "Salidas de almacén", "Vaciados de concreto", "Compras directas a obra", "Subcontratos valorizados"]
+CONCEPTOS_CAJA = ["Adelanto del propietario", "Valorizaciones (neto de garantía y detracción)", "Devolución del fondo de garantía", "Aportes y desembolsos", "Planilla de staff", "Planilla de obreros", "Materiales", "Subcontratos y equipos", "Gastos generales", "Cartas fianza", "IGV a SUNAT"]
+CAJA_ENTRA, CAJA_SALE = CONCEPTOS_CAJA[:4], CONCEPTOS_CAJA[4:]
+
+def _im(f): return f.year * 12 + f.month - 1
+def _fin_mes(i): return date(i // 12, i % 12 + 1, monthrange(i // 12, i % 12 + 1)[1])
+def _ini_mes(i): return date(i // 12, i % 12 + 1, 1)
+
+def desplazar(serie, dias):
+    # Un pago a 45 días cae mitad en el mes siguiente y mitad en el subsiguiente.
+    n, frac = int(dias // 30), dias / 30 - int(dias // 30)
+    v = lambda i: serie[i] if 0 <= i < len(serie) else 0.0
+    return [v(i - n) * (1 - frac) + v(i - n - 1) * frac for i in range(len(serie))]
+
+def reparto_meses(ini, fin):
+    dias = max(1, (fin - ini).days + 1)
+    return {i: ((min(fin, _fin_mes(i)) - max(ini, _ini_mes(i))).days + 1) / dias for i in range(_im(ini), _im(fin) + 1)} if fin >= ini else {_im(ini): 1.0}
+
+def flujo_motor(venta, egresos, igv_compras, c):
+    """Reglas del formato FC-001. venta e igv_compras van por mes; egresos = {concepto: lista en su mes de pago}. c = condiciones, con los meses como posición en la lista."""
+    n, igv, tope = len(venta), c["igv"], c["contrato"] * c["adelanto"]
+    amort, usado = [], 0.0
+    for v in venta: a = min(v * c["adelanto"], tope - usado); usado += a; amort.append(a)
+    fact, val = [tope if i == c["m_adelanto"] else 0.0 for i in range(n)], [v - a for v, a in zip(venta, amort)]
+    d1, d2 = (0, 0) if c["factoring"] else (c["dias1"], c["dias2"])
+    cobrar = lambda s: [c["tramo1"] * x + (1 - c["tramo1"]) * y for x, y in zip(desplazar(s, d1), desplazar(s, d2))]
+    adel, cobro = [x * (1 + igv) for x in fact], [x * (1 + igv) for x in cobrar(val)]
+    fondo = [0.0] * n if c["fianza_garantia"] else [c["garantia"] * x for x in cobrar(venta)]
+    detr = [(a + b) * c["detraccion"] for a, b in zip(adel, cobro)]
+    interes = [x * c["factoring_costo"] * (c["tramo1"] * c["dias1"] + (1 - c["tramo1"]) * c["dias2"]) / 30 if c["factoring"] else 0.0 for x in cobro]
+    fianzas = [0.0] * n
+    for monto, emite, devuelve in c["cartas"]:  # la comisión se paga al emitir por todo el plazo; el encaje sale al emitir y regresa al devolver
+        if monto <= 0: continue
+        if 0 <= emite < n: fianzas[emite] -= monto * c["comision"] * (devuelve - emite + 1) / 12 + monto * c["encaje"]
+        if 0 <= devuelve < n: fianzas[devuelve] += monto * c["encaje"]
+    favor = previo = cuenta = 0.0
+    sunat = []
+    for i in range(n):  # la cuenta de detracciones paga primero el IGV del mes anterior
+        saldo = (val[i] + fact[i]) * igv - igv_compras[i] - favor
+        cuenta += detr[i]; uso = min(cuenta, previo); cuenta -= uso
+        sunat.append(uso - previo); favor, previo = max(0.0, -saldo), max(0.0, saldo)
+    out = {"Adelanto del propietario": adel, "Valorizaciones (neto de garantía y detracción)": [a - b - d - f for a, b, d, f in zip(cobro, fondo, detr, interes)],
+           "Devolución del fondo de garantía": [sum(fondo) if i == c["m_devolucion"] else 0.0 for i in range(n)], "Aportes y desembolsos": [0.0] * n}
+    for k in CAJA_SALE[:5]: out[k] = [-x for x in egresos.get(k, [0.0] * n)]
+    out["Cartas fianza"], out["IGV a SUNAT"] = fianzas, sunat
+    return out, cuenta
+
+def flujo_obra(t, nombre, corte, part, g_meta, tipo_fase, costos, av_de, avance_item, avance, venta, venta_mes, ficha):
+    """Flujo de caja mensual de una obra: lo gastado hasta el corte y lo que falta gastar según la línea base, cada uno en su mes de pago.
+    Devuelve (meses, {concepto: montos}, real hasta, avisos)."""
+    p, avisos = parametros(t, nombre), []
+    ini, fin = ([a_fecha(x) for x in columna(part, c)] if not part.empty else [] for c in ("Inicio_LB", "Fin_LB"))
+    ini, fin = min([x for x in ini if x], default=None) or a_fecha(ficha.get("inicio")), max([x for x in fin if x], default=None) or a_fecha(ficha.get("fin"))
+    if not ini or not fin: return [], {}, None, [f"{nombre}: sin fechas de línea base no se puede proyectar el flujo de caja."]
+    sin_datos = avance is None and not costos
+    if sin_datos: avisos.append(f"{nombre}: todavía no hay avance ni costos aprobados; su flujo de caja es el de la línea base.")
+    desde = ini if sin_datos else max(ini, corte + timedelta(days=1))
+    hasta = max(fin, desde + timedelta(days=59)) if fin < desde else fin
+
+    # Producción que falta, por fase y mes, según las fechas de cada partida. Lo atrasado se recupera en los dos meses siguientes al corte.
+    pesos, igv = {}, num(p["IGV_PCT"]) / 100
+    if not part.empty:
+        for i, f, tot, a, b in zip(part["Item"].astype(str).str.strip(), part["Fase"].astype(str), cnum(part, "Total_Meta"), part["Inicio_LB"].map(a_fecha), part["Fin_LB"].map(a_fecha)):
+            falta = tot * (1 - (0.0 if sin_datos else min(1.0, avance_item.get(i, 0.0))))
+            if falta <= 0: continue
+            a, b = a or ini, b or fin
+            a, b = (a, b) if sin_datos else ((desde, desde + timedelta(days=59)) if b < desde else (max(a, desde), b))
+            w = pesos.setdefault(f, {})
+            for m, x in reparto_meses(a, max(a, b)).items(): w[m] = w.get(m, 0.0) + falta * x
+    grupo = lambda f, k: ("Gastos generales" if k != "MO" else "Planilla de staff") if str(tipo_fase.get(f, "CD")).upper() == "CI" else {"MO": "Planilla de obreros", "MAT": "Materiales"}.get(k, "Subcontratos y equipos")
+    dev, gastado = {k: {} for k in CAJA_SALE[:5]}, {}
+    for f, k, v, x, *_ in costos:
+        if x and x > corte: continue
+        g, m = grupo(f, k), _im(x or corte); dev[g][m] = dev[g].get(m, 0.0) + v; gastado[(f, k)] = gastado.get((f, k), 0.0) + v
+    lineal = reparto_meses(desde, hasta)
+    for (f, k), meta in g_meta.items():
+        a = None if sin_datos else av_de(f)
+        falta = meta if sin_datos else (meta * (1 - min(1.0, a)) if a is not None else max(0.0, meta - gastado.get((f, k), 0.0)))
+        if falta <= 0.005: continue
+        w = lineal if str(tipo_fase.get(f, "CD")).upper() == "CI" or not pesos.get(f) else pesos[f]
+        s, g = sum(w.values()), grupo(f, k)
+        for m, x in w.items(): dev[g][m] = dev[g].get(m, 0.0) + falta * x / s
+
+    dias = {"Planilla de staff": 0, "Planilla de obreros": 0, "Materiales": num(p["DIAS_MAT"]), "Subcontratos y equipos": num(p["DIAS_SC"]), "Gastos generales": num(p["DIAS_GG"])}
+    cola = max([math.ceil(x / 30) for x in dias.values()] + ([math.ceil(max(num(p["TRAMO1_DIAS"]), num(p["TRAMO2_DIAS"])) / 30), int(num(p["GARANTIA_MESES"]))] if venta > 0 else [0]))
+    mv = solo_aprobados(del_proyecto(t.get("Flujo_Movimientos"), nombre))
+    movs = [] if mv.empty else [(_im(f), tp, str(c).strip(), m) for f, tp, c, m in zip(columna(mv, "Fecha").map(a_fecha), columna(mv, "Tipo").map(norm), columna(mv, "Concepto"), cnum(mv, "Monto")) if f and m]
+    usados = [m for d in dev.values() for m in d] + [m for m, *_ in movs]
+    i0, i1, ic = min(usados + [_im(ini)] + ([] if sin_datos else [_im(corte)])), max(usados + [_im(hasta)]) + cola, _im(corte)
+    n = i1 - i0 + 1
+    lista = lambda d: [d.get(i0 + j, 0.0) for j in range(n)]
+    egresos = {k: desplazar([x * (1 + igv if k in CAJA_SALE[2:5] else 1) for x in lista(d)], dias[k]) for k, d in dev.items()}
+    compras = [sum(dev[k].get(i0 + j, 0.0) for k in CAJA_SALE[2:5]) * igv for j in range(n)]
+    v_mes = [0.0] * n
+    if venta > 0:
+        for m, x in venta_mes.items(): v_mes[max(0, m - i0)] += x
+        tot_w = sum(sum(w.values()) for w in pesos.values())
+        falta_v = venta - sum(venta_mes.values())
+        for w in pesos.values():
+            for m, x in w.items(): v_mes[m - i0] += falta_v * x / tot_w
+    else: avisos.append(f"{nombre}: sin presupuesto de venta, el flujo muestra solo lo que hay que pagar y los aportes registrados.")
+    f_ad, pc = a_fecha(p["FECHA_ADELANTO"]) or ini, lambda k: num(p[k]) / 100
+    c = {"igv": igv, "contrato": venta, "adelanto": pc("ADELANTO_PCT"), "m_adelanto": _im(f_ad) - i0, "tramo1": pc("TRAMO1_PCT"), "dias1": num(p["TRAMO1_DIAS"]), "dias2": num(p["TRAMO2_DIAS"]), "factoring": es_si(p["FACTORING"]), "factoring_costo": pc("FACTORING_COSTO"),
+         "garantia": pc("GARANTIA_PCT"), "fianza_garantia": es_si(p["GARANTIA_FIANZA"]), "m_devolucion": _im(fin) + int(num(p["GARANTIA_MESES"])) - i0, "detraccion": pc("DETRACCION_PCT"), "comision": pc("FIANZA_COMISION"), "encaje": pc("FIANZA_ENCAJE"), "cartas": []}
+    if venta > 0:
+        bruto = venta * (1 + igv)
+        c["cartas"] = [(bruto * c["adelanto"], c["m_adelanto"], _im(fin) - i0), (bruto * pc("FIEL_PCT"), _im(ini) - i0, _im(fin) + 1 - i0), (bruto * c["garantia"] if c["fianza_garantia"] else 0.0, _im(ini) - i0, c["m_devolucion"])]
+    conc, _ = flujo_motor(v_mes, egresos, compras, c)
+
+    # La caja registrada manda sobre lo estimado; lo que falte pagar de ese concepto pasa al mes siguiente al corte.
+    real = {}
+    for m, tp, k, x in movs:
+        k = k if k in CONCEPTOS_CAJA else ("Aportes y desembolsos" if tp.startswith("entra") else "Gastos generales")
+        r = real.setdefault(k, {}); r[m] = r.get(m, 0.0) + (x if tp.startswith("entra") else -x)
+    for k, r in real.items():
+        if k == "Aportes y desembolsos":  # incluye los desembolsos programados a futuro
+            for m, x in r.items(): conc[k][m - i0] += x
+            continue
+        hasta_c = min(n, ic - i0 + 1)
+        debe = sum(conc[k][:max(0, hasta_c)]) - sum(x for m, x in r.items() if m <= ic)
+        for j in range(max(0, hasta_c)): conc[k][j] = r.get(i0 + j, 0.0)
+        if 0 <= hasta_c < n and (debe < 0 if k in CAJA_SALE else debe > 0): conc[k][hasta_c] += debe
+    return [i0 + j for j in range(n)], conc, (None if sin_datos and not movs else ic), avisos
+
+def tabla_flujo(meses, conc, real_hasta, caja_inicial=0.0):
+    filas, saldo = [], caja_inicial
+    for j, m in enumerate(meses):
+        entra, sale = sum(conc[k][j] for k in CAJA_ENTRA), -sum(conc[k][j] for k in CAJA_SALE)
+        saldo += entra - sale
+        filas.append({"mes": _fin_mes(m).isoformat(), "entra": round(entra, 2), "sale": round(sale, 2), "flujo": round(entra - sale, 2), "saldo": round(saldo, 2), "tipo": "Real" if real_hasta is not None and m <= real_hasta else "Proyectado"})
+    return filas
+
+def resultado_operativo(t, proyecto, tablero, corte):
+    """Resultado operativo por recurso y por fase (formato RO-001), con el origen de cada costo. Todo sale de los registros aprobados."""
+    d = tablero["datos"]; k = next((x for x in d["kpis"] if x["nombre"].strip().lower() == str(proyecto).strip().lower()), {})
+    if k.get("tiene_datos") != "Sí": return None
+    cod, fase_sub = k["proyecto"], mapa_fases(t, proyecto)
+    meta = del_proyecto(t.get("Meta_Subfase"), proyecto); tipo_fase = dict(zip(meta["Fase"], meta["Tipo"]))
+    ant, mes, mes_f, fte = {}, {}, {}, {}
+    for f, r, v, x, de in costos_detalle(t, proyecto, fase_sub):
+        if x and x > corte: continue
+        f = f if f in tipo_fase else (f or "Sin fase"); c = ("Indirecto" if str(tipo_fase.get(f, "CD")).upper() == "CI" else "Directo", dict(RECURSOS)[r])
+        este = bool(x) and (x.year, x.month) == (corte.year, corte.month)
+        (mes if este else ant)[c] = (mes if este else ant).get(c, 0.0) + v
+        a = fte.setdefault(de, [0.0, 0.0]); a[0] += v; a[1] += v if este else 0.0
+        if este: mes_f[f] = mes_f.get(f, 0.0) + v
+    cols = ["Acum_Anterior", "Mes_Actual", "Acumulado", "Saldo", "Total_Proyectado", "Meta_Vigente", "Meta_Original", "Var_Meta_Vigente", "Var_Meta_Original"]
+    def fila(nombre, rs):
+        s = lambda q: sum(x[q] for x in rs); a, m = (sum(z.get((x["tipo"], x["recurso"]), 0.0) for x in rs) for z in (ant, mes))
+        return {"Concepto": nombre, "Acum_Anterior": a, "Mes_Actual": m, "Acumulado": a + m, "Saldo": s("eac") - a - m, "Total_Proyectado": s("eac"), "Meta_Vigente": s("meta_vigente"), "Meta_Original": s("meta_original"), "Var_Meta_Vigente": s("meta_vigente") - s("eac"), "Var_Meta_Original": s("meta_original") - s("eac")}
+    rec, filas = [x for x in d["recursos"] if x["proyecto"] == cod], []
+    if k.get("venta"): filas.append({"Concepto": "VENTA", "Acumulado": k.get("venta_ganada"), "Saldo": k["venta"] - (k.get("venta_ganada") or 0), "Total_Proyectado": k["venta"]})
+    for tipo in ("Directo", "Indirecto"):
+        rs = [x for x in rec if x["tipo"] == tipo]
+        if rs: filas += [fila(f"COSTO {tipo.upper()}", rs)] + [fila("   " + x["recurso"], [x]) for x in rs]
+    filas.append(fila("TOTAL COSTO", rec))
+    if k.get("venta"):
+        tot = filas[-1]
+        filas.append({"Concepto": "MARGEN", "Acumulado": (k.get("venta_ganada") or 0) - tot["Acumulado"], "Total_Proyectado": k["margen_proyectado"]})
+        if k.get("venta_ganada") is not None: filas.append({"Concepto": "RESULTADO PENDIENTE", "Acumulado": k["venta_ganada"] * (1 - k["pct_margen"]) - tot["Acumulado"]})
+    df = pd.DataFrame(filas, columns=["Concepto"] + cols).round(2)
+    fases = pd.DataFrame([{"Fase": f"{x['fase']}. {x['descripcion']}" if x["fase"] != "—" else x["descripcion"], "Avance_Pct": round(x["avance"] * 100, 1) if x.get("avance") is not None else None, "Meta_Vigente": x["meta_vigente"], "Costo_Mes": x.get("costo_mes"), "Costo_Real": x.get("costo_real"),
+                           "Saldo": round(x["eac"] - (x.get("costo_real") or 0), 2), "Total_Proyectado": x["eac"], "Variacion": x["variacion"], "CPI": x.get("cpi")} for x in d["fases"] if x["proyecto"] == cod])
+    total2, tp = {}, con_pendientes(t)
+    for f, r, v, x, de in costos_detalle(tp, proyecto, fase_sub):
+        if not x or x <= corte: total2[de] = total2.get(de, 0.0) + v
+    origen = pd.DataFrame([{"Origen": o, "Mes_Actual": round(fte.get(o, [0, 0])[1], 2), "Acumulado": round(fte.get(o, [0, 0])[0], 2), "Por_Validar": round(total2.get(o, 0.0) - fte.get(o, [0, 0])[0], 2)} for o in FUENTES])
+    return {"resumen": df, "fases": fases, "origen": origen, "kpi": k, "traslado": sum(traslado_casa(t, proyecto).values())}
 
 
 # ---------------------------------------------------------------- tablero ejecutivo
@@ -432,28 +1186,34 @@ def _recurso(x):
     x = norm(x)
     return next((k for k, n in RECURSOS if x and x in (norm(k), norm(n))), "")
 
-def costos_reales(t, proyecto, fase_sub):
-    """Costo aprobado por (fase, recurso). Lo comprado para almacén cuenta cuando sale del kardex, no dos veces."""
+def costos_detalle(t, proyecto, fase_sub):
+    """Costo aprobado por (fase, recurso, monto, fecha, origen). Cada costo entra por un solo camino: lo comprado para almacén, cuando sale del kardex; el concreto, cuando se vacía."""
     filas = []
-    th = solo_aprobados(del_proyecto(t.get("TH_Tareo"), proyecto))
-    if not th.empty:
-        th = th[~columna(th, "Categoria").astype(str).str.lower().str.contains("subcontrat")]
-        filas += [(f, "MO", a * b, a_fecha(d)) for f, a, b, d in zip(columna(th, "Fase"), cnum(th, "HH_Real"), cnum(th, "Costo_HH"), columna(th, "Fecha"))]
-    mv = solo_aprobados(del_proyecto(t.get("CS_Movimientos"), proyecto))
-    if not mv.empty:
-        for f, tm, c, d in zip(columna(mv, "Fase"), columna(mv, "Tipo_Movimiento"), cnum(mv, "Costo_Total"), columna(mv, "Fecha")):
-            signo = 1 if "salida" in str(tm).lower() else (-1 if "devol" in str(tm).lower() else 0)
-            if signo: filas.append((f, "MAT", signo * c, a_fecha(d)))
+    th, sueltas = costo_tareo(t, proyecto)
+    if not th.empty: filas += [(f, "MO", v, d, FUENTES[0]) for f, v, d in zip(columna(th, "Fase"), th["_costo"], th["_f"])]
+    filas += [("", "MO", m, d, FUENTES[1]) for d, m in sueltas]
+    pl = solo_aprobados(del_proyecto(t.get("Planilla_Semanal"), proyecto))
+    if not pl.empty: filas += [(f, "MO", m, a_fecha(d), FUENTES[2]) for f, tp, m, d in zip(columna(pl, "Fase"), columna(pl, "Tipo").map(norm), cnum(pl, "Costo_Total"), columna(pl, "Fecha")) if tp == "staff"]
+    valor = valorizar_kardex(t, proyecto)
+    if valor:
+        mv = t["CS_Movimientos"]
+        filas += [(mv.at[n, "Fase"], "MAT", v, a_fecha(mv.at[n, "Fecha"]), FUENTES[3]) for n, (v, _) in valor.items()]
+    vc = tabla_vaciados(t, proyecto)
+    if not vc.empty: filas += [(f, "MAT", c, d, FUENTES[4]) for f, c, d in zip(columna(vc, "Fase"), vc["Costo"], vc["_f"])]
     cs = solo_aprobados(del_proyecto(t.get("CS_Compras"), proyecto))
     if not cs.empty:
         for f, m, dest, rec, cat, d, e in zip(columna(cs, "Fase"), cnum(cs, "Monto_Real"), columna(cs, "Destino"), columna(cs, "Recurso"), columna(cs, "Categoria"), columna(cs, "Fecha"), columna(cs, "Estado")):
-            if m <= 0 or norm(dest).startswith("almacen") or norm(e) not in ("", "comprado", "recibido"): continue
+            if m <= 0 or norm(dest).startswith(("almacen", "vaciado")) or norm(e) not in ("", "comprado", "recibido"): continue
             r = _recurso(rec) or _recurso(cat) or ("SC" if "servicio" in norm(cat) else "MAT")
-            filas.append((f, r, m, a_fecha(d)))
+            filas.append((f, r, m, a_fecha(d), FUENTES[5]))
     sc = del_proyecto(t.get("Contratos_SC"), proyecto)
     if not sc.empty:
-        filas += [(fase_sub.get(str(s), ""), "SC", v, None) for s, v in zip(columna(sc, "Subfase"), cnum(sc, "Valorizado")) if v > 0]
-    return [(str(f).strip(), r, v, d) for f, r, v, d in filas if abs(v) > 0.004]
+        filas += [(fase_sub.get(str(s), ""), "SC", v, None, FUENTES[6]) for s, v in zip(columna(sc, "Subfase"), cnum(sc, "Valorizado")) if v > 0]
+    return [(str(f).strip(), r, float(v), d, o) for f, r, v, d, o in filas if abs(v) > 0.004]
+
+def costos_reales(t, proyecto, fase_sub):
+    """Costo aprobado por (fase, recurso, monto, fecha)."""
+    return [x[:4] for x in costos_detalle(t, proyecto, fase_sub)]
 
 def _limpio(d): return {k: v for k, v in d.items() if v is not None and not (isinstance(v, float) and (math.isnan(v) or math.isinf(v)))}
 
@@ -477,7 +1237,7 @@ def construir_tablero(t, corte=None, actualizado=None):
         meta_vig = meta_orig + float(sum(meta["C" + k].sum() for k, _ in RECURSOS))
 
         # Avance: metrado aprobado de cada partida por su precio meta.
-        av_fase, avance, ganado_dia, total_part = {}, None, {}, 0.0
+        av_fase, avance, ganado_dia, total_part, hecho_item = {}, None, {}, 0.0, {}
         rs = solo_aprobados(del_proyecto(t.get("RS_Campo"), nombre))
         if not part.empty:
             part["Met"], part["Tot"] = cnum(part, "Metrado"), cnum(part, "Total_Meta")
@@ -496,6 +1256,7 @@ def construir_tablero(t, corte=None, actualizado=None):
                     gan_fase[fase] = gan_fase.get(fase, 0.0) + g; ganado_dia[f] = ganado_dia.get(f, 0.0) + g
                 if len(rv):
                     avance = sum(gan_fase.values()) / total_part
+                    hecho_item = {i: min(1.0, x / info[i][1]) for i, x in hecho.items()}
                     tot_fase = part.groupby("Fase")["Tot"].sum().to_dict()
                     av_fase = {f: gan_fase.get(f, 0.0) / v for f, v in tot_fase.items() if v > 0}
                 sin_codigo = int((~rs["_i"].isin(info)).sum())
@@ -510,7 +1271,8 @@ def construir_tablero(t, corte=None, actualizado=None):
 
         # Costo real y proyección por fase y recurso.
         costo, costo_mes = {}, {}
-        for f, r, v, x in costos_reales(t, nombre, fase_sub):
+        costos = costos_detalle(t, nombre, fase_sub)
+        for f, r, v, x, _ in costos:
             if x and x > corte: continue
             f = f if f in tipo_fase else (f or "Sin fase")
             costo[(f, r)] = costo.get((f, r), 0.0) + v
@@ -518,6 +1280,8 @@ def construir_tablero(t, corte=None, actualizado=None):
         costo_real = sum(costo.values()) if costo else None
         g_meta = {(f, k): float(v) for k, _ in RECURSOS for f, v in (meta[k] + meta["C" + k]).groupby(meta["Fase"]).sum().items()}
         g_orig = {(f, k): float(v) for k, _ in RECURSOS for f, v in meta[k].groupby(meta["Fase"]).sum().items()}
+        for f, x in traslado_casa(t, nombre).items():  # la meta de lo que hace personal de casa se compara con su planilla, no con subcontratos
+            for g in (g_meta, g_orig): g[(f, "MO")] = g.get((f, "MO"), 0.0) + x; g[(f, "SC")] = g.get((f, "SC"), 0.0) - x
         venta_f = (cnum(meta, "Venta") + cnum(meta, "Venta_Aprobada")).groupby(meta["Fase"]).sum().to_dict()
         def av_de(f): return av_fase.get(f, avance if str(tipo_fase.get(f, "")).upper() == "CI" else None)
         eac = {}
@@ -548,14 +1312,29 @@ def construir_tablero(t, corte=None, actualizado=None):
                 d["recursos"].append({"proyecto": cod, "clave": f"{etq}-{rec}", "tipo": etq, "recurso": rec, "costo_real": round(cv_, 2), "saldo": round(ev_ - cv_, 2), "eac": round(ev_, 2), "meta_vigente": round(mv_, 2), "meta_original": round(mo_, 2), "variacion": round(mv_ - ev_, 2)})
 
         # Productividad y PPC.
-        th = solo_aprobados(del_proyecto(t.get("TH_Tareo"), nombre))
-        hhp = hhr = 0.0
+        tab_isp, r_isp = isp_subfases(t, nombre, corte)
+        hhp, hhr = (r_isp["ganadas"], r_isp["invertidas"]) if r_isp["ganadas"] is not None else (0.0, 0.0)
+        for r in tab_isp.to_dict(orient="records"):
+            d["isp"].append(_limpio({"proyecto": cod, "partida": r["Subfase"], "descripcion": r["Nombre"] or r["Subfase"], "ip_venta": r["IP_Venta"], "ip_meta": r["IP_Meta"], "ip_acum": r["IP_Real"], "hh_acum": r["HH_Invertidas"], "hh_gp_acum": r["HH_GP"], "estado": r["Estado"]}))
+        # Los tareos de antes, sin subfase ni partida, se comparan con sus HH programadas, si las tienen.
+        th = _tareo(t, nombre)
         if not th.empty:
-            th["P"], th["R"] = cnum(th, "HH_Plan"), cnum(th, "HH_Real")
-            hhp, hhr = float(th["P"].sum()), float(th["R"].sum())
+            th = th[(th["_s"] == "") & (th["_f"] <= corte)].copy()
+            th["P"] = cnum(th, "HH_Plan")
             for f, g in th.groupby(columna(th, "Fase").astype(str)):
-                gp = float(g["P"].sum() - g["R"].sum())
-                d["isp"].append({"proyecto": cod, "partida": f[:2] if f[:2].isdigit() else "—", "descripcion": f[4:] if f[:2].isdigit() else (f or "Sin fase"), "hh_acum": round(float(g["R"].sum()), 1), "hh_gp_acum": round(gp, 1), "estado": "En meta" if gp >= 0 else "Sobre meta"})
+                g, gp = g[g["P"] > 0], None
+                r_hh = float(th.loc[columna(th, "Fase").astype(str) == f, "_hh"].sum())
+                if len(g): gp = float(g["P"].sum() - g["_hh"].sum()); hhp += float(g["P"].sum()); hhr += float(g["_hh"].sum())
+                d["isp"].append(_limpio({"proyecto": cod, "partida": f[:2] if f[:2].isdigit() else "—", "descripcion": (f[4:] if f[:2].isdigit() else (f or "Sin fase")) + " (sin partida)", "hh_acum": round(r_hh, 1), "hh_gp_acum": round(gp, 1) if gp is not None else None, "estado": "Sin partida" if gp is None else ("En meta" if gp >= 0 else "Sobre meta")}))
+        if r_isp["hh"] and r_isp["hh_sin_avance"] > r_isp["hh"] * 0.1: avisos.append(f"{nombre}: {r_isp['hh_sin_avance']:,.0f} de {r_isp['hh']:,.0f} HH de casa están en subfases sin avance in house aprobado; suman al costo, pero no dan HH ganadas.")
+        if r_isp["sin_ratio"]: avisos.append(f"{nombre}: {len(r_isp['sin_ratio'])} partidas con avance in house no tienen ratio meta; sus HH ganadas no se pueden calcular.")
+        sin_precio = sum(o == "Sin precio" for _, o in valorizar_kardex(t, nombre).values()); con_meta = sum(o == "Precio meta" for _, o in valorizar_kardex(t, nombre).values())
+        if sin_precio: avisos.append(f'{nombre}: {sin_precio} {"salida de almacén no tiene precio y entra" if sin_precio == 1 else "salidas de almacén no tienen precio y entran"} al costo en cero. Regístralo en Ingresos y salidas, pestaña Precios.')
+        if con_meta: avisos.append(f"{nombre}: {con_meta} salidas de almacén se valorizaron con el precio meta, porque su ingreso no tiene precio.")
+        vac = tabla_vaciados(t, nombre)
+        if not vac.empty:
+            for r in resumen_concreto(vac, ["Etapa"]).to_dict(orient="records"):
+                if r["Estado"] == "Sobre lo presupuestado": avisos.append(f"{nombre}: el desperdicio de concreto en {r['Etapa'].lower()} va en {r['Desperdicio_Pct']:.1f} % ({r['Desperdicio']:,.1f} m³, S/ {r['Perdida']:,.0f}) y lo presupuestado es {r['Ppto_Pct']:g} %.")
         ppc = None
         if not rs.empty:
             rs["_f"] = columna(rs, "Fecha").map(a_fecha)
@@ -587,9 +1366,20 @@ def construir_tablero(t, corte=None, actualizado=None):
         if avance is not None and avance_plan and avance_plan > 0.05 and avance < avance_plan * 0.3:
             avisos.append(f"{nombre}: el avance aprobado es {avance:.1%} y la línea base va en {avance_plan:.1%}. Si la obra ya venía trabajando, carga su avance acumulado en «Cargar formatos SEM-PMO»; mientras tanto su SPI no es real.")
         spi = avance / avance_plan if avance is not None and avance_plan and avance_plan > 0.0005 else None
+        # Flujo de caja mensual.
+        v_mes = {}
+        if venta > 0 and total_part > 0:
+            for f, g in ganado_dia.items(): v_mes[_im(f)] = v_mes.get(_im(f), 0.0) + g / total_part * venta
+        meses, conc, real_h, av_f = flujo_obra(t, nombre, corte, part, g_meta, tipo_fase, costos, av_de, hecho_item, avance, venta, v_mes, p)
+        avisos += av_f
+        caja = tabla_flujo(meses, conc, real_h, num(parametros(t, nombre)["CAJA_INICIAL"]))
+        d["flujo"] += [{"proyecto": cod, **x} for x in caja]
+        d["flujo_detalle"] += [{"proyecto": cod, "mes": x["mes"], "orden": o, "concepto": c, "monto": round(conc[c][j], 2), "tipo": x["tipo"]} for j, x in enumerate(caja) for o, c in enumerate(CONCEPTOS_CAJA, 1) if any(abs(v) >= 1 for v in conc[c])]
+        peor = min(caja, key=lambda x: x["saldo"], default=None)
         k = {"proyecto": cod, "nombre": nombre, "cierre": corte.isoformat(), "avance_real": avance, "avance_plan": avance_plan, "costo_real": costo_real, "eac": round(eac_tot, 2), "meta_vigente": round(meta_vig, 2), "meta_original": round(meta_orig, 2),
              "cpi": round(ganado_c / costo_c, 3) if costo_c > 0 else None, "spi": round(spi, 3) if spi is not None else None, "ip": round(hhp / hhr, 3) if hhr > 0 else None, "hh_gp_acum": round(hhp - hhr, 1) if hhr > 0 else None, "ppc": ppc,
-             "fin_vigente": p["fin"] or (curva[-1][0].isoformat() if curva else None), "cambios_alcance": round(meta_vig - meta_orig, 2), "tiene_datos": "Sí"}
+             "fin_vigente": p["fin"] or (curva[-1][0].isoformat() if curva else None), "cambios_alcance": round(meta_vig - meta_orig, 2), "tiene_datos": "Sí",
+             "caja_corte": next((x["saldo"] for x in caja if x["mes"][:7] == corte.isoformat()[:7]), None), "exposicion_max": min(0.0, peor["saldo"]) if peor else None, "mes_exposicion": peor["mes"] if peor and peor["saldo"] < 0 else None}
         if venta > 0:
             aprob = float(cnum(meta, "Venta_Aprobada").sum()); base = venta - aprob
             mg, mb = venta - eac_tot, base - meta_orig
@@ -598,6 +1388,12 @@ def construir_tablero(t, corte=None, actualizado=None):
             for o, (c, m, tt) in enumerate([("Margen línea base (meta original)", mb, "Sí"), ("Cambios de alcance", -(meta_vig - meta_orig), "No"), ("Venta aprobada por cambios", aprob, "No"), ("Desempeño", meta_vig - eac_tot, "No"), ("Margen proyectado", mg, "Sí")], 1):
                 d["puente"].append({"proyecto": cod, "orden": o, "concepto": c, "monto": round(m, 2), "total": tt})
         d["kpis"].append(_limpio(k))
+    # La cartera suma los saldos mes a mes: una obra que ya terminó mantiene su saldo final hasta el último mes de las demás.
+    ultimo = max((x["mes"] for x in d["flujo"]), default=None)
+    for cod in {x["proyecto"] for x in d["flujo"]}:
+        z = max((x for x in d["flujo"] if x["proyecto"] == cod), key=lambda x: x["mes"])
+        i = _im(a_fecha(z["mes"])) + 1
+        while ultimo and _fin_mes(i).isoformat() <= ultimo: d["flujo"].append({**z, "mes": _fin_mes(i).isoformat(), "entra": 0.0, "sale": 0.0, "flujo": 0.0, "tipo": "Proyectado"}); i += 1
     return {"actualizado": actualizado or ahora().strftime("%d/%m/%Y %H:%M"), "datos": d, "avisos": avisos}
 
 def html_tablero(plantilla, tablero, proyecto_nombre=None):
@@ -665,16 +1461,24 @@ def usuarios(df):
         if g(r, "email", "correo"): out.append({"email": g(r, "email", "correo").lower(), "nombre": g(r, "nombre"), "rol": g(r, "rol"), "proyecto": g(r, "proyecto_asignado"), "celular": celular_wa(g(r, "celular", "telefono", "whatsapp"))})
     return out
 
-def validador_de(hoja, autor_rol):
-    v = VALIDADOR[hoja]
-    return "pmo" if v == "produccion" and funcion(autor_rol) == "produccion" else v
+def quien_valida(us):
+    """Devuelve la regla (hoja, email del autor, obra) → función que debe validar el registro."""
+    rol_de, en_obra = {u["email"]: u["rol"] for u in us}, {}
+    for u in us: en_obra.setdefault(u["proyecto"].strip().lower(), set()).add(funcion(u["rol"]))
+    todas = set().union(*(en_obra.get(x, set()) for x in ("portafolio", "todas", "todos", "todas las obras")))
+    def regla(hoja, autor, obra):
+        n, a = NIVEL.index(VALIDADOR[hoja]), funcion(rol_de.get(str(autor or "").strip().lower(), ""))
+        if a in NIVEL: n = max(n, min(NIVEL.index(a) + 1, 2))
+        while n < 2 and NIVEL[n] not in en_obra.get(str(obra or "").strip().lower(), ()) and NIVEL[n] not in todas: n += 1
+        return NIVEL[n]
+    return regla
 
 def tareas_del_dia(t, momento=None):
     """Una fila por persona y reporte que le toca hoy, con su estado."""
     momento = momento or ahora()
     fecha, lunes = momento.date(), momento.date() - timedelta(days=momento.weekday())
     us = usuarios(t.get("Usuarios_Roles"))
-    rol_de = {u["email"]: u["rol"] for u in us}
+    regla = quien_valida(us)
     proy = {p["nombre"].lower(): p for p in lista_proyectos(t.get("Maestro_Proyectos"))}
     cumpl = t.get("Cumplimiento_Reportes")
     declarados = set()
@@ -691,20 +1495,22 @@ def tareas_del_dia(t, momento=None):
         if norm(c["Activo"]) not in ("si", "x", "1", "true") or not toca_hoy(c, fecha): continue
         cod = str(c["Codigo"]).strip().upper()
         for u in us:
-            if not rol_en(u["rol"], c["Rol_Responsable"]): continue
+            # Validar y corregir dependen de los registros que haya, no solo de los roles puestos en Recordatorios.
+            if not (rol_en(u["rol"], c["Rol_Responsable"]) or cod == "COR" or (cod == "VAL" and funcion(u["rol"]) in NIVEL)): continue
             alcance = u["proyecto"].lower() if u["proyecto"].lower() in proy else None
             if alcance and cod in ("RS", "TH", "KX", "RES") and re.search(r"iniciar|termin|cerrad|suspend|paraliz", proy[alcance]["estado"].lower()): continue
             detalle = ""
             if cod in HOJA_REPORTE:
                 desde = lunes if norm(c["Frecuencia"]) == "semanal" else fecha
-                ok = any(f and desde <= f <= fecha and e == u["email"] and (not alcance or p == alcance) for f, e, p, _ in regs[HOJA_REPORTE[cod][0]])
+                # El avance y el tareo del día son de la obra: basta que alguien de ella los registre.
+                ok = any(f and desde <= f <= fecha and (e == u["email"] or (alcance and cod in ("RS", "TH"))) and (not alcance or p == alcance) for f, e, p, _ in regs[HOJA_REPORTE[cod][0]])
             elif cod in ("VAL", "COR"):
                 n = 0
                 for h in VALIDADOR:
                     for _, e, p, s in regs[h]:
                         if alcance and p != alcance: continue
                         if cod == "COR": n += s == "observado" and e == u["email"]
-                        elif s == "pendiente": n += rol_en(u["rol"], validador_de(h, rol_de.get(e, "")))
+                        elif s == "pendiente": n += funcion(u["rol"]) == regla(h, e, p)
                 if cod == "COR" and not n: continue
                 ok, detalle = n == 0, (f"{n} por {'corregir' if cod == 'COR' else 'validar'}" if n else "")
             elif cod == "CIE":

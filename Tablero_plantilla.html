@@ -218,7 +218,7 @@ return api;})();
   </div>
   <div class="pm-row">
     <div class="pm-card" id="r-isp">
-      <h2 class="pm-h">HH ganadas o perdidas por partida</h2>
+      <h2 class="pm-h">HH ganadas o perdidas por subfase</h2>
       <p class="pm-hs">Acumulado al cierre frente al presupuesto</p>
       <div class="pm-chart" data-draw="isphh" data-source="isp"></div>
     </div>
@@ -302,16 +302,16 @@ return api;})();
 <section id="produccion" class="pm-sec" hidden>
   <div class="pm-row">
     <div class="pm-card" id="isp-hh">
-      <h2 class="pm-h">HH ganadas o perdidas por partida</h2>
+      <h2 class="pm-h">HH ganadas o perdidas por subfase</h2>
       <p class="pm-hs">Acumulado al cierre frente al presupuesto; negativo son HH perdidas</p>
       <div class="pm-chart" data-draw="isphh" data-source="isp"></div>
     </div>
     <div class="pm-card" id="isp-tabla">
-      <h2 class="pm-h">Índice de productividad por partida</h2>
+      <h2 class="pm-h">Índice de productividad por subfase</h2>
       <p class="pm-hs">IP = HH por unidad; menor que el de venta es mejor</p>
       <div class="pm-scroll">
         <table class="pm-tbl" data-source="isp" data-row-key="partida">
-          <thead><tr><th data-field="partida">Partida</th><th data-field="descripcion">Descripción</th><th class="n" data-field="ip_venta">IP venta</th><th class="n" data-field="ip_meta">IP meta</th><th class="n" data-field="ip_acum">IP real</th><th class="n" data-field="hh_acum">HH</th><th data-field="estado">Estado</th></tr></thead>
+          <thead><tr><th data-field="partida">Subfase</th><th data-field="descripcion">Descripción</th><th class="n" data-field="ip_venta">IP venta</th><th class="n" data-field="ip_meta">IP meta</th><th class="n" data-field="ip_acum">IP real</th><th class="n" data-field="hh_acum">HH</th><th data-field="estado">Estado</th></tr></thead>
           <tbody data-draw="tabisp"></tbody>
         </table>
       </div>
@@ -896,10 +896,10 @@ dash.draw('isphh', (el) => {
   const d = dash.data('isp');
   if (d.status !== 'ok') return PM.fail(el, d);
   const rows = (PM.rowsOf('isp') || []).filter((r) => r.hh_gp_acum != null).sort((a, b) => +a.hh_gp_acum - +b.hh_gp_acum);
-  if (!rows.length) return PM.empty(el, 'Sin partidas de control con HH.');
+  if (!rows.length) return PM.empty(el, 'Sin subfases con HH ganadas e invertidas.');
   el.replaceChildren();
   const rh = 22, h = rows.length * rh + 26;
-  const {svg, w} = PM.svg(el, h, 'HH ganadas o perdidas por partida de control');
+  const {svg, w} = PM.svg(el, h, 'HH ganadas o perdidas por subfase');
   const lw = Math.min(190, w * 0.42), m = {l: lw, r: 44};
   const ext = d3.max(rows, (r) => Math.abs(+r.hh_gp_acum)) || 1;
   const x = d3.scaleLinear().domain([-ext, ext]).range([m.l, w - m.r]);
