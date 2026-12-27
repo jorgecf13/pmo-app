@@ -350,6 +350,48 @@ return api;})();
     <div class="pm-card" id="sc-res"><p class="pm-kpi-l">Resultado de compra</p><p class="pm-kpi-v" data-draw="s_res" data-source="contratos_tot" data-field="resultado_compra">—</p><p class="pm-kpi-s">Meta de referencia − monto adjudicado</p></div>
     <div class="pm-card" id="cb-meta"><p class="pm-kpi-l">Cambios de alcance en el meta</p><p class="pm-kpi-v" data-draw="c_cmb" data-source="cambios_tot" data-field="meta_total">—</p><p class="pm-kpi-s">Venta aprobada: <span data-draw="c_cva" data-source="cambios_tot" data-field="venta_aprobada">—</span></p></div>
   </div>
+  <div class="pm-row">
+    <div class="pm-card" id="ot-estado">
+      <h2 class="pm-h">Estado de cada contrato</h2>
+      <p class="pm-hs">En % del monto vigente, sin IGV. Los de mayor monto primero</p>
+      <div class="pm-chart" style="min-height:120px" data-draw="otestado" data-source="sc_estado"></div>
+      <div class="pm-legend"><span><i style="background:#0f8a6a"></i>Valorizado</span><span><i style="background:#7a62d6"></i>Por aprobar</span><span><i style="background:#d4550f"></i>Ejecutado sin valorizar</span><span><i style="background:#dfe6e7"></i>Falta ejecutar</span></div>
+    </div>
+    <div class="pm-card" id="ot-curva">
+      <h2 class="pm-h">Ejecutado contra valorizado</h2>
+      <p class="pm-hs">Acumulado a precio de contrato, sin IGV. La distancia es lo que falta valorizar o aprobar</p>
+      <div class="pm-chart" style="min-height:120px" data-draw="otcurva" data-source="sc_curva"></div>
+      <div class="pm-legend"><span><i style="background:#1f7fd1"></i>Ejecutado</span><span><i style="background:#0f8a6a"></i>Valorizado y aprobado</span></div>
+    </div>
+  </div>
+  <div class="pm-row">
+    <div class="pm-card" id="ot-log">
+      <h2 class="pm-h">Estado de cambios y RFI</h2>
+      <p class="pm-hs">Cantidad de adicionales, deductivos, órdenes de cambio y RFI en cada estado</p>
+      <div class="pm-chart" style="min-height:120px" data-draw="otlog" data-source="log_estado"></div>
+      <div class="pm-legend"><span><i style="background:#0f8a6a"></i>Aprobado o respondido</span><span><i style="background:#d99a00"></i>En evaluación o en plazo</span><span><i style="background:#b8322a"></i>Vencido</span><span><i style="background:#9aa8ad"></i>Rechazado</span></div>
+    </div>
+    <div class="pm-card" id="ot-incidencia">
+      <h2 class="pm-h">Cuánto cambió cada contrato</h2>
+      <p class="pm-hs">En % del monto original. El tramo claro espera aprobación</p>
+      <div class="pm-chart" style="min-height:120px" data-draw="otincidencia" data-source="sc_incidencia"></div>
+      <div class="pm-legend"><span><i style="background:#1f7fd1"></i>Deductivo (resta)</span><span><i style="background:#d4550f"></i>Adicional (suma)</span></div>
+    </div>
+  </div>
+  <div class="pm-row">
+    <div class="pm-card" id="ot-espera">
+      <h2 class="pm-h">RFI que esperan respuesta</h2>
+      <p class="pm-hs">Días desde que se enviaron. El más antiguo primero</p>
+      <div class="pm-chart" style="min-height:120px" data-draw="otespera" data-source="rfi_espera"></div>
+      <div class="pm-legend"><span><i style="background:#d99a00"></i>En plazo</span><span><i style="background:#b8322a"></i>Vencido</span></div>
+    </div>
+    <div class="pm-card" id="ot-rfi">
+      <h2 class="pm-h">RFI enviados y respondidos</h2>
+      <p class="pm-hs">Acumulado. La distancia son los que siguen sin respuesta</p>
+      <div class="pm-chart" style="min-height:120px" data-draw="otrfi" data-source="rfi_curva"></div>
+      <div class="pm-legend"><span><i style="background:#d4550f"></i>Enviados</span><span><i style="background:#1f7fd1"></i>Respondidos</span></div>
+    </div>
+  </div>
   <div class="pm-card" id="subcontratos">
     <h2 class="pm-h">Subcontratos</h2>
     <p class="pm-hs">Monto vigente, valorizado y saldo por valorizar</p>
@@ -403,6 +445,7 @@ dash.loader('desviaciones', {description: 'Toma la tabla "desviaciones" del arch
 dash.loader('isp', {description: 'Toma la tabla "isp" del archivo de datos.', fn: ({answer}) => answer.isp});
 dash.loader('subcontratos', {description: 'Toma la tabla "subcontratos" del archivo de datos.', fn: ({answer}) => answer.subcontratos});
 dash.loader('cambios', {description: 'Toma la tabla "cambios" del archivo de datos.', fn: ({answer}) => answer.cambios});
+['sc_estado', 'sc_curva', 'log_estado', 'sc_incidencia', 'rfi_espera', 'rfi_curva'].forEach((n) => dash.loader(n, {description: 'Toma la tabla "' + n + '" del archivo de datos.', fn: ({answer}) => answer[n] || []}));
 dash.loader('flujo_detalle', {description: 'Toma la tabla "flujo_detalle" del archivo de datos.', fn: ({answer}) => answer.flujo_detalle});
 
 /* ---------- Cálculos de la cartera ---------- */
@@ -1071,6 +1114,101 @@ dash.draw('scbars', (el) => {
   g.append('text').attr('class', 'pm-lbl').attr('x', (r) => x(+r.vigente / 1e3) + 4).attr('y', 17).text((r) => PM.pct(r.avance));
   g.on('pointermove', (ev, r) => tip.show(ev, [r.contrato + ' · ' + r.alcance, 'Vigente ' + PM.mon(r.vigente), 'Valorizado ' + PM.mon(r.valorizado) + ' (' + PM.pct(r.avance) + ')', 'Resultado de compra ' + PM.mon(r.resultado_compra), r.estado || ''])).on('pointerleave', () => tip.hide());
 });
+
+/* ---------- Oficina Técnica: contratos, cambios y RFI ---------- */
+const OT = {val: '#0f8a6a', apr: '#7a62d6', sin: '#d4550f', resto: '#dfe6e7', ejec: '#1f7fd1', mas: '#d4550f', menos: '#1f7fd1', cerrado: '#0f8a6a', curso: '#d99a00', vencido: '#b8322a', rechazado: '#9aa8ad'};
+const corta = (t, n) => { t = String(t || ''); return t.length > n ? t.slice(0, Math.max(1, n - 1)) + '…' : t; };
+const soles = (v) => Math.abs(+v) < 1e5 ? 'S/ ' + d3.format(',.0f')(+v) : PM.mon(v);  // los montos chicos van completos
+const dias = (n) => n + (n === 1 ? ' día' : ' días');
+// Una fila por elemento: nombre, valor a la derecha, detalle y barra de tramos [{v, c, t}]. «tope» es lo que ocupa todo el ancho.
+function otFilas(el, filas, label, vacio) {
+  if (!filas) return PM.fail(el, {status: 'error'});
+  if (!filas.length) return PM.empty(el, vacio);
+  el.replaceChildren();
+  const rh = 52, {svg, w} = PM.svg(el, filas.length * rh, label), tip = PM.tip(el);
+  const g = svg.append('g').selectAll('g').data(filas).join('g').attr('transform', (r, i) => `translate(0,${i * rh})`);
+  g.append('rect').attr('width', w).attr('height', rh).style('fill', 'transparent');
+  g.append('text').attr('class', 'pm-lbl').attr('y', 11).style('font-weight', 600).text((r) => corta(r.nombre, Math.floor((w - 110) / 6.4)));
+  g.append('text').attr('class', 'pm-lbl').attr('x', w).attr('y', 11).attr('text-anchor', 'end').text((r) => r.valor);
+  g.append('text').attr('y', 25).text((r) => corta(r.detalle, Math.floor(w / 5.6)));
+  g.each(function (r) {
+    const b = d3.select(this).append('g').attr('transform', 'translate(0,30)');
+    if (r.medio) {  // a los dos lados del cero
+      const c = w / 2, an = (v) => Math.max(3, v / r.tope * (c - 6));
+      b.append('line').attr('x1', c).attr('x2', c).attr('y1', -2).attr('y2', 16).style('stroke', '#8b979c').style('stroke-width', 2);
+      [[r.menos, -1, OT.menos], [r.mas, 1, OT.mas]].forEach(([vs, s, color]) => { let x = 3; vs.forEach((v, i) => { if (v <= 0) return; const a = an(v); b.append('rect').attr('x', s > 0 ? c + x : c - x - a).attr('width', a).attr('height', 14).attr('rx', 2).style('fill', color).style('opacity', i ? 0.45 : 1); x += a + 2; }); });
+      return;
+    }
+    let x = 0;
+    r.tramos.filter((s) => s.v > 0).forEach((s) => {
+      const a = Math.max(s.t ? 20 : 3, s.v / r.tope * w - 2);
+      b.append('rect').attr('x', x).attr('width', a).attr('height', 15).attr('rx', 2).style('fill', s.c);
+      if (s.t) b.append('text').attr('x', x + a / 2).attr('y', 11.5).attr('text-anchor', 'middle').style('font-weight', 700).style('fill', s.c === OT.curso || s.c === OT.rechazado ? '#1d2327' : '#fff').text(s.t);
+      x += a + 2;
+    });
+  });
+  g.on('pointermove', (ev, r) => tip.show(ev, r.ayuda)).on('pointerleave', () => tip.hide());
+}
+// Dos líneas acumuladas con marcadores.
+function otLineas(el, filas, series, label, fmt, eje, vacio) {
+  if (!filas) return PM.fail(el, {status: 'error'});
+  if (!filas.length) return PM.empty(el, vacio);
+  el.replaceChildren();
+  const {svg, w, h} = PM.svg(el, 230, label), m = {t: 12, r: 16, b: 26, l: 48}, tip = PM.tip(el);
+  const pts = filas.map((r) => ({...r, d: PM.pd(r.fecha)})), ext = d3.extent(pts, (p) => p.d);
+  const x = d3.scaleUtc().domain(+ext[0] === +ext[1] ? [d3.utcDay.offset(ext[0], -7), d3.utcDay.offset(ext[1], 7)] : ext).range([m.l + 6, w - m.r]);
+  const y = d3.scaleLinear().domain([0, d3.max(pts, (p) => Math.max(...series.map((s) => +p[s.k]))) || 1]).nice(4).range([h - m.b, m.t]);
+  const ty = y.ticks(4).filter((v) => eje !== 'n' || Number.isInteger(v)), paso = Math.ceil(pts.length / Math.max(2, Math.floor((w - m.l) / 62)));
+  svg.append('g').attr('class', 'pm-grid-l').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).tickValues(ty).tickSize(-(w - m.l - m.r)).tickFormat(''));
+  svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).tickValues(ty).tickFormat((v) => eje === 'n' ? v : d3.format(',.0f')(v / 1e3)));
+  svg.append('g').attr('transform', `translate(0,${h - m.b})`).call(d3.axisBottom(x).tickValues(pts.map((p) => p.d).reverse().filter((d, i) => i % paso === 0)).tickFormat(d3.utcFormat('%d/%m')));
+  if (eje !== 'n') svg.append('text').attr('x', 0).attr('y', 6).text('S/ mil');
+  series.forEach((s) => {
+    svg.append('path').datum(pts).attr('d', d3.line().x((p) => x(p.d)).y((p) => y(+p[s.k]))).style('fill', 'none').style('stroke', s.c).style('stroke-width', 2);
+    svg.append('g').selectAll('circle').data(pts).join('circle').attr('cx', (p) => x(p.d)).attr('cy', (p) => y(+p[s.k])).attr('r', 4).style('fill', s.c).style('stroke', '#fff').style('stroke-width', 1.5);
+  });
+  const guia = svg.append('line').attr('y1', m.t).attr('y2', h - m.b).style('stroke', 'var(--cds-chart-axis)').style('display', 'none');
+  svg.append('rect').attr('x', m.l).attr('y', m.t).attr('width', w - m.l - m.r).attr('height', h - m.t - m.b).style('fill', 'transparent')
+    .on('pointermove', (ev) => {
+      const t = x.invert(d3.pointer(ev)[0]), p = pts.reduce((a, q) => (Math.abs(q.d - t) < Math.abs(a.d - t) ? q : a), pts[0]);
+      guia.style('display', null).attr('x1', x(p.d)).attr('x2', x(p.d));
+      tip.show(ev, ['Al ' + PM.fdate(p.fecha), ...series.map((s) => s.n + ' ' + fmt(p[s.k])), 'Diferencia ' + fmt(+p[series[0].k] - +p[series[1].k])]);
+    }).on('pointerleave', () => { guia.style('display', 'none'); tip.hide(); });
+}
+dash.draw('otestado', (el) => {
+  const rows = PM.rowsOf('sc_estado');
+  otFilas(el, rows && rows.slice(0, 8).map((r) => {
+    const usado = +r.valorizado + +r.por_aprobar + +r.sin_valorizar, base = +r.vigente || usado || 1;
+    const p = [['valorizado', r.valorizado, OT.val], ['por aprobar', r.por_aprobar, OT.apr], ['sin valorizar', r.sin_valorizar, OT.sin], ['falta ejecutar', r.por_ejecutar, OT.resto]];
+    return {nombre: r.sc + ' · ' + r.contrato, valor: soles(r.vigente), tope: Math.max(+r.vigente, usado) || 1, tramos: p.map(([n, v, c]) => ({v: +v, c})),
+      detalle: p.filter((q) => +q[1] > 0).map((q) => PM.pct(+q[1] / base) + ' ' + q[0]).join(' · ') + (+r.excede > 1 ? ' · pasa del contrato' : ''),
+      ayuda: [r.sc + ' · ' + r.contrato, 'Vigente ' + soles(r.vigente), ...p.map((q) => q[0][0].toUpperCase() + q[0].slice(1) + ' ' + soles(q[1])), ...(+r.excede > 1 ? ['Pasa del contrato en ' + soles(r.excede)] : [])]};
+  }), 'Estado de cada contrato de subcontratista', 'Sin contratos firmados cargados.');
+});
+dash.draw('otcurva', (el) => otLineas(el, PM.rowsOf('sc_curva'), [{k: 'ejecutado', n: 'Ejecutado', c: OT.ejec}, {k: 'valorizado', n: 'Valorizado y aprobado', c: OT.val}], 'Ejecutado contra valorizado, acumulado', soles, 's', 'Aparece cuando un SC con contrato y precios tenga avance aprobado.'));
+dash.draw('otlog', (el) => {
+  const rows = PM.rowsOf('log_estado'), plural = {'Adicional': 'Adicionales', 'Deductivo': 'Deductivos', 'Orden de cambio': 'Órdenes de cambio'}, col = [OT.cerrado, OT.curso, OT.vencido, OT.rechazado];
+  const tope = Math.max(1, ...(rows || []).map((r) => d3.sum(r.n)));
+  otFilas(el, rows && rows.map((r) => {
+    const nom = r.tipo === 'RFI' ? ['respondido', 'en plazo', 'vencido', ''] : ['aprobado', 'en evaluación', 'vencido', 'rechazado'];
+    const partes = r.n.map((n, i) => ({n, t: n + ' ' + nom[i] + (n === 1 || nom[i].startsWith('en ') ? '' : 's') + (+r.monto[i] > 0 ? ' (' + soles(r.monto[i]) + ')' : '')})).filter((q) => q.n > 0).map((q) => q.t);
+    return {nombre: plural[r.tipo] || r.tipo, valor: String(d3.sum(r.n)), tope, tramos: r.n.map((n, i) => ({v: n, c: col[i], t: String(n)})), detalle: partes.join(' · '), ayuda: [plural[r.tipo] || r.tipo, ...partes]};
+  }), 'Adicionales, deductivos, órdenes de cambio y RFI por estado', 'Todavía no hay cambios ni RFI registrados.');
+});
+dash.draw('otincidencia', (el) => {
+  const rows = PM.rowsOf('sc_incidencia'), p = (r, c) => +r[c] / +r.monto;
+  const tope = Math.max(1e-9, ...(rows || []).map((r) => Math.max(p(r, 'adicional') + p(r, 'adicional_eval'), p(r, 'deductivo') + p(r, 'deductivo_eval'))));
+  otFilas(el, rows && rows.slice(0, 8).map((r) => {
+    const t = [['+ ', 'adicional', ' aprobado'], ['+ ', 'adicional_eval', ' en evaluación'], ['− ', 'deductivo', ' aprobado'], ['− ', 'deductivo_eval', ' en evaluación']].filter((q) => +r[q[1]] > 0).map((q) => q[0] + soles(r[q[1]]) + q[2]);
+    return {nombre: r.sc + ' · ' + r.contrato, valor: PM.spct(p(r, 'adicional') - p(r, 'deductivo')), medio: true, tope, menos: [p(r, 'deductivo'), p(r, 'deductivo_eval')], mas: [p(r, 'adicional'), p(r, 'adicional_eval')], detalle: t.join(' · '), ayuda: [r.sc + ' · ' + r.contrato, 'Contrato original ' + soles(r.monto), ...t]};
+  }), 'Adicionales y deductivos de cada contrato', 'Ningún contrato tiene adicionales ni deductivos.');
+});
+dash.draw('otespera', (el) => {
+  const rows = PM.rowsOf('rfi_espera'), tope = Math.max(1, ...(rows || []).map((r) => +r.dias));
+  otFilas(el, rows && rows.slice(0, 8).map((r) => ({nombre: r.numero + ' · ' + (r.dirigido_a || 'Sin destinatario'), valor: dias(+r.dias) + (r.vencido ? ', vencido' : ''), tope, tramos: [{v: Math.max(+r.dias, 0.01), c: r.vencido ? OT.vencido : OT.curso}], detalle: r.asunto,
+    ayuda: [r.numero + ' · ' + (r.dirigido_a || 'Sin destinatario'), r.asunto, r.fecha_limite ? 'Límite ' + PM.fdate(r.fecha_limite) : 'Sin fecha límite']})), 'RFI que esperan respuesta', 'No hay RFI sin responder.');
+});
+dash.draw('otrfi', (el) => otLineas(el, PM.rowsOf('rfi_curva'), [{k: 'enviados', n: 'Enviados', c: OT.mas}, {k: 'respondidos', n: 'Respondidos', c: OT.menos}], 'RFI enviados y respondidos, acumulados', String, 'n', 'Aparece con el primer RFI.'));
 
 /* ---------- Contratos y cambios ---------- */
 dash.draw('s_comp', (el) => PM.put(el, 'contratos_tot', 'comprometido', PM.mon));
