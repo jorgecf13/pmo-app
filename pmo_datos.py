@@ -45,6 +45,7 @@ TABLAS_CONTROL = {
     "Personal_Obra": ["Proyecto", "Codigo", "Trabajador", "Categoria", "Cuadrilla", "Costo_HH", "Activo", "Actualizado_Por", "Fecha"],
     "Asistencia_Obra": ["Fecha", "Proyecto", "Codigo", "Trabajador", "Estado", "HH_Dia", "Observacion", "Registrado_Por", "Id_Registro", "Historial"],
     "Ratios_HH": ["Proyecto", "Item", "Partida", "Unidad", "IP_Meta", "IP_Venta", "Fuente", "Actualizado_Por", "Fecha"],
+    "Etapas_Partida": ["Proyecto", "Item", "Partida", "Etapa", "Peso_Pct", "Actualizado_Por", "Fecha"],
     "Planilla_Semanal": ["Fecha", "Proyecto", "Tipo", "Categoria", "Fase", "Trabajadores", "HH_Pagadas", "Costo_Total", "Fecha_Pago", "Estado", "Comentario", "Registrado_Por"] + COLS_REGISTRO + ["Codigo", "Trabajador"],
     "Concreto_Vaciados": ["Fecha", "Proyecto", "Etapa", "Fase", "Codigo_Partida", "Partida", "Elemento", "Sector", "Codigo", "Material", "M3_Teorico", "M3_Recibido", "M3_Reusado", "Costo_Unitario", "Proveedor", "Guias", "Comentario", "Registrado_Por"] + COLS_REGISTRO + ["Mixers", "Detalle_Mixers", "Subfase"],
     "Flujo_Movimientos": ["Fecha", "Proyecto", "Tipo", "Concepto", "Monto", "Documento", "Comentario", "Registrado_Por"] + COLS_REGISTRO,
@@ -62,7 +63,7 @@ FUNCION_ROL = {
     "jefe_de_oficina_tecnica": "oficina_tecnica", "jefe_de_ssoma": "ssoma", "jefe_de_proyectos": "proyectos",
 }
 REPORTA_COMO = {"almacen": "logistica", "produccion": "campo"}  # también le toca lo que en Recordatorios esté puesto con ese otro nombre
-HOJAS_TABLERO = list(TABLAS_FORMATOS) + ["Maestro_Proyectos", "RS_Campo", "TH_Tareo", "CS_Compras", "CS_Movimientos", "Cierres_Mensuales", "Parametros_Obra", "Ratios_HH", "Planilla_Semanal", "Concreto_Vaciados", "Flujo_Movimientos", "Insumos_Proyecto", "Inventario_Stock"]
+HOJAS_TABLERO = list(TABLAS_FORMATOS) + ["Maestro_Proyectos", "RS_Campo", "TH_Tareo", "CS_Compras", "CS_Movimientos", "Cierres_Mensuales", "Parametros_Obra", "Ratios_HH", "Etapas_Partida", "Planilla_Semanal", "Concreto_Vaciados", "Flujo_Movimientos", "Insumos_Proyecto", "Inventario_Stock"]
 HOJAS_TAREAS = ["Maestro_Proyectos", "Usuarios_Roles", "Config_Reportes", "Cumplimiento_Reportes", "Cierres_Mensuales", "Restricciones_Produccion"] + list(VALIDADOR)
 
 
@@ -298,43 +299,162 @@ def _leer_kx(wb, res, proyecto, fase_de):
 
 
 # ---------------------------------------------------------------- obra y almacén
+COMENTARIO_ACUM = "Avance acumulado a la fecha"
+SPI_VERDE, SPI_AMBAR = 0.95, 0.90  # las mismas bandas del tablero
+
+def estado_spi(spi):
+    if spi is None or (isinstance(spi, float) and math.isnan(spi)): return "Sin plan a la fecha"
+    return "En plan" if spi >= SPI_VERDE else ("Atraso leve" if spi >= SPI_AMBAR else "Atrasada")
+
+def plan_partida(ini, fin, corte):
+    """Qué parte de la partida debería estar hecha a esa fecha, según su línea base."""
+    return 0.0 if not ini or not fin or corte < ini else (1.0 if corte >= fin else ((corte - ini).days + 1) / ((fin - ini).days + 1))
+
+def orden_item(i):
+    """El orden del presupuesto: 2.9 va antes que 2.10."""
+    return [int(x) for x in re.findall(r"\d+", str(i))]
+
+def nombres_partidas(t, proyecto):
+    """{item: nombre que se entiende solo}. Muchas partidas repiten nombre («Acero corrugado», «Instalaciones Eléctricas · (pto) (15 partidas)»): a esas se les antepone su capítulo."""
+    p = [(str(r["Item"]).strip(), _t(r["Partida"]), _t(r["Capitulo"])) for r in del_proyecto(t.get("Partidas_Proyecto"), proyecto).to_dict(orient="records")]
+    veces = {}
+    for _, n, _c in p: veces[norm(n)] = veces.get(norm(n), 0) + 1
+    def armar(n, c):
+        grupo = re.match(r"^.+ · \([^)]*\) (\(\d+ partidas?\))$", n)
+        return n if not c or not (grupo or veces[norm(n)] > 1) else f"{c} {grupo.group(1)}" if grupo else f"{c} · {n}"
+    # Del capítulo basta la última parte («columnas» de «Concreto armado · columnas»), salvo que así vuelva a repetirse.
+    corto, usado = {i: armar(n, (lambda c: c[:1].upper() + c[1:])(c.split(" · ")[-1])) for i, n, c in p}, {}
+    for x in corto.values(): usado[norm(x)] = usado.get(norm(x), 0) + 1
+    fin, igual, va = {i: corto[i] if usado[norm(corto[i])] == 1 else armar(n, c) for i, n, c in p}, {}, {}
+    und = {str(r["Item"]).strip(): norm(r["Unidad"]) for r in del_proyecto(t.get("Partidas_Proyecto"), proyecto).to_dict(orient="records")}
+    for i, x in fin.items(): igual[(norm(x), und[i])] = igual.get((norm(x), und[i]), 0) + 1
+    # Si el presupuesto trae dos partidas iguales en el mismo capítulo, se numeran para que nadie las confunda.
+    for i, x in fin.items():
+        k = (norm(x), und[i])
+        if igual[k] > 1: va[k] = va.get(k, 0) + 1; fin[i] = f"{x} ({va[k]} de {igual[k]})"
+    return fin
+
+# Para partir de algo al definir las etapas. Los pesos son supuestos: Oficina Técnica los corrige antes de guardar.
+PLANTILLAS_ETAPAS = {
+    "Instalaciones: casco, húmedo y seco": [("Casco", 50), ("Acabado húmedo", 30), ("Acabado seco", 20)],
+    "Pintura de pared": [("Imprimado y empaste", 45), ("Primera mano", 25), ("Segunda mano y retoques", 30)],
+    "Pisos y enchapes": [("Colocado", 80), ("Fraguado", 10), ("Limpieza y entrega", 10)],
+    "En blanco": [],
+}
+
+def etapas_partida(t, proyecto):
+    """{item: {clave: (etapa, peso de 0 a 1)}} de las partidas que se ejecutan por partes. Los pesos de una partida siempre suman 1."""
+    x, out = del_proyecto(t.get("Etapas_Partida"), proyecto), {}
+    for r in x.to_dict(orient="records") if not x.empty else []:
+        i, e, w = str(r["Item"]).strip(), _t(r["Etapa"]), num(r["Peso_Pct"])
+        if i and e and w > 0: out.setdefault(i, {})[norm(e)] = (e, w)
+    return {i: {k: (e, w / sum(v[1] for v in d.values())) for k, (e, w) in d.items()} for i, d in out.items()}
+
+def texto_etapas(d): return " · ".join(f"{e} {round(w * 100, 1):g} %" for e, w in d.values())
+
+def peso_registro(etapas, item, clave):
+    """Cuánto vale un metrado registrado. Sin etapa cuenta completo; en una partida con etapas vale el peso de la suya."""
+    d = etapas.get(item)
+    return 1.0 if not d or not clave else d.get(clave, ("", 0.0))[1]
+
+def hecho_partida(d, metrado, acum):
+    """Qué parte de la partida se ganó, de 0 a 1. acum = {clave de etapa: metrado}; la clave vacía es lo registrado sin etapa, que cuenta como terminado en todas. Cada etapa llega como máximo al metrado del presupuesto."""
+    if metrado <= 0: return 0.0
+    if not d: return min(1.0, sum(acum.values()) / metrado)
+    return sum(w * min(1.0, (acum.get("", 0.0) + acum.get(k, 0.0)) / metrado) for k, (_, w) in d.items())
+
+def clave_etapas(rs): return columna(rs, "Etapa").fillna("").map(norm)
+
+def _acumulado(t, proyecto):
+    """{item: [aprobado por etapa, por validar por etapa, registros aprobados, cumplidos, programados]}"""
+    acum, rs = {}, del_proyecto(t.get("RS_Campo"), proyecto)
+    if rs.empty: return acum
+    for i, e, m, c, k in zip(columna(rs, "Codigo_Partida").astype(str).str.strip(), estado_validacion(rs).str.lower(), cnum(rs, "Metrado_Real"), columna(rs, "Cumplio").map(norm), clave_etapas(rs)):
+        a = acum.setdefault(i, [{}, {}, 0, 0, 0])
+        if e in APROBADOS: a[0][k] = a[0].get(k, 0.0) + m; a[2] += 1; a[3] += c == "si"; a[4] += c in ("si", "no")
+        elif e in ("pendiente", "observado"): a[1][k] = a[1].get(k, 0.0) + m
+    return acum
+
+def renglones_avance(t, proyecto):
+    """Los renglones del reporte de avance: uno por partida, y en las que van por etapas uno por cada etapa, con su propio ejecutado y su saldo."""
+    p, et, ac, filas = avance_partidas(t, proyecto), etapas_partida(t, proyecto), _acumulado(t, proyecto), []
+    if p.empty: return p
+    for r in p.to_dict(orient="records"):
+        base = {**r, "Id": r["Item"], "Partida": r["Nombre"], "Etapa": "", "Peso": 1.0, "Acum_Partida": r["Acumulado"]}
+        if r["Item"] not in et: filas.append(base); continue
+        ap, pv = ac.get(r["Item"], [{}, {}])[:2]
+        for k, (e, w) in et[r["Item"]].items():
+            a, b, met = ap.get("", 0.0) + ap.get(k, 0.0), pv.get("", 0.0) + pv.get(k, 0.0), r["Metrado"]
+            filas.append({**base, "Id": f"{r['Item']}|{k}", "Etapa": e, "Peso": w, "Aprobado": round(a, 4), "Por_Validar": round(b, 4), "Acumulado": round(a + b, 4), "Saldo": round(met - a - b, 4), "Acum_Pct": round((a + b) / met * 100, 1) if met > 0 else 0.0})
+    return pd.DataFrame(filas)
+
+def revisar_etapas(filas):
+    """Las etapas escritas como [(nombre, peso)] y lo que falta corregir. Los pesos deben sumar 100."""
+    lista, err = [], []
+    for f in filas:
+        e, w = _t(f.get("Etapa")) if f.get("Etapa") == f.get("Etapa") else "", num(f.get("Peso"))
+        if e in ("", "None") and w <= 0: continue
+        if e in ("", "None"): err.append(f"Falta el nombre de la etapa con peso {w:g} %."); continue
+        if w <= 0: err.append(f"Falta el peso de «{e}»."); continue
+        if norm(e) in {norm(x) for x, _ in lista}: err.append(f"«{e}» está dos veces."); continue
+        lista.append((e, w))
+    if len(lista) < 2 and not err: err.append("Escribe al menos dos etapas.")
+    suma = sum(w for _, w in lista)
+    if lista and not err and abs(suma - 100) > 0.01: err.append(f"Los pesos suman {suma:g} % y deben sumar 100 %.")
+    return lista, err
+
+def aplicar_etapas(t, proyecto, items, lista):
+    """Pone esas etapas en las partidas elegidas, o se las quita si la lista va vacía. Una etapa que ya tiene avance no se puede quitar. Devuelve (todas las filas de la obra, errores, avisos)."""
+    act, ac, claves = etapas_partida(t, proyecto), _acumulado(t, proyecto), {norm(e) for e, _ in lista}
+    nom = nombres_partidas(t, proyecto)
+    err, sin, nuevo = [], [], {i: list(d.values()) for i, d in act.items()}
+    for i in items:
+        usadas = {k for d in ac.get(i, [{}, {}])[:2] for k, m in d.items() if m > 0}
+        fuera = [act.get(i, {}).get(k, (k, 0))[0] for k in sorted(usadas - claves - {""})]
+        if fuera: err.append(f"{i} {nom.get(i, '')}: ya tiene avance en «{'», «'.join(fuera)}» y esa etapa no se puede quitar."); continue
+        if lista and "" in usadas and i not in act: sin.append(i)
+        if lista: nuevo[i] = [(e, w / 100) for e, w in lista]
+        else: nuevo.pop(i, None)
+    avisos = [f"Ya tenían avance sin etapa: {', '.join(sin[:8])}{' y otras' if len(sin) > 8 else ''}. Ese metrado cuenta como terminado en todas sus etapas; si no es así, corrígelo."] if sin else []
+    return [{"Item": i, "Partida": nom.get(i, ""), "Etapa": e, "Peso_Pct": round(w * 100, 2)} for i in sorted(nuevo, key=orden_item) for e, w in nuevo[i]], err, avisos
+
 def avance_partidas(t, proyecto, corte=None):
-    """Una fila por partida del presupuesto: metrado, lo aprobado, lo que espera validación y su avance contra la línea base."""
+    """Una fila por partida del presupuesto: metrado, lo aprobado, lo que espera validación y su avance contra la línea base.
+    En las partidas con etapas, lo ejecutado es el equivalente: el metrado de cada etapa por su peso."""
     corte = corte or hoy()
     part = del_proyecto(t.get("Partidas_Proyecto"), proyecto)
     if part.empty: return pd.DataFrame()
-    acum = {}
-    rs = del_proyecto(t.get("RS_Campo"), proyecto)
-    if not rs.empty:
-        for i, e, m, c in zip(columna(rs, "Codigo_Partida").astype(str).str.strip(), estado_validacion(rs).str.lower(), cnum(rs, "Metrado_Real"), columna(rs, "Cumplio").map(norm)):
-            a = acum.setdefault(i, [0.0, 0.0, 0, 0, 0])
-            if e in APROBADOS: a[0] += m; a[2] += 1; a[3] += c == "si"; a[4] += c in ("si", "no")
-            elif e in ("pendiente", "observado"): a[1] += m
-    filas = []
+    acum, et, nom, filas = _acumulado(t, proyecto), etapas_partida(t, proyecto), nombres_partidas(t, proyecto), []
     for _, p in part.iterrows():
         i, met, ini, fin = str(p["Item"]).strip(), num(p["Metrado"]), a_fecha(p["Inicio_LB"]), a_fecha(p["Fin_LB"])
-        a = acum.get(i, [0.0, 0.0, 0, 0, 0])
-        plan = 0.0 if not ini or not fin or corte < ini else (1.0 if corte >= fin else ((corte - ini).days + 1) / ((fin - ini).days + 1))
-        filas.append({"Item": i, "Fase": str(p["Fase"]), "Subfase": str(p.get("Subfase", "") or "").strip(), "Partida": p["Partida"], "Capitulo": p["Capitulo"], "Unidad": p["Unidad"], "Metrado": met, "Aprobado": round(a[0], 4), "Por_Validar": round(a[1], 4), "Saldo": round(met - a[0] - a[1], 4),
-                      "Avance_Plan": round(plan * 100, 1), "Avance_Real": round(min(1.0, a[0] / met) * 100, 1) if met > 0 else 0.0, "Total_Meta": num(p["Total_Meta"]), "Inicio_LB": ini, "Fin_LB": fin, "Registros": a[2], "Cumplidas": a[3], "Programadas": a[4]})
+        a = acum.get(i, [{}, {}, 0, 0, 0])
+        plan, tot, hecho = plan_partida(ini, fin, corte), num(p["Total_Meta"]), hecho_partida(et.get(i), met, a[0])
+        a = [sum(m * peso_registro(et, i, k) for k, m in d.items()) for d in a[:2]] + a[2:]
+        filas.append({"Item": i, "Fase": str(p["Fase"]), "Subfase": str(p.get("Subfase", "") or "").strip(), "Partida": p["Partida"], "Nombre": nom[i], "Capitulo": p["Capitulo"], "Unidad": p["Unidad"], "Metrado": met, "Aprobado": round(a[0], 4), "Por_Validar": round(a[1], 4), "Saldo": round(met - a[0] - a[1], 4),
+                      "Avance_Plan": round(plan * 100, 1), "Avance_Real": round(hecho * 100, 1), "Total_Meta": tot, "Inicio_LB": ini, "Fin_LB": fin, "Registros": a[2], "Cumplidas": a[3], "Programadas": a[4],
+                      "Capitulo_Ppto": f"{i.rsplit('.', 1)[0]} {p['Capitulo']}".strip(), "Acumulado": round(a[0] + a[1], 4), "Acum_Pct": round((a[0] + a[1]) / met * 100, 1) if met > 0 else 0.0,
+                      "PU_Meta": round(tot / met, 4) if met > 0 else 0.0, "Valor_Plan": round(plan * tot, 2), "Valor_Ganado": round(hecho * tot, 2), "SPI": round(hecho / plan, 3) if plan > 0.0005 else None})
     return pd.DataFrame(filas)
 
 def avance_acumulado(df, partidas, proyecto, fecha):
     """Convierte la plantilla de avance acumulado en registros. Solo se registra lo que falta para llegar a lo escrito, así subirla dos veces no duplica."""
     if not {"Item", "Metrado_Acumulado"}.issubset(df.columns): raise ValueError("La plantilla debe tener las columnas Item y Metrado_Acumulado.")
-    por_item, regs, errores = {r["Item"]: r for r in partidas.to_dict(orient="records")}, [], []
+    por_item, regs, errores = {r.get("Id", r["Item"]): r for r in partidas.to_dict(orient="records")}, [], []
+    con_etapas = {i.split("|")[0] for i in por_item if "|" in i}
     for _, f in df.iterrows():
         item, v = _t(f["Item"]), f["Metrado_Acumulado"]
         if v is None or (isinstance(v, float) and math.isnan(v)) or _t(v) == "": continue
-        p, q = por_item.get(item), num(v, None)
+        et = f.get("Etapa"); et = "" if et is None or et != et else _t(et)
+        p, q = por_item.get(f"{item}|{norm(et)}" if item in con_etapas else item), num(v, None)
+        if p is None and item in con_etapas: errores.append(f"Ítem {item}: " + (f"no tiene la etapa «{et}»." if et else "esta partida va por etapas. Descarga la plantilla de nuevo y llena cada una.")); continue
         if p is None: errores.append(f"El ítem {item} no está en el presupuesto de {proyecto}."); continue
         if q is None or q < 0: errores.append(f"Ítem {item}: «{v}» no es un metrado."); continue
         falta = round(q - p["Aprobado"] - p["Por_Validar"], 4)
         if abs(falta) < 0.001: continue
         if falta < 0: errores.append(f"Ítem {item}: escribiste {q:g} y ya hay {p['Aprobado'] + p['Por_Validar']:g} registrado.")
         else:
-            regs.append({"Fecha": str(fecha), "Semana": f"{fecha.isocalendar()[0]}-W{fecha.isocalendar()[1]:02d}", "Proyecto": proyecto, "Fase": p["Fase"], "Codigo_Partida": item, "Partida": p["Partida"], "Unidad": p["Unidad"], "Metrado_Plan": 0, "Metrado_Real": falta,
-                         "Avance_Plan": p["Avance_Plan"], "Avance_Real": round(min(1.0, q / p["Metrado"]) * 100, 1) if p["Metrado"] > 0 else "", "Cumplio": "No programado", "Comentario": "Avance acumulado a la fecha"})
+            regs.append({"Fecha": str(fecha), "Semana": f"{fecha.isocalendar()[0]}-W{fecha.isocalendar()[1]:02d}", "Proyecto": proyecto, "Fase": p["Fase"], "Codigo_Partida": item, "Partida": p["Partida"], "Etapa": p.get("Etapa", ""), "Unidad": p["Unidad"], "Metrado_Plan": 0, "Metrado_Real": falta,
+                         "Avance_Plan": p["Avance_Plan"], "Avance_Real": round(min(1.0, (p.get("Acum_Partida", q - falta) + falta * p.get("Peso", 1.0)) / p["Metrado"]) * 100, 1) if p["Metrado"] > 0 else "", "Cumplio": "No programado", "Comentario": COMENTARIO_ACUM})
     return regs, errores
 
 def avance_fases(t, proyecto, corte=None, por="Fase"):
@@ -343,10 +463,11 @@ def avance_fases(t, proyecto, corte=None, por="Fase"):
     filas = []
     if not p.empty:
         for f, g in p.groupby(por):
-            peso = g["Total_Meta"].sum()
-            real, plan = ((g[c] * g["Total_Meta"]).sum() / peso if peso > 0 else 0.0 for c in ("Avance_Real", "Avance_Plan"))
+            peso, vg, vp = (float(g[c].sum()) for c in ("Total_Meta", "Valor_Ganado", "Valor_Plan"))
+            real, plan = (v / peso * 100 if peso > 0 else 0.0 for v in (vg, vp))
+            spi = round(vg / vp, 3) if vp > 0 and plan > 0.05 else None
             filas.append({por: f, "Avance_Real": round(real, 1), "Avance_Plan": round(plan, 1), "Brecha_Pt": round(real - plan, 1), "Meta": round(peso, 2), "Registros": int(g["Registros"].sum()), "PPC_Pct": round(g["Cumplidas"].sum() / g["Programadas"].sum() * 100, 1) if g["Programadas"].sum() else None,
-                          "Semaforo": "Rojo" if real - plan < -5 else ("Ámbar" if real - plan < 0 else "Verde")})
+                          "SPI": spi, "Estado": estado_spi(spi), "Valor_Plan": round(vp, 2), "Valor_Ganado": round(vg, 2)})
         return pd.DataFrame(filas)
     rs = solo_aprobados(del_proyecto(t.get("RS_Campo"), proyecto))
     if rs.empty: return pd.DataFrame()
@@ -354,6 +475,253 @@ def avance_fases(t, proyecto, corte=None, por="Fase"):
         x = calcular_ppc(g)
         filas.append({por: f, "Registros": len(g), "PPC_Pct": round(x * 100, 1) if x is not None else None})
     return pd.DataFrame(filas)
+
+def valor_ganado(t, proyecto, corte=None, items=None):
+    """Por semana: valor ganado (metrado aprobado × P.U. meta, sin pasar del metrado de la partida) contra el planificado de la línea base, acumulados.
+    Después de la fecha de corte solo va el plan. items limita el cálculo a esas partidas."""
+    corte = corte or hoy()
+    p = avance_partidas(t, proyecto, corte)
+    if not p.empty and items is not None: p = p[p["Item"].isin(set(items))]
+    total = float(p["Total_Meta"].sum()) if not p.empty else 0.0
+    if total <= 0: return pd.DataFrame()
+    x, dia = {r["Item"]: r for r in p.to_dict(orient="records") if r["Metrado"] > 0}, {}
+    rs = solo_aprobados(del_proyecto(t.get("RS_Campo"), proyecto))
+    if not rs.empty:
+        et, hecho = etapas_partida(t, proyecto), {}
+        for f, i, m, k in sorted(((f, i, m, k) for f, i, m, k in zip(columna(rs, "Fecha").map(a_fecha), columna(rs, "Codigo_Partida").astype(str).str.strip(), cnum(rs, "Metrado_Real"), clave_etapas(rs)) if f and f <= corte and i in x), key=lambda e: e[0]):
+            h = hecho.setdefault(i, {}); antes = hecho_partida(et.get(i), x[i]["Metrado"], h); h[k] = h.get(k, 0.0) + m
+            dia[f] = dia.get(f, 0.0) + (hecho_partida(et.get(i), x[i]["Metrado"], h) - antes) * x[i]["Total_Meta"]
+    lb = [(a_fecha(r["Inicio_LB"]), a_fecha(r["Fin_LB"]), r["Total_Meta"]) for r in x.values()]
+    fechas = [f for a, b, _ in lb for f in (a, b) if f] + list(dia)
+    if not fechas: return pd.DataFrame()
+    filas, d, fin = [], domingo(min(fechas)), max(max(fechas), corte)
+    while d - timedelta(days=6) <= fin:
+        c = corte if d - timedelta(days=6) <= corte <= d else d  # la semana en curso se mide a la fecha de corte
+        vp, vg = sum(plan_partida(a, b, c) * v for a, b, v in lb), sum(v for f, v in dia.items() if f <= c) if c <= corte else None
+        filas.append({"Fecha": c, "Valor_Plan": round(vp, 2), "Valor_Ganado": None if vg is None else round(vg, 2), "Plan_Pct": round(vp / total * 100, 2), "Real_Pct": None if vg is None else round(vg / total * 100, 2), "SPI": round(vg / vp, 3) if vg is not None and vp / total > 0.0005 else None})
+        d += timedelta(days=7)
+    return pd.DataFrame(filas)
+
+SIN_SC = "Sin nombre de SC"
+
+def subcontratistas(t, proyecto, otros=()):
+    """Los SC de la obra: los de sus contratos, los que ya salen en el reporte de avance y los que se acaban de agregar. Un mismo nombre escrito distinto sale una sola vez."""
+    x = {}
+    for h in ("Contratos_SC", "RS_Campo"):
+        for v in columna(del_proyecto(t.get(h), proyecto), "Subcontratista") if not del_proyecto(t.get(h), proyecto).empty else []:
+            if _t(v) and _t(v).lower() != "nan": x.setdefault(norm(_t(v)), _t(v))
+    for v in otros:
+        if _t(v): x.setdefault(norm(_t(v)), _t(v))
+    return sorted(x.values(), key=norm)
+
+def resumen_sc(t, proyecto, corte=None, anterior=None):
+    """Lo que ejecutó cada SC, por partida, para valorizar: hasta el corte anterior, desde entonces hasta este corte y el acumulado. Solo suma lo aprobado; lo pendiente va aparte.
+    Devuelve (resumen, detalle por fecha). El saldo es el de la partida, contando también lo que hicieron otros. Las partidas con etapas van en un renglón por etapa, porque cada una se valoriza con su peso."""
+    corte, part = corte or hoy(), {r["Item"]: r for r in avance_partidas(t, proyecto, corte).to_dict(orient="records")}
+    rs = del_proyecto(t.get("RS_Campo"), proyecto)
+    if rs.empty or not part: return pd.DataFrame(), pd.DataFrame()
+    x, total, det, nom, et = {}, {}, [], {norm(n): n for n in subcontratistas(t, proyecto)}, etapas_partida(t, proyecto)
+    for f, i, m, e, q, sc, el, k in zip(columna(rs, "Fecha").map(a_fecha), columna(rs, "Codigo_Partida").astype(str).str.strip(), cnum(rs, "Metrado_Real"), estado_validacion(rs).str.lower(), columna(rs, "Ejecuta").fillna(""), columna(rs, "Subcontratista").fillna(""), columna(rs, "Piso_Sector").fillna(""), clave_etapas(rs)):
+        if not f or f > corte or m <= 0 or i not in part or e not in APROBADOS + ["pendiente", "observado"]: continue
+        ok, k = e in APROBADOS, k if i in et else ""
+        if ok: total[(i, k)] = total.get((i, k), 0.0) + m
+        if not str(q).strip() or es_casa(q): continue
+        s = nom.get(norm(_t(sc)), SIN_SC); a = x.setdefault((s, i, k), [0.0, 0.0, 0.0])
+        a[2 if not ok else (0 if anterior and f <= anterior else 1)] += m
+        if not anterior or f > anterior: det.append({"SC": s, "Fecha": f, "Item": i, "Partida": part[i]["Nombre"], "Etapa": et.get(i, {}).get(k, ("",))[0], "Unidad": part[i]["Unidad"], "Metrado": round(m, 4), "Elemento": str(el), "Estado": "Aprobado" if ok else "Por validar"})
+    filas = []
+    for (s, i, k), (ant, per, pv) in sorted(x.items(), key=lambda q: (q[0][0] == SIN_SC, norm(q[0][0]), orden_item(q[0][1]), list(et.get(q[0][1], {})).index(q[0][2]) if q[0][2] in et.get(q[0][1], {}) else -1)):
+        p, w = part[i], peso_registro(et, i, k)
+        filas.append({"SC": s, "Item": i, "Partida": p["Nombre"], "Etapa": et.get(i, {}).get(k, ("",))[0], "Peso_Pct": round(w * 100, 1), "Unidad": p["Unidad"], "Metrado": p["Metrado"], "Anterior": round(ant, 4), "Periodo": round(per, 4), "Acumulado": round(ant + per, 4), "Por_Validar": round(pv, 4), "Saldo": round(p["Metrado"] - total.get((i, k), 0.0) - (total.get((i, ""), 0.0) if k else 0.0), 4), "PU_Meta": p["PU_Meta"], "Periodo_Meta": round(per * w * p["PU_Meta"], 2)})
+    d = pd.DataFrame(det)
+    return pd.DataFrame(filas), d.sort_values(["SC", "Fecha", "Item"]).reset_index(drop=True) if len(d) else d
+
+def leer_marcas(borrador, items, filas):
+    """Pasa lo escrito en la rejilla al borrador. Una celda vacía puede llegar como None o como NaN; una fila sin nada escrito sale del borrador."""
+    tx = lambda v: "" if v is None or v != v else _t(v)
+    for i, x in zip(items, filas):
+        m = {"Hoy": num(x.get("Hoy")), "Prog": num(x.get("Prog")), **{c: tx(x.get(c)) for c in ("Quien", "SC", "Causa", "Sector")}}
+        if any(m.values()): borrador[i] = m
+        else: borrador.pop(i, None)
+    return borrador
+
+def armar_avance(fecha, proyecto, marcas, partidas, responsable="", comentario=""):
+    """marcas = {Id del renglón: {Hoy, Quien, SC, Sector, Prog, Causa}}, una por actividad; partidas son los renglones de avance. Poner el nombre de un SC ya dice que fue subcontrato. Devuelve (registros, errores, avisos). El aviso no impide guardar."""
+    x, regs, errores, avisos, sin_quien, sin_sc = {} if partidas.empty else {r.get("Id", r["Item"]): r for r in partidas.to_dict(orient="records")}, [], [], [], [], []
+    for clave, m in marcas.items():
+        i = clave.split("|")[0]
+        p, q, prog, ej = x.get(clave), num(m.get("Hoy")), num(m.get("Prog")), str(m.get("Quien") or "").strip()
+        sc = _t(m.get("SC") or ""); ej = ej or ("Subcontrato" if sc else "")
+        if p is None: errores.append(f"El renglón {clave.replace('|', ' ')} ya no existe: cambió el presupuesto o las etapas de la partida. Quítalo y vuelve a escribirlo."); continue
+        etapa = p.get("Etapa", "")
+        que, causa = f"{i} {p['Partida']}{f' · {etapa}' if etapa else ''}", str(m.get("Causa") or "").strip()
+        if q <= 0 and prog <= 0: errores.append(f"{que}: falta el metrado ejecutado."); continue
+        if q > 0 and not ej: sin_quien.append(que); continue
+        if sc and es_casa(ej): errores.append(f"{que}: dice in house y también tiene el nombre de un SC. Deja solo uno."); continue
+        if q > 0 and not sc and not es_casa(ej): sin_sc.append(que)
+        if prog > 0 and q < prog and causa in ("", "Ninguna"): errores.append(f"{que}: se hizo menos de lo programado, elige la causa."); continue
+        hecho = p["Aprobado"] + p["Por_Validar"] + q
+        if q > 0 and hecho > p["Metrado"] * 1.001: avisos.append(f"{que}: pasa del presupuesto. Ya van {hecho - q:,.2f} de {p['Metrado']:,.2f} {p['Unidad']}, el saldo es {max(0.0, p['Metrado'] - hecho + q):,.2f} y escribiste {q:,.2f}. Lo que pasa no suma avance; si es un mayor metrado, va en el control de cambios.")
+        regs.append({"Fecha": str(fecha), "Semana": f"{fecha.isocalendar()[0]}-W{fecha.isocalendar()[1]:02d}", "Proyecto": proyecto, "Fase": p["Fase"], "Subfase": p["Subfase"], "Frente": "", "Piso_Sector": str(m.get("Sector") or "").strip(), "Codigo_Partida": i, "Partida": p["Partida"], "Etapa": etapa, "Unidad": p["Unidad"],
+                     "Metrado_Plan": prog, "Metrado_Real": q, "Avance_Plan": p["Avance_Plan"], "Avance_Real": round(min(1.0, (p.get("Acum_Partida", hecho - q) + q * p.get("Peso", 1.0)) / p["Metrado"]) * 100, 1) if p["Metrado"] > 0 else "", "Cumplio": "No programado" if prog <= 0 else ("Sí" if q >= prog else "No"),
+                     "Causa": causa if prog > 0 and q < prog else "", "Cuadrilla": "", "Responsable": responsable, "Comentario": comentario, "Ejecuta": ej if q > 0 else "", "Subcontratista": sc if q > 0 else ""})
+    varios = lambda v: "; ".join(v[:5]) + (f" y {len(v) - 5} más." if len(v) > 5 else ".")
+    if sin_sc: avisos.append("Falta el nombre del SC en: " + varios(sin_sc) + " Puedes guardar igual, pero no saldrá en el resumen de ese SC.")
+    if sin_quien: errores.append("Elige in house o SC en: " + varios(sin_quien))
+    return regs, errores, avisos
+
+def contraste_concreto(t, proyecto, fecha=None, sumar=None):
+    """Los m³ de concreto del reporte de avance contra el volumen teórico de los vaciados de la misma partida. Solo contrasta: un vaciado nunca suma avance, y no se usa lo que llegó en los mixers.
+    Con fecha compara ese día; sin fecha, lo acumulado. sumar = {item: m³ que se están registrando}. No cuenta el avance acumulado que se cargó de una vez, porque no tiene vaciados."""
+    part = {str(r["Item"]).strip(): r["Partida"] for r in del_proyecto(t.get("Partidas_Proyecto"), proyecto).to_dict(orient="records") if "concreto" in norm(r["Partida"]) and norm(r["Unidad"]) == "m3"}
+    nom, reg, teo = nombres_partidas(t, proyecto), {i: m for i, m in (sumar or {}).items() if i in part}, {}
+    for hoja, campo, a in (("RS_Campo", "Metrado_Real", reg), ("Concreto_Vaciados", "M3_Teorico", teo)):
+        x = del_proyecto(t.get(hoja), proyecto)
+        if x.empty: continue
+        for i, f, m, e, c in zip(columna(x, "Codigo_Partida").astype(str).str.strip(), columna(x, "Fecha").map(a_fecha), cnum(x, campo), estado_validacion(x).str.lower(), columna(x, "Comentario").astype(str)):
+            if i in part and m > 0 and (fecha is None or f == fecha) and e in APROBADOS + ["pendiente", "observado"] and not (hoja == "RS_Campo" and c == COMENTARIO_ACUM): a[i] = a.get(i, 0.0) + m
+    filas = []
+    for i in part:
+        a, b = round(reg.get(i, 0.0), 2), round(teo.get(i, 0.0), 2)
+        if a <= 0 and b <= 0: continue
+        filas.append({"Item": i, "Partida": nom[i], "Registrado": a, "Teorico": b, "Diferencia": round(a - b, 2), "Contraste": "Falta el vaciado" if b <= 0 else ("Falta el avance" if a <= 0 else ("Coincide" if abs(a - b) <= 0.05 else "No coincide"))})
+    return filas
+
+# ---------------------------------------------------------------- restricciones: se cargan y se levantan en la reunión semanal de la obra
+TIPOS_RESTRICCION = ["Materiales", "Mano de obra", "Frente no liberado", "Diseño", "Permisos", "Equipo", "Subcontrata", "Clima", "Otro"]
+EJEMPLO_RESTRICCION = "FALTA APROBAR PLANO DE DETALLE - COLUMNAS C-01 A C-04 - PISO 3"
+REUNION = "Reunión de restricciones"  # con este texto queda en Cumplimiento_Reportes la semana ya revisada, aunque no haya restricciones nuevas
+ABIERTAS = ["Abierta", "Por confirmar"]
+COL_RESTRICCION = {"Restriccion": "Descripcion", "Item": "Codigo_Partida", "Subfase": "Subfase", "Tipo": "Tipo_Restriccion", "Responsable": "Responsable_Liberacion", "Requerida": "Fecha_Compromiso", "Estado": "Estado", "Levantada_El": "Fecha_Levantamiento", "Sustento": "Sustento"}
+
+def _dato(v): return "" if v is None or v != v else _t(v)
+
+def _dia(v): return None if v is None or v != v else a_fecha(v)
+
+def estado_restriccion(v):
+    e = norm(v)
+    return "Levantada" if e in ("levantada", "cerrada", "cerrado", "liberada") else "Anulada" if e.startswith("anulad") else "Por confirmar" if e == "por_confirmar" else "Abierta"
+
+def restricciones(t, proyecto, corte=None):
+    """Una fila por restricción de la obra, con su situación a la fecha."""
+    corte, x = corte or hoy(), del_proyecto(t.get("Restricciones_Produccion"), proyecto)
+    if x.empty: return pd.DataFrame()
+    subs, nom, filas = subfases(t, proyecto), nombres_partidas(t, proyecto), []
+    part = {str(r["Item"]).strip(): r for r in del_proyecto(t.get("Partidas_Proyecto"), proyecto).to_dict(orient="records")}
+    for n, r in x.to_dict(orient="index").items():
+        item = _dato(r.get("Codigo_Partida")); p = part.get(item, {})
+        sub = _dato(r.get("Subfase")) or _dato(p.get("Subfase"))
+        pide, est = _dia(r.get("Fecha_Compromiso")), estado_restriccion(r.get("Estado"))
+        lev = _dia(r.get("Fecha_Levantamiento")) if est in ("Levantada", "Por confirmar") else None
+        dias = (pide - corte).days if pide else None
+        if est == "Levantada": sit = "Levantada" if not pide or not lev else ("Levantada a tiempo" if lev <= pide else "Levantada tarde")
+        elif est != "Abierta": sit = est
+        else: sit = "Sin fecha" if dias is None else ("Vencida" if dias < 0 else ("Vence en 7 días" if dias <= 7 else "En plazo"))
+        filas.append({"_Fila": n, "Registrada": _dia(r.get("Fecha_Registro")), "Fase": _dato(r.get("Fase")), "Subfase": sub, "Item": item, "Actividad": f"{item} {nom.get(item) or _dato(r.get('Partida'))}".strip() if item else (f"{sub} {subs.get(sub, {}).get('Nombre', '')}".strip() or _dato(r.get("Partida"))),
+                      "Tipo": _dato(r.get("Tipo_Restriccion")), "Restriccion": _dato(r.get("Descripcion")), "Responsable": _dato(r.get("Responsable_Liberacion")), "Requerida": pide, "Inicio_LB": _dia(p.get("Inicio_LB")), "Estado": est, "Situacion": sit, "Dias": dias,
+                      "Levantada_El": lev, "Sustento": _dato(r.get("Sustento")), "Registrado_Por": _dato(r.get("Registrado_Por")), "Reprogramada": len(re.findall(r"fecha del \d", str(r.get("Historial") or "")))})
+    orden = {"Por confirmar": 0, "Vencida": 1, "Vence en 7 días": 2, "En plazo": 3, "Sin fecha": 4}
+    return pd.DataFrame(sorted(filas, key=lambda f: (orden.get(f["Situacion"], 5), f["Requerida"] or date.max, f["_Fila"])))
+
+def kpi_restricciones(r):
+    """A tiempo: de las que ya debían estar libres, o ya se levantaron, cuántas se levantaron hasta su fecha."""
+    if r is None or r.empty: return {"Abiertas": 0, "Vencidas": 0, "Por_Vencer": 0, "Por_Confirmar": 0, "Levantadas": 0, "A_Tiempo_Pct": None}
+    s = r["Situacion"].value_counts(); n = lambda *k: int(sum(s.get(x, 0) for x in k))
+    debidas = n("Levantada a tiempo", "Levantada tarde", "Vencida")
+    return {"Abiertas": int(r["Estado"].isin(ABIERTAS).sum()), "Vencidas": n("Vencida"), "Por_Vencer": n("Vence en 7 días"), "Por_Confirmar": n("Por confirmar"), "Levantadas": int((r["Estado"] == "Levantada").sum()), "A_Tiempo_Pct": round(n("Levantada a tiempo") / debidas * 100, 1) if debidas else None}
+
+def restricciones_semanas(r, corte=None):
+    """Por semana, lo acumulado: cuántas restricciones se habían registrado y cuántas ya se habían levantado."""
+    corte = corte or hoy()
+    if r is None or r.empty: return pd.DataFrame()
+    v = r[(r["Estado"] != "Anulada") & r["Registrada"].notna()]
+    if v.empty: return pd.DataFrame()
+    lev = [l or g for l, g, e in zip(v["Levantada_El"], v["Registrada"], v["Estado"]) if e == "Levantada"]
+    f, fin, filas = domingo(min(v["Registrada"])), domingo(corte), []
+    while f <= fin:
+        a, b = sum(x <= f for x in v["Registrada"]), sum(x <= f for x in lev)
+        filas.append({"Semana_al": f, "Registradas": a, "Levantadas": b, "Abiertas": a - b}); f += timedelta(days=7)
+    return pd.DataFrame(filas)
+
+def reunion_semana(t, proyecto, fecha):
+    """La reunión de restricciones ya guardada en la semana de esa fecha: {Fecha, Email, Motivo}; None si falta."""
+    x, lunes = del_proyecto(t.get("Cumplimiento_Reportes"), proyecto), fecha - timedelta(days=fecha.weekday())
+    if x.empty: return None
+    f = [{**r, "Fecha": _dia(r.get("Fecha"))} for r in x.to_dict(orient="records") if str(r.get("Motivo", "")).startswith(REUNION)]
+    return max((r for r in f if r["Fecha"] and lunes <= r["Fecha"] <= lunes + timedelta(days=6)), key=lambda r: r["Fecha"], default=None)
+
+def responsables(t, proyecto, otros=()):
+    """A quién se le puede encargar una restricción: el personal de la obra, sus SC, los que ya tuvieron una y los que se acaban de agregar."""
+    obra, x = str(proyecto).strip().lower(), {}
+    r = del_proyecto(t.get("Restricciones_Produccion"), proyecto)
+    gente = [u["nombre"] for u in usuarios(t.get("Usuarios_Roles")) if u["proyecto"].strip().lower() in (obra, "portafolio", "todas", "todos", "todas las obras")]
+    for v in gente + subcontratistas(t, proyecto) + ([] if r.empty else list(columna(r, "Responsable_Liberacion"))) + list(otros):
+        if _dato(v): x.setdefault(norm(_dato(v)), _dato(v))
+    return sorted(x.values(), key=norm)
+
+def armar_reunion(t, proyecto, fecha, filas, usuario):
+    """Lee la tabla de la reunión: las filas sin _Fila son restricciones nuevas; las demás se comparan con lo guardado (_Estado es el que tenían al abrir la tabla).
+    Devuelve (nuevas, cambios, errores, avisos); los cambios van tal cual a cambiar_registros."""
+    subs, nom = subfases(t, proyecto), nombres_partidas(t, proyecto)
+    part = {str(r["Item"]).strip(): r for r in del_proyecto(t.get("Partidas_Proyecto"), proyecto).to_dict(orient="records")}
+    crudo = del_proyecto(t.get("Restricciones_Produccion"), proyecto).to_dict(orient="index")
+    r0 = restricciones(t, proyecto); antes = {} if r0.empty else {r["_Fila"]: r for r in r0.to_dict(orient="records")}
+    abiertas = {(norm(limpiar_elemento(r["Restriccion"])), r["Subfase"]) for r in antes.values() if r["Estado"] in ABIERTAS}
+    nuevas, cambios, errores, avisos = [], [], [], []
+    for n, f in enumerate(filas, 1):
+        fila = None if f.get("_Fila") is None or f["_Fila"] != f["_Fila"] else int(f["_Fila"])
+        x = {c: (_dia if c in ("Requerida", "Levantada_El") else _dato)(f.get(c)) for c in COL_RESTRICCION}
+        if fila is None and not any(x[c] for c in ("Restriccion", "Item", "Subfase", "Responsable", "Requerida")): continue
+        v = antes.get(fila)
+        if fila is not None and (v is None or (_dato(f.get("_Estado")) or v["Estado"]) != v["Estado"]): errores.append(f"«{x['Restriccion'][:60]}»: otra persona ya la cambió. Pulsa «Actualizar Datos»; lo nuevo que escribiste no se pierde."); continue
+        if v: v = {**v, **{c: _dia(v[c]) for c in ("Requerida", "Levantada_El", "Registrada")}}
+        x["Estado"] = x["Estado"] or "Abierta"
+        if v is None or x["Restriccion"] != v["Restriccion"]: x["Restriccion"] = limpiar_elemento(x["Restriccion"])
+        que = f"«{x['Restriccion'][:60]}»" if x["Restriccion"] else f"Fila {n}"
+        # Con partida, la subfase es la de su partida.
+        de_part = _dato(part.get(x["Item"], {}).get("Subfase"))
+        if de_part and x["Subfase"] != de_part:
+            if x["Subfase"] and (v is None or x["Subfase"] != v["Subfase"]): avisos.append(f"{que}: su partida es de la subfase {de_part} y queda en ella.")
+            x["Subfase"] = de_part
+        if v and x["Estado"] == "Abierta" and v["Estado"] != "Abierta": x["Levantada_El"] = None
+        if x["Estado"] == "Levantada": x["Levantada_El"] = x["Levantada_El"] or fecha
+        dif = [c for c in COL_RESTRICCION if v is None or x[c] != v[c]]
+        if not dif: continue
+        falta = [n_ for c, n_ in (("Restriccion", "la descripción"), ("Subfase", "la subfase o la partida"), ("Tipo", "el tipo"), ("Responsable", "el responsable"), ("Requerida", "la fecha en que debe estar libre")) if not x[c] and x["Estado"] != "Anulada" and (v is None or v[c]) and (c != "Subfase" or subs)]  # una obra por iniciar todavía no tiene subfases
+        if falta: errores.append(f"{que}: falta {', '.join(falta)}."); continue
+        if v is None and (norm(x["Restriccion"]), x["Subfase"]) in abiertas: errores.append(f"{que}: ya está abierta en la tabla. No la repitas; actualiza su fila."); continue
+        if x["Levantada_El"]:
+            if x["Estado"] in ("Abierta", "Anulada"): errores.append(f"{que}: tiene fecha de levantamiento pero sigue como {x['Estado']}. Cambia el estado o borra la fecha."); continue
+            if x["Levantada_El"] > hoy(): errores.append(f"{que}: la fecha de levantamiento todavía no llega."); continue
+            if v and v["Registrada"] and x["Levantada_El"] < v["Registrada"]: errores.append(f"{que}: figura levantada antes de registrarse ({v['Registrada']:%d/%m/%Y})."); continue
+        ini = _dia(part.get(x["Item"], {}).get("Inicio_LB"))
+        if x["Estado"] == "Abierta" and ini and x["Requerida"] and hoy() <= ini < x["Requerida"] and (v is None or {"Requerida", "Item"} & set(dif)): avisos.append(f"{que}: su partida empieza el {ini:%d/%m/%Y} según la línea base y quedaría libre recién el {x['Requerida']:%d/%m/%Y}.")
+        fila_hoja = {COL_RESTRICCION[c]: "" if x[c] is None else str(x[c]) for c in dif}
+        if {"Item", "Subfase"} & set(dif): fila_hoja.update({"Partida": nom.get(x["Item"], ""), "Fase": subs.get(x["Subfase"], {}).get("Fase", "")})
+        if v is None:
+            abiertas.add((norm(x["Restriccion"]), x["Subfase"]))
+            nuevas.append({**fila_hoja, "Fecha_Registro": str(fecha), "Proyecto": proyecto, "Registrado_Por": usuario, "Historial": sumar_historial({}, "Registrada" if x["Estado"] == "Abierta" else "Registrada ya levantada", usuario)})
+            continue
+        pasos = {"Levantada": "Levantada", "Anulada": "Anulada", "Por confirmar": "Por confirmar", "Abierta": "Devuelta: sigue abierta" if v["Estado"] == "Por confirmar" else "Reabierta"}
+        hecho = [pasos[x["Estado"]]] if "Estado" in dif else []
+        if "Requerida" in dif: hecho.append(f"fecha del {v['Requerida']:%d/%m/%Y} al {x['Requerida']:%d/%m/%Y}" if v["Requerida"] and x["Requerida"] else "fecha puesta")
+        if "Responsable" in dif: hecho.append(f"responsable de {v['Responsable'] or 'nadie'} a {x['Responsable'] or 'nadie'}")
+        cambios.append(({**crudo[fila], "_Fila": fila}, {**fila_hoja, "Historial": sumar_historial(crudo[fila], "; ".join(hecho) or "Corregida", usuario)}))
+    return nuevas, cambios, errores, avisos
+
+def a_mi_cargo(t, nombre):
+    """Las restricciones abiertas que esa persona debe levantar, en todas sus obras: [(registro de la hoja, fila de restricciones)]."""
+    x, out = t.get("Restricciones_Produccion"), []
+    if x is None or x.empty or not _dato(nombre): return out
+    for obra in dict.fromkeys(columna(x, "Proyecto").astype(str).str.strip()):
+        r = restricciones(t, obra)
+        for f in ([] if r.empty else r.to_dict(orient="records")):
+            if f["Estado"] in ABIERTAS and norm(f["Responsable"]) == norm(nombre): out.append(({**x.loc[f["_Fila"]].to_dict(), "_Fila": f["_Fila"]}, {**f, "Proyecto": obra}))
+    return out
+
+def levantar(registro, fecha, como, usuario, directo):
+    """Lo que cambia cuando el responsable avisa que ya levantó su restricción. Si no lleva la reunión, queda por confirmar en ella."""
+    return {"Estado": "Levantada" if directo else "Por confirmar", "Fecha_Levantamiento": str(fecha), "Sustento": _t(como), "Historial": sumar_historial(registro, "Levantada" if directo else "Avisó que la levantó", usuario, _t(como))}
 
 def tabla_stock(t, proyecto=None):
     """Existencia por obra y material: el conteo registrado más los movimientos aprobados después."""
@@ -723,10 +1091,11 @@ def ratios_hh(t, proyecto):
 def es_casa(v): return any(x in norm(v) for x in ("casa", "house"))
 
 def _metrados(t, proyecto):
-    """Avance aprobado como (fecha, partida, metrado, quién). Quién lo ejecutó se elige en el reporte de avance: True in house, False subcontrato, None sin indicar."""
+    """Avance aprobado como (fecha, partida, metrado, quién). En las partidas con etapas el metrado va multiplicado por el peso de la suya, porque el ratio de HH es de la partida completa. Quién lo ejecutó se elige en el reporte de avance: True in house, False subcontrato, None sin indicar."""
     rs = solo_aprobados(del_proyecto(t.get("RS_Campo"), proyecto))
     if rs.empty: return []
-    return [(f, i, m, es_casa(e) if str(e or "").strip() else None) for f, i, m, e in zip(columna(rs, "Fecha").map(a_fecha), columna(rs, "Codigo_Partida").astype(str).str.strip(), cnum(rs, "Metrado_Real"), columna(rs, "Ejecuta").fillna("")) if f and m > 0]
+    et = etapas_partida(t, proyecto)
+    return [(f, i, m * w, es_casa(e) if str(e or "").strip() else None) for f, i, m, e, w in ((f, i, m, e, peso_registro(et, i, k)) for f, i, m, e, k in zip(columna(rs, "Fecha").map(a_fecha), columna(rs, "Codigo_Partida").astype(str).str.strip(), cnum(rs, "Metrado_Real"), columna(rs, "Ejecuta").fillna(""), clave_etapas(rs))) if f and m * w > 0]
 
 def ip_referencia(partida, unidad):
     n, u = norm(partida), norm(str(unidad).replace("²", "2").replace("³", "3"))
@@ -1250,19 +1619,19 @@ def construir_tablero(t, corte=None, actualizado=None):
             total_part = float(part["Tot"].sum())
             info = {str(i): (f, m, v) for i, f, m, v in zip(part["Item"], part["Fase"], part["Met"], part["Tot"])}
             if not rs.empty and total_part > 0:
-                rs["_f"], rs["_m"], rs["_i"] = columna(rs, "Fecha").map(a_fecha), cnum(rs, "Metrado_Real"), columna(rs, "Codigo_Partida").astype(str).str.strip()
+                rs["_f"], rs["_m"], rs["_i"], rs["_k"], et = columna(rs, "Fecha").map(a_fecha), cnum(rs, "Metrado_Real"), columna(rs, "Codigo_Partida").astype(str).str.strip(), clave_etapas(rs), etapas_partida(t, nombre)
                 rv = rs[rs["_i"].isin(info) & rs["_f"].notna()].sort_values("_f")
                 rv = rv[rv["_f"] <= corte]
                 hecho, gan_fase = {}, {}
-                for i, f, m in zip(rv["_i"], rv["_f"], rv["_m"]):
+                for i, f, m, k in zip(rv["_i"], rv["_f"], rv["_m"], rv["_k"]):
                     fase, met, tot = info[i]
                     if met <= 0: continue
-                    antes = min(1.0, hecho.get(i, 0.0) / met); hecho[i] = hecho.get(i, 0.0) + m
-                    g = (min(1.0, hecho[i] / met) - antes) * tot
+                    h = hecho.setdefault(i, {}); antes = hecho_partida(et.get(i), met, h); h[k] = h.get(k, 0.0) + m
+                    g = (hecho_partida(et.get(i), met, h) - antes) * tot
                     gan_fase[fase] = gan_fase.get(fase, 0.0) + g; ganado_dia[f] = ganado_dia.get(f, 0.0) + g
                 if len(rv):
                     avance = sum(gan_fase.values()) / total_part
-                    hecho_item = {i: min(1.0, x / info[i][1]) for i, x in hecho.items()}
+                    hecho_item = {i: hecho_partida(et.get(i), info[i][1], h) for i, h in hecho.items()}
                     tot_fase = part.groupby("Fase")["Tot"].sum().to_dict()
                     av_fase = {f: gan_fase.get(f, 0.0) / v for f, v in tot_fase.items() if v > 0}
                 sin_codigo = int((~rs["_i"].isin(info)).sum())
@@ -1489,7 +1858,7 @@ def tareas_del_dia(t, momento=None):
     cumpl = t.get("Cumplimiento_Reportes")
     declarados = set()
     if cumpl is not None and not cumpl.empty:
-        declarados = {(a_fecha(f), str(e).strip().lower(), str(c).strip().upper()) for f, e, c in zip(columna(cumpl, "Fecha"), columna(cumpl, "Email"), columna(cumpl, "Codigo"))}
+        declarados = {(a_fecha(f), str(e).strip().lower(), str(c).strip().upper(), str(p).strip().lower(), str(m).startswith(REUNION)) for f, e, c, p, m in zip(*(columna(cumpl, k) for k in ("Fecha", "Email", "Codigo", "Proyecto", "Motivo")))}
     regs = {}
     for h in set(list(VALIDADOR) + ["Restricciones_Produccion"]):
         x = t.get(h)
@@ -1505,11 +1874,10 @@ def tareas_del_dia(t, momento=None):
             if not (rol_en(u["rol"], c["Rol_Responsable"]) or cod == "COR" or (cod == "VAL" and funcion(u["rol"]) in NIVEL)): continue
             alcance = u["proyecto"].lower() if u["proyecto"].lower() in proy else None
             if alcance and cod in ("RS", "TH", "KX", "RES") and re.search(r"iniciar|termin|cerrad|suspend|paraliz", proy[alcance]["estado"].lower()): continue
-            detalle = ""
+            detalle, desde = "", lunes if norm(c["Frecuencia"]) == "semanal" else fecha
             if cod in HOJA_REPORTE:
-                desde = lunes if norm(c["Frecuencia"]) == "semanal" else fecha
-                # El avance y el tareo del día son de la obra: basta que alguien de ella los registre.
-                ok = any(f and desde <= f <= fecha and (e == u["email"] or (alcance and cod in ("RS", "TH"))) and (not alcance or p == alcance) for f, e, p, _ in regs[HOJA_REPORTE[cod][0]])
+                # El avance, el tareo y las restricciones son de la obra: basta que alguien de ella los registre.
+                ok = any(f and desde <= f <= fecha and (e == u["email"] or (alcance and cod in ("RS", "TH", "RES"))) and (not alcance or p == alcance) for f, e, p, _ in regs[HOJA_REPORTE[cod][0]])
             elif cod in ("VAL", "COR"):
                 n = 0
                 for h in VALIDADOR:
@@ -1525,7 +1893,10 @@ def tareas_del_dia(t, momento=None):
                 ok = x is not None and not x.empty and any(f and (f.year, f.month) == (fin.year, fin.month) for f in columna(x, "Cierre").map(a_fecha))
                 detalle = f"Cierre de {fin:%m/%Y}"
             else: ok = False
-            if not ok and cod not in ("VAL", "COR") and (fecha, u["email"], cod) in declarados: ok, detalle = True, "Declaró sin actividad"
+            if not ok and cod not in ("VAL", "COR"):
+                # Lo semanal vale cualquier día de la semana, y la reunión de restricciones vale para toda la obra.
+                decl = [r for f, e, k, p, r in declarados if k == cod and f and desde <= f <= fecha and (e == u["email"] or (r and alcance and p == alcance))]
+                if decl: ok, detalle = True, "Reunión de la semana hecha" if any(decl) else "Declaró sin actividad"
             lim = hora_limite(c, fecha)
             resta = int((lim - momento).total_seconds() // 60)
             estado = "Cumplido" if ok else ("Vencido" if resta < 0 else ("Por vencer" if resta <= num(c["Aviso_Min"], 60) else "Pendiente"))

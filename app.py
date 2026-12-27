@@ -27,8 +27,8 @@ HOJAS_REQUERIDAS = {
     "Maestro_Proyectos": ["ID_Proyecto", "Nombre_Proyecto", "Prefijo", "Ubicacion", "Estado", "Inicio", "Fin"],
     "Usuarios_Roles": ["Email", "Nombre", "Rol", "Proyecto_Asignado", "Contraseña", "Celular"],
     "Insumos_Proyecto": ["Proyecto", "Fase", "Codigo", "Material", "Categoria", "Unidad", "Metrado", "Ppto_Unitario_Base", "Ppto_Base", "Meta_Unidad", "Meta_Total", "Stock_Minimo", "Registrado_Por", "Fecha_Carga", "Suministra", "Compra_Plan"],
-    "RS_Campo": ["Fecha", "Semana", "Proyecto", "Fase", "Frente", "Piso_Sector", "Partida", "Unidad", "Metrado_Plan", "Metrado_Real", "Avance_Plan", "Avance_Real", "Cumplio", "Causa", "Cuadrilla", "Responsable", "Comentario", "Registrado_Por", "Codigo_Partida"] + D.COLS_REGISTRO + ["Ejecuta", "Subfase"],
-    "Restricciones_Produccion": ["Fecha_Registro", "Proyecto", "Fase", "Frente", "Partida", "Tipo_Restriccion", "Descripcion", "Responsable_Liberacion", "Fecha_Compromiso", "Estado", "Impacto_Dias", "Registrado_Por", "Id_Registro", "Subfase"],
+    "RS_Campo": ["Fecha", "Semana", "Proyecto", "Fase", "Frente", "Piso_Sector", "Partida", "Unidad", "Metrado_Plan", "Metrado_Real", "Avance_Plan", "Avance_Real", "Cumplio", "Causa", "Cuadrilla", "Responsable", "Comentario", "Registrado_Por", "Codigo_Partida"] + D.COLS_REGISTRO + ["Ejecuta", "Subfase", "Subcontratista", "Etapa"],
+    "Restricciones_Produccion": ["Fecha_Registro", "Proyecto", "Fase", "Frente", "Partida", "Tipo_Restriccion", "Descripcion", "Responsable_Liberacion", "Fecha_Compromiso", "Estado", "Impacto_Dias", "Registrado_Por", "Id_Registro", "Subfase", "Codigo_Partida", "Fecha_Levantamiento", "Sustento", "Historial"],
     "TH_Tareo": ["Fecha", "Proyecto", "Fase", "Frente", "Categoria", "HH_Plan", "HH_Real", "Costo_HH", "Comentario", "Registrado_Por"] + D.COLS_REGISTRO + ["Codigo_Partida", "Partida", "Unidad", "HH_Extra", "Trabajadores", "Detalle", "Subfase"],
     "CS_Compras": ["Fecha", "Proyecto", "Fase", "Codigo_Req", "Descripcion", "Categoria", "Cantidad", "Unidad", "Monto_Presupuestado", "Monto_Real", "Estado", "Proveedor", "Registrado_Por", "Comentario", "Compra_Plan", "Recurso", "Destino"] + D.COLS_REGISTRO + ["Subfase"],
     "Inventario_Stock": ["Codigo", "Material", "Categoria", "Fase", "Unidad", "Stock_Actual", "Stock_Minimo", "Costo_Unitario", "Ubicacion", "Ultima_Actualizacion", "Estado", "Proyecto"],
@@ -47,9 +47,9 @@ ROLES_CAMPO = ["produccion", "capataz"]
 # Pantallas de cada función sin menú propio. La primera es la de inicio.
 P_CAMPO, P_ALMACEN = "CAMPO Y PRODUCCION", "ALMACEN Y LOGISTICA"
 MENU_ROL = {
-    "proyectos": {P_CAMPO: [("📊 Panel de Producción (Inicio)", "prod_panel"), ("🏗️ Avance por Fase / Partidas", "prod_avance"), ("⚠️ Restricciones", "prod_restricciones")]},
+    "proyectos": {P_CAMPO: [("📊 Panel de Producción (Inicio)", "prod_panel"), ("📈 Avance y SPI", "prod_avance"), ("⚠️ Restricciones", "prod_restricciones")]},
     "ssoma": {P_CAMPO: [("📊 Panel de Producción (Inicio)", "prod_panel"), ("⚠️ Restricciones", "prod_restricciones")]},
-    "oficina_tecnica": {P_CAMPO: [("📊 Panel de Producción (Inicio)", "prod_panel"), ("🏗️ Avance por Fase / Partidas", "prod_avance"), ("⚠️ Restricciones", "prod_restricciones"), ("📐 Productividad (ISP)", "prod_isp"), ("🧱 Control de concreto", "prod_concreto"), ("👷 Personal y planilla", "plan_personal"), ("📑 Reportes de Campo", "prod_reportes")],
+    "oficina_tecnica": {P_CAMPO: [("📊 Panel de Producción (Inicio)", "prod_panel"), ("📈 Avance y SPI", "prod_avance"), ("⚠️ Restricciones", "prod_restricciones"), ("📐 Productividad (ISP)", "prod_isp"), ("🧱 Control de concreto", "prod_concreto"), ("👷 Personal y planilla", "plan_personal"), ("📑 Reportes de Campo", "prod_reportes")],
                         "COSTO": [("📈 Resultado Operativo (RO)", "ro_obra")],
                         P_ALMACEN: [("📊 Panel Logística", "log_panel"), ("📦 Inventario y Stock", "log_stock"), ("📑 Reportes y Exportación", "log_reportes")]},
     "administracion": {"PERSONAL Y COMPRAS": [("👷 Personal y planilla (Inicio)", "plan_personal"), ("⏱️ Tareo faseado (TH)", "plan_th"), ("📝 Requerimientos y Compras", "log_compras"), ("🔄 Ingresos y salidas", "log_kardex"), ("✅ Recepción y Calidad", "log_recepcion")]},
@@ -61,7 +61,7 @@ UNIDADES = ["m2", "m3", "ml", "und", "kg", "tn", "bol", "gln", "glb", "pto", "me
 
 # Registros que pasan por validación: nombre, columnas que se muestran y campos que el autor puede corregir.
 VALIDABLES = {
-    "RS_Campo": ("📝 Avance (RS)", ["Fecha", "Proyecto", "Subfase", "Partida", "Ejecuta", "Metrado_Real", "Unidad", "Metrado_Plan", "Cumplio", "Causa", "Frente", "Avance_Real", "Registrado_Por"], ["Metrado_Plan", "Metrado_Real", "Ejecuta", "Causa", "Comentario"]),
+    "RS_Campo": ("📝 Avance (RS)", ["Fecha", "Proyecto", "Codigo_Partida", "Partida", "Etapa", "Metrado_Real", "Unidad", "Ejecuta", "Subcontratista", "Al_Aprobar", "Piso_Sector", "Subfase", "Metrado_Plan", "Cumplio", "Causa", "Registrado_Por"], ["Etapa", "Metrado_Plan", "Metrado_Real", "Ejecuta", "Subcontratista", "Piso_Sector", "Causa", "Comentario"]),
     "TH_Tareo": ("⏱️ Tareo (TH)", ["Fecha", "Proyecto", "Subfase", "Codigo_Partida", "Partida", "HH_Real", "HH_Extra", "Obreros", "Comentario", "Registrado_Por"], ["HH_Real", "Comentario"]),
     "Concreto_Vaciados": ("🧱 Concreto", ["Fecha", "Proyecto", "Etapa", "Elemento", "M3_Teorico", "M3_Recibido", "Material", "Guias", "Subfase", "Partida", "Comentario", "Registrado_Por"], ["Elemento", "M3_Teorico", "M3_Recibido", "Guias", "Comentario"]),
     "CS_Compras": ("🧾 Compras", ["Fecha", "Proyecto", "Fase", "Subfase", "Codigo_Req", "Descripcion", "Cantidad", "Unidad", "Monto_Presupuestado", "Monto_Real", "Estado", "Proveedor", "Registrado_Por"], ["Cantidad", "Monto_Real", "Proveedor", "Comentario"]),
@@ -70,9 +70,14 @@ VALIDABLES = {
     "Planilla_Semanal": ("👷 Planilla", ["Fecha", "Proyecto", "Tipo", "Trabajador", "Categoria", "Fase", "Trabajadores", "HH_Pagadas", "Costo_Total", "Fecha_Pago", "Estado", "Registrado_Por"], ["Trabajadores", "HH_Pagadas", "Costo_Total", "Comentario"]),
     "Flujo_Movimientos": ("💵 Caja", ["Fecha", "Proyecto", "Tipo", "Concepto", "Monto", "Documento", "Comentario", "Registrado_Por"], ["Monto", "Documento", "Comentario"]),
 }
+HOJAS_RESTRICCION = ("Restricciones_Produccion", "Meta_Subfase", "Partidas_Proyecto", "Contratos_SC", "RS_Campo", "Usuarios_Roles", "Cumplimiento_Reportes")
+ICONO_REST = {"Por confirmar": "🟣", "Vencida": "🔴", "Vence en 7 días": "🟠", "En plazo": "🔵", "Sin fecha": "⚪", "Anulada": "⚫"}
 NOMBRES_CONCRETO = {"M3_Teorico": "m³ plano", "M3_Recibido": "m³ mixers", "M3_Reusado": "m³ aprovechado"}
 NOMBRES_VACIADOS = {**NOMBRES_CONCRETO, "Material": "Resistencia", "Desperdicio": "Desperdicio (m³)", "Desperdicio_Pct": "Desperdicio (%)", "Ppto_Pct": "Presupuestado (%)", "Precio": "Precio (S/ por m³)", "Origen_Precio": "Origen del precio", "Costo": "Costo (S/)", "Perdida": "Costo del desperdicio (S/)", "Guias": "Guías", "Estado_Validacion": "Validación", "Comentario": "Causa de la diferencia",
                     "Dia_Pct": "Desperdicio del día (%)", "Acum_Pct": "Desperdicio acumulado (%)"}
+NOMBRES_RS = {"Codigo_Partida": "Ítem", "Metrado_Real": "Ejecutado", "Unidad": "Und", "Ejecuta": "In house o SC", "Subcontratista": "Nombre del SC", "Estado_Validacion": "Estado", "Piso_Sector": "Elemento o sector", "Metrado_Plan": "Programado", "Cumplio": "Cumplió", "Comentario_Validacion": "Observación", "Registrado_Por": "Registró", "Al_Aprobar": "Avance al aprobar (%)"}
+NOMBRES_AVANCE = {"Avance_Real": "Avance (%)", "Avance_Plan": "Plan (%)", "Meta": "Presupuesto (S/)", "Valor_Plan": "Planificado (S/)", "Valor_Ganado": "Ganado (S/)", "PU_Meta": "P.U. (S/)", "Unidad": "Und", "Aprobado": "Ejecutado", "Por_Validar": "Por validar", "Plan_Pct": "Plan (%)", "Real_Pct": "Avance (%)"}
+CONTRASTE_AVISO = {"Falta el vaciado": "no hay vaciados de esta partida ese día en Control de concreto.", "No coincide": "el avance del día suma {Registrado:,.2f} m³ y el volumen teórico de sus vaciados, {Teorico:,.2f} m³. Revisa cuál es el correcto."}
 CAMPOS_NUMERICOS = ["Metrado_Plan", "Metrado_Real", "HH_Plan", "HH_Real", "Costo_HH", "Cantidad", "Monto_Real", "Costo_Unitario", "Cant_Recibida", "M3_Teorico", "M3_Recibido", "M3_Reusado", "Trabajadores", "HH_Pagadas", "Costo_Total", "Monto"]
 # Lo que se elige en el reporte de avance: solo lo marcado in house da HH ganadas en el ISP.
 EJECUTA = {"Subcontrato": "Subcontratista (SC)", "In house": "In house (personal de casa)"}
@@ -107,6 +112,8 @@ def local_css():
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
         *, *::before, *::after { box-sizing: border-box !important; }
         html, body, [class*="css"] { font-family: 'Inter', sans-serif !important; }
+        /* La misma paleta clara del tablero ejecutivo. Para cambiar el aspecto de toda la app se cambia aquí, en COLORES y en .streamlit/config.toml */
+        :root { --fondo: #f3f6f6; --tarjeta: #ffffff; --linea: #dde3e5; --texto: #1d2327; --suave: #5f6b72; --pista: #e6ebec; --marca: #0d3b45; --acento: #0f766e; --acento-suave: #e3f1ef; }
 
         header[data-testid="stHeader"] {
             display: block !important;
@@ -131,11 +138,11 @@ def local_css():
             top: 14px !important;
             left: 14px !important;
             z-index: 9999999 !important;
-            background: linear-gradient(180deg, #0b84f3 0%, #006ee0 100%) !important;
-            border: 1px solid rgba(255,255,255,0.45) !important;
+            background: var(--marca) !important;
+            border: 1px solid var(--marca) !important;
             border-radius: 9px !important;
             padding: 6px 12px !important;
-            box-shadow: 0 4px 14px rgba(0,0,0,0.45) !important;
+            box-shadow: 0 2px 8px rgba(13,59,69,0.18) !important;
             cursor: pointer !important;
         }
         [data-testid="stSidebarCollapsedControl"] button,
@@ -145,10 +152,10 @@ def local_css():
             border: none !important; padding: 0 !important; margin: 0 !important;
             display: flex !important; align-items: center !important; justify-content: center !important;
         }
-        [data-testid="stSidebarCollapsedControl"] svg,
-        [data-testid="collapsedControl"] svg,
-        [data-testid="stExpandSidebarButton"] svg {
-            fill: #ffffff !important; color: #ffffff !important; width: 18px !important; height: 18px !important;
+        [data-testid="stSidebarCollapsedControl"] svg, [data-testid="stSidebarCollapsedControl"] span,
+        [data-testid="collapsedControl"] svg, [data-testid="collapsedControl"] span,
+        [data-testid="stExpandSidebarButton"] svg, [data-testid="stExpandSidebarButton"] span {
+            fill: #ffffff !important; color: #ffffff !important;
         }
         [data-testid="stSidebarCollapsedControl"]::after,
         [data-testid="collapsedControl"]::after,
@@ -156,31 +163,17 @@ def local_css():
             content: "Menú"; color: #ffffff !important; font-size: 13px !important; font-weight: 700 !important; margin-left: 6px !important;
         }
 
-        [data-testid="stAppViewContainer"] {
-            background: radial-gradient(circle at 50% 25%, #17458f 0%, #0d2b61 55%, #091d42 100%) !important;
-            color: #f8fafc !important;
-        }
-        [data-testid="stAppViewContainer"]::before {
-            content: ""; position: fixed; inset: 0;
-            background-image: linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px);
-            background-size: 64px 64px;
-            mask-image: radial-gradient(circle at center, black 35%, transparent 90%);
-            pointer-events: none; z-index: 0;
-        }
+        [data-testid="stAppViewContainer"] { background: var(--fondo) !important; color: var(--texto) !important; }
         .block-container { padding: 0.8rem 1.4rem 3.5rem 1.4rem !important; max-width: 100% !important; position: relative; z-index: 1; }
         iframe { width: 100% !important; border: none; border-radius: 12px; }
 
-        [data-testid="stAppViewContainer"] .main h1, [data-testid="stAppViewContainer"] .main h2, [data-testid="stAppViewContainer"] .main h3,
-        [data-testid="stAppViewContainer"] .main h4, [data-testid="stAppViewContainer"] .main p, [data-testid="stAppViewContainer"] .main span,
-        [data-testid="stAppViewContainer"] .main label { color: #f1f5f9 !important; }
-
         [data-testid="stSidebar"] {
-            background-color: #091326 !important;
-            border-right: 1px solid rgba(255,255,255,0.10) !important;
+            background-color: var(--marca) !important;
+            border-right: 1px solid var(--linea) !important;
             width: 265px !important; min-width: 265px !important;
             visibility: visible !important;
         }
-        [data-testid="stSidebar"] * { color: #e2e8f0 !important; }
+        [data-testid="stSidebar"] * { color: #e6f0f0 !important; }
         [data-testid="stSidebar"] [data-testid="stSidebarCollapseButton"], [data-testid="stSidebar"] button[kind="header"] {
             display: flex !important; visibility: visible !important; opacity: 1 !important; color: #ffffff !important;
         }
@@ -188,76 +181,83 @@ def local_css():
             fill: #ffffff !important; color: #ffffff !important;
         }
 
-        .sb-logo-wrap { display: flex; align-items: center; padding: 2px 4px 12px 4px; border-bottom: 1px solid rgba(255,255,255,0.10); margin-bottom: 10px; }
+        .sb-logo-wrap { display: flex; align-items: center; padding: 2px 4px 12px 4px; border-bottom: 1px solid rgba(255,255,255,0.14); margin-bottom: 10px; }
         .sb-logo { height: 38px !important; width: auto !important; max-width: 150px !important; object-fit: contain !important; }
-        .sb-section-label { font-size: 10px !important; font-weight: 700 !important; letter-spacing: 1.3px !important; text-transform: uppercase !important; color: #94a3b8 !important; margin: 10px 0 4px 4px; }
+        .sb-section-label { font-size: 10px !important; font-weight: 700 !important; letter-spacing: 1.3px !important; text-transform: uppercase !important; color: #a9c4c7 !important; margin: 10px 0 4px 4px; }
         .sb-pills { display: flex; gap: 6px; margin: 4px 0 10px 0; }
-        .sb-pill { flex: 1; text-align: center; font-size: 10.5px !important; font-weight: 700 !important; padding: 4px 6px; border-radius: 6px; background: rgba(255,255,255,0.06); color: #94a3b8 !important; border: 1px solid rgba(255,255,255,0.12); }
-        .sb-pill.active { background: #0284c7 !important; color: #ffffff !important; border-color: #38bdf8 !important; }
-        .sb-user-card { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); border-radius: 9px; padding: 8px 10px; margin-bottom: 8px; }
+        .sb-pill { flex: 1; text-align: center; font-size: 10.5px !important; font-weight: 700 !important; padding: 4px 6px; border-radius: 6px; background: rgba(255,255,255,0.07); color: #a9c4c7 !important; border: 1px solid rgba(255,255,255,0.14); }
+        .sb-pill.active { background: var(--acento) !important; color: #ffffff !important; border-color: #51d6c5 !important; }
+        .sb-user-card { background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.14); border-radius: 9px; padding: 8px 10px; margin-bottom: 8px; }
         .sb-user-name { font-size: 12.5px; font-weight: 700; color: #ffffff !important; }
-        .sb-user-role { font-size: 10.5px; color: #94a3b8 !important; }
+        .sb-user-role { font-size: 10.5px; color: #a9c4c7 !important; }
 
-        [data-testid="stSidebar"] div[data-baseweb="select"] > div { background-color: rgba(255,255,255,0.07) !important; border: 1px solid rgba(255,255,255,0.16) !important; border-radius: 8px !important; color: #f8fafc !important; font-size: 12px !important; font-weight: 600 !important; }
-        [data-testid="stSidebar"] label { font-size: 10.5px !important; font-weight: 600 !important; color: #94a3b8 !important; text-transform: uppercase; letter-spacing: 0.8px; }
-        [data-testid="stSidebar"] .stButton > button { width: 100% !important; background-color: rgba(255,255,255,0.06) !important; color: #e2e8f0 !important; border: 1px solid rgba(255,255,255,0.12) !important; border-radius: 7px !important; padding: 6px 10px !important; font-size: 12px !important; font-weight: 500 !important; text-align: left !important; justify-content: flex-start !important; margin-bottom: 2px !important; }
-        [data-testid="stSidebar"] .stButton > button:hover { background-color: rgba(56,189,248,0.18) !important; color: #ffffff !important; border-color: #38bdf8 !important; }
-        [data-testid="stSidebar"] button[kind="primary"] { background: linear-gradient(180deg, #0b84f3 0%, #006ee0 100%) !important; color: #ffffff !important; border-color: #38bdf8 !important; font-weight: 700 !important; }
+        [data-testid="stSidebar"] div[data-baseweb="select"] > div { background-color: rgba(255,255,255,0.09) !important; border: 1px solid rgba(255,255,255,0.20) !important; border-radius: 8px !important; color: #ffffff !important; font-size: 12px !important; font-weight: 600 !important; }
+        [data-testid="stSidebar"] input { color: #ffffff !important; -webkit-text-fill-color: #ffffff !important; }
+        [data-testid="stSidebar"] div[data-baseweb="select"] svg { fill: #e6f0f0 !important; }
+        [data-testid="stSidebar"] label { font-size: 10.5px !important; font-weight: 600 !important; color: #a9c4c7 !important; text-transform: uppercase; letter-spacing: 0.8px; }
+        [data-testid="stSidebar"] .stButton > button { width: 100% !important; background-color: rgba(255,255,255,0.07) !important; color: #e6f0f0 !important; border: 1px solid rgba(255,255,255,0.14) !important; border-radius: 7px !important; padding: 6px 10px !important; font-size: 12px !important; font-weight: 500 !important; text-align: left !important; justify-content: flex-start !important; margin-bottom: 2px !important; }
+        [data-testid="stSidebar"] .stButton > button:hover { background-color: rgba(81,214,197,0.20) !important; color: #ffffff !important; border-color: #51d6c5 !important; }
+        [data-testid="stSidebar"] button[kind="primary"] { background: var(--acento) !important; color: #ffffff !important; border-color: #51d6c5 !important; font-weight: 700 !important; }
         [data-testid="stSidebar"] div[data-testid="stExpander"] details { background-color: transparent !important; border: none !important; box-shadow: none !important; }
-        [data-testid="stSidebar"] div[data-testid="stExpander"] summary { background-color: transparent !important; color: #94a3b8 !important; border: none !important; font-size: 10.5px !important; font-weight: 700 !important; letter-spacing: 1.1px !important; text-transform: uppercase !important; padding: 4px 2px !important; }
+        [data-testid="stSidebar"] div[data-testid="stExpander"] summary { background-color: transparent !important; color: #a9c4c7 !important; border: none !important; font-size: 10.5px !important; font-weight: 700 !important; letter-spacing: 1.1px !important; text-transform: uppercase !important; padding: 4px 2px !important; }
 
-        .app-topbar { background: rgba(8,19,38,0.92); color: #ffffff; border: 1px solid rgba(255,255,255,0.14); border-radius: 10px; padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; box-shadow: 0 6px 20px rgba(0,0,0,0.28); }
+        .app-topbar { background: var(--tarjeta); color: var(--texto); border: 1px solid var(--linea); border-radius: 10px; padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; box-shadow: 0 1px 3px rgba(13,59,69,0.06); }
         .app-topbar-left { display: flex; align-items: center; gap: 12px; }
-        .app-module-pill { background: #0b84f3; color: #ffffff; font-size: 10.5px; font-weight: 700; padding: 3px 9px; border-radius: 5px; text-transform: uppercase; }
-        .app-tab-active { color: #ffffff; font-size: 12px; font-weight: 700; border-bottom: 2px solid #f59e0b; padding-bottom: 3px; }
+        .app-module-pill { background: var(--marca); color: #ffffff; font-size: 10.5px; font-weight: 700; padding: 3px 9px; border-radius: 5px; text-transform: uppercase; }
+        .app-tab-active { color: var(--texto); font-size: 12px; font-weight: 700; border-bottom: 2px solid #4fb2a3; padding-bottom: 3px; }
         .app-topbar-right { display: flex; align-items: center; gap: 10px; }
-        .app-project-chip { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); color: #f8fafc; font-size: 11.5px; font-weight: 600; padding: 4px 10px; border-radius: 6px; }
-        .app-user-chip { display: flex; align-items: center; gap: 8px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); border-radius: 8px; padding: 4px 10px 4px 5px; }
-        .app-user-avatar { width: 25px; height: 25px; border-radius: 50%; background: #0b84f3; color: #ffffff; font-size: 10.5px; font-weight: 800; display: flex; align-items: center; justify-content: center; }
+        .app-project-chip { background: var(--acento-suave); border: 1px solid #c5e2de; color: var(--marca); font-size: 11.5px; font-weight: 600; padding: 4px 10px; border-radius: 6px; }
+        .app-user-chip { display: flex; align-items: center; gap: 8px; background: var(--fondo); border: 1px solid var(--linea); border-radius: 8px; padding: 4px 10px 4px 5px; }
+        .app-user-avatar { width: 25px; height: 25px; border-radius: 50%; background: var(--acento); color: #ffffff; font-size: 10.5px; font-weight: 800; display: flex; align-items: center; justify-content: center; }
         .app-user-meta { line-height: 1.1; }
-        .app-user-meta strong { display: block; font-size: 11.5px; color: #ffffff; }
-        .app-user-meta span { font-size: 9.5px; color: #cbd5e1; text-transform: uppercase; }
+        .app-user-meta strong { display: block; font-size: 11.5px; color: var(--texto); }
+        .app-user-meta span { font-size: 9.5px; color: var(--suave); text-transform: uppercase; }
 
-        .page-strip { background: rgba(34,72,136,0.42); border: 1px solid rgba(255,255,255,0.16); border-radius: 12px; padding: 12px 18px; margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between; backdrop-filter: blur(10px); }
-        .page-breadcrumb { font-size: 11px; color: #cbd5e1; }
-        .page-breadcrumb b { color: #38bdf8; }
-        .page-title { font-size: 19px; font-weight: 800; color: #ffffff; margin: 2px 0 0 0; }
-        .page-subtitle { font-size: 12px; color: #e2e8f0; }
+        .page-strip { background: var(--acento-suave); border: 1px solid #cfe6e2; border-radius: 12px; padding: 12px 18px; margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between; }
+        .page-breadcrumb { font-size: 11px; color: #4d5b61; }
+        .page-breadcrumb b { color: var(--acento); }
+        .page-title { font-size: 19px; font-weight: 800; color: var(--marca); margin: 2px 0 0 0; }
+        .page-subtitle { font-size: 12px; color: #4d5b61; }
 
-        [data-baseweb="tab-list"] { background-color: rgba(15,38,84,0.45) !important; border: 1px solid rgba(255,255,255,0.15) !important; border-radius: 10px !important; padding: 4px 8px !important; gap: 6px !important; margin-bottom: 14px !important; }
-        [data-baseweb="tab"] { color: #cbd5e1 !important; font-weight: 600 !important; font-size: 13px !important; }
-        [data-baseweb="tab"][aria-selected="true"] { color: #ffffff !important; font-weight: 700 !important; background-color: rgba(11,132,243,0.28) !important; }
-        [data-baseweb="tab-highlight"] { background-color: #38bdf8 !important; }
-        [data-baseweb="tab-border"] { background-color: transparent !important; }
+        [data-baseweb="tab-highlight"] { background-color: var(--acento) !important; }
+        [data-testid="stMain"] [data-testid="stSelectbox"] [role="group"], [data-testid="stMain"] [data-testid="stMultiSelect"] [role="group"] { background-color: #ffffff !important; }
+        [data-testid="stSidebar"] [data-testid="stSelectbox"] [role="group"] { background-color: rgba(255,255,255,0.09) !important; border: 1px solid rgba(255,255,255,0.20) !important; border-radius: 8px !important; }
+        [data-testid="stMain"] [data-testid="stCheckbox"] label > div:first-of-type { border-color: #7d8a90 !important; }
+        [data-baseweb="tab"], [data-testid="stMain"] [role="tab"] { font-weight: 600 !important; font-size: 13px !important; }
 
-        div[data-testid="stForm"] { background: rgba(15,38,84,0.55) !important; padding: 20px 22px !important; border-radius: 16px !important; border: 1px solid rgba(255,255,255,0.16) !important; backdrop-filter: blur(14px); box-shadow: 0 16px 36px rgba(0,0,0,0.28) !important; }
-        div[data-testid="stTextInputRootElement"], div[data-testid="stNumberInputContainer"], div[data-baseweb="input"], div[data-baseweb="base-input"], div[data-baseweb="select"] > div, [data-testid="stDateInput"] > div > div {
-            background-color: rgba(255,255,255,0.08) !important; border: 1px solid rgba(255,255,255,0.22) !important; border-radius: 9px !important; color: #ffffff !important; box-shadow: none !important;
+        div[data-testid="stForm"], .tarjeta { background: var(--tarjeta) !important; border-radius: 14px !important; border: 1px solid var(--linea) !important; box-shadow: 0 1px 3px rgba(13,59,69,0.06) !important; }
+        div[data-testid="stForm"] { padding: 20px 22px !important; }
+        [data-testid="stMain"] [data-testid="stExpander"] details { background: var(--tarjeta) !important; border-color: var(--linea) !important; }
+        [data-testid="stMain"] div[data-testid="stTextInputRootElement"], [data-testid="stMain"] div[data-testid="stNumberInputContainer"], [data-testid="stMain"] div[data-baseweb="select"] > div, [data-testid="stMain"] [data-testid="stDateInput"] > div > div, [data-testid="stMain"] div[data-baseweb="textarea"] {
+            background-color: #ffffff !important; border: 1px solid #c3ccd0 !important; border-radius: 9px !important; box-shadow: none !important;
         }
-        [data-testid="stAppViewContainer"] input, [data-testid="stAppViewContainer"] textarea { background-color: transparent !important; color: #ffffff !important; -webkit-text-fill-color: #ffffff !important; font-size: 14px !important; }
-        [data-testid="stAppViewContainer"] input::placeholder { color: rgba(255,255,255,0.55) !important; -webkit-text-fill-color: rgba(255,255,255,0.55) !important; }
-        div[data-baseweb="select"] svg, [data-testid="stDateInput"] svg { fill: #e2e8f0 !important; }
-        div[data-baseweb="popover"], div[data-baseweb="popover"] ul, div[data-baseweb="popover"] li, div[data-baseweb="menu"] { background-color: #0d2b61 !important; color: #ffffff !important; }
-        div[data-baseweb="popover"] li:hover, div[data-baseweb="popover"] li[aria-selected="true"] { background-color: #17458f !important; color: #ffffff !important; }
+        [data-testid="stMain"] div[data-baseweb="input"], [data-testid="stMain"] div[data-baseweb="base-input"] { background-color: transparent !important; border: none !important; }
+        [data-testid="stMain"] input, [data-testid="stMain"] textarea { background-color: transparent !important; font-size: 14px !important; }
+        [data-testid="stMain"] input::placeholder { color: #6b777d !important; -webkit-text-fill-color: #6b777d !important; }
 
-        [data-testid="stFormSubmitButton"] > button, [data-testid="stForm"] button[kind="formSubmit"], [data-testid="stForm"] button[kind="secondaryFormSubmit"] {
-            background: linear-gradient(180deg, #0b84f3 0%, #006ee0 100%) !important; color: #ffffff !important; -webkit-text-fill-color: #ffffff !important;
-            font-weight: 700 !important; font-size: 13.5px !important; border: 1px solid rgba(56,189,248,0.45) !important; border-radius: 9px !important;
-            padding: 9px 20px !important; margin-top: 6px !important; box-shadow: 0 4px 14px rgba(0,110,224,0.38) !important;
+        [data-testid="stFormSubmitButton"] > button, [data-testid="stForm"] button[kind="formSubmit"], [data-testid="stForm"] button[kind="secondaryFormSubmit"], [data-testid="stMain"] .stButton > button[kind="primary"] {
+            background: var(--acento) !important; color: #ffffff !important; font-weight: 700 !important; font-size: 13.5px !important; border: 1px solid var(--acento) !important; border-radius: 9px !important;
         }
-        .stButton > button { background-color: rgba(255,255,255,0.10) !important; color: #ffffff !important; border: 1px solid rgba(255,255,255,0.22) !important; border-radius: 8px !important; font-weight: 600 !important; font-size: 13px !important; }
-        [data-testid="stDownloadButton"] > button { background: linear-gradient(180deg, #0f766e 0%, #115e59 100%) !important; color: #ffffff !important; border: 1px solid rgba(45,212,191,0.45) !important; border-radius: 9px !important; font-weight: 700 !important; font-size: 13px !important; }
-        [data-testid="stMetric"] { background: rgba(15,38,84,0.52) !important; border: 1px solid rgba(255,255,255,0.15) !important; border-radius: 12px !important; padding: 12px 16px !important; }
-        [data-testid="stMetricLabel"] p { color: #cbd5e1 !important; font-size: 12px !important; }
-        [data-testid="stMetricValue"] { color: #ffffff !important; font-weight: 800 !important; font-size: clamp(1.15rem, 1.75vw, 2.1rem) !important; }
-        [data-testid="stDataFrame"] { border-radius: 10px !important; border: 1px solid rgba(255,255,255,0.15) !important; background: rgba(9,25,58,0.75) !important; }
-        [data-testid="stAlert"] { border-radius: 10px !important; border: 1px solid rgba(255,255,255,0.18) !important; background: rgba(15,38,84,0.65) !important; }
+        [data-testid="stFormSubmitButton"] > button { padding: 9px 20px !important; margin-top: 6px !important; }
+        [data-testid="stFormSubmitButton"] > button *, [data-testid="stMain"] .stButton > button[kind="primary"] * { color: #ffffff !important; }
+        [data-testid="stFormSubmitButton"] > button:hover, [data-testid="stMain"] .stButton > button[kind="primary"]:hover { background: #0c5f59 !important; }
+        [data-testid="stMain"] .stButton > button[kind="secondary"] { background-color: #ffffff !important; color: var(--texto) !important; border: 1px solid #c3ccd0 !important; border-radius: 8px !important; font-weight: 600 !important; font-size: 13px !important; }
+        [data-testid="stMain"] .stButton > button[kind="secondary"]:hover { border-color: var(--acento) !important; color: var(--acento) !important; }
+        .stButton > button:disabled, [data-testid="stFormSubmitButton"] > button:disabled { opacity: 0.45 !important; cursor: not-allowed !important; }
+        [data-testid="stDownloadButton"] > button { background: #ffffff !important; color: var(--acento) !important; border: 1px solid var(--acento) !important; border-radius: 9px !important; font-weight: 700 !important; font-size: 13px !important; }
+        [data-testid="stDownloadButton"] > button * { color: var(--acento) !important; }
+        [data-testid="stMetric"] { background: var(--tarjeta) !important; border: 1px solid var(--linea) !important; border-radius: 12px !important; padding: 12px 16px !important; }
+        [data-testid="stMetricLabel"] p { color: var(--suave) !important; font-size: 12px !important; }
+        [data-testid="stMetricValue"] { color: var(--texto) !important; font-weight: 800 !important; font-size: clamp(1.15rem, 1.75vw, 2.1rem) !important; }
+        [data-testid="stDataFrame"] { border-radius: 10px !important; border: 1px solid var(--linea) !important; background: var(--tarjeta) !important; }
+        [data-testid="stAlert"] { border-radius: 10px !important; }
+        [data-testid="stMain"] [data-testid="stCaptionContainer"], [data-testid="stMain"] [data-testid="stCaptionContainer"] p { color: var(--suave) !important; opacity: 1 !important; }
 
         .alm-kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 14px; }
-        .alm-kpi { background: rgba(15,38,84,0.55); border: 1px solid rgba(255,255,255,0.16); border-radius: 12px; padding: 14px 16px; backdrop-filter: blur(10px); }
-        .alm-kpi-label { font-size: 10.5px; font-weight: 700; color: #cbd5e1; text-transform: uppercase; }
-        .alm-kpi-val { font-size: 22px; font-weight: 800; color: #ffffff; margin-top: 3px; }
-        .alm-kpi-sub { font-size: 11.5px; color: #94a3b8; margin-top: 2px; }
+        .alm-kpi { background: var(--tarjeta); border: 1px solid var(--linea); border-radius: 12px; padding: 14px 16px; }
+        .alm-kpi-label { font-size: 10.5px; font-weight: 700; color: var(--suave); text-transform: uppercase; }
+        .alm-kpi-val { font-size: 22px; font-weight: 800; color: var(--texto); margin-top: 3px; }
+        .alm-kpi-sub { font-size: 11.5px; color: var(--suave); margin-top: 2px; }
     </style>
     """, unsafe_allow_html=True)
 
@@ -271,10 +271,10 @@ def inyectar_boton_menu_flotante():
         style.innerHTML = `
             #btn-menu-flotante-sembra {
                 position: fixed; bottom: 20px; left: 14px; z-index: 99999999;
-                background: linear-gradient(180deg, #0b84f3 0%, #006ee0 100%);
+                background: #0d3b45;
                 color: #fff; border: 1px solid rgba(255,255,255,0.45); border-radius: 9px;
                 padding: 7px 12px; font-family: Inter, sans-serif; font-size: 13px; font-weight: 700;
-                cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,0.45);
+                cursor: pointer; box-shadow: 0 2px 8px rgba(13,59,69,0.18);
                 display: flex; align-items: center; gap: 6px;
             }`;
         doc.head.appendChild(style);
@@ -315,45 +315,37 @@ def login_dm_css():
         [data-testid="stSidebar"], [data-testid="collapsedControl"], [data-testid="stSidebarCollapsedControl"],
         [data-testid="stExpandSidebarButton"], [data-testid="stSidebarCollapseButton"] { display: none !important; }
 
-        [data-testid="stAppViewContainer"] { background: radial-gradient(circle at 50% 35%, #17458f 0%, #0d2b61 55%, #091d42 100%) !important; font-family: 'Inter', sans-serif !important; }
-        [data-testid="stAppViewContainer"]::before {
-            content: ""; position: fixed; inset: 0;
-            background-image: linear-gradient(rgba(255,255,255,0.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.035) 1px, transparent 1px);
-            background-size: 64px 64px; mask-image: radial-gradient(circle at center, black 30%, transparent 85%);
-            pointer-events: none; z-index: 0;
-        }
+        [data-testid="stAppViewContainer"] { background: #f3f6f6 !important; font-family: 'Inter', sans-serif !important; }
         .block-container { width: 100% !important; min-width: 400px !important; max-width: 460px !important; margin: 0 auto !important; padding: 5.5vh 0rem 2rem 0rem !important; position: relative; z-index: 1; }
         .dm-header { text-align: center; margin-bottom: 24px; }
         .dm-logo-box { display: flex; justify-content: center; align-items: center; margin-bottom: 10px; }
-        .dm-logo-img { height: 64px !important; width: auto !important; max-width: 240px !important; object-fit: contain !important; }
-        .dm-logo-fallback { font-size: 40px; font-weight: 800; letter-spacing: 2px; color: #ffffff; }
-        .dm-system-title { font-size: 11.5px; font-weight: 600; letter-spacing: 2.2px; color: rgba(255,255,255,0.78); text-transform: uppercase; }
+        .dm-logo-img { height: 64px !important; width: auto !important; max-width: 240px !important; object-fit: contain !important; filter: brightness(0); }
+        .dm-logo-fallback { font-size: 40px; font-weight: 800; letter-spacing: 2px; color: #1d2327; }
+        .dm-system-title { font-size: 11.5px; font-weight: 600; letter-spacing: 2.2px; color: #5f6b72; text-transform: uppercase; }
 
         div[data-testid="stForm"] {
             width: 100% !important; min-width: 400px !important; max-width: 440px !important; margin: 0 auto !important;
-            background: rgba(34,72,136,0.42) !important; border: 1px solid rgba(255,255,255,0.16) !important;
-            border-radius: 16px !important; padding: 32px 30px 24px !important;
-            backdrop-filter: blur(14px); box-shadow: 0 20px 45px rgba(0,0,0,0.35) !important;
+            background: #ffffff !important; border: 1px solid #dde3e5 !important;
+            border-radius: 16px !important; padding: 32px 30px 24px !important; box-shadow: 0 10px 30px rgba(13,59,69,0.08) !important;
         }
-        .dm-card-title { text-align: center; font-size: 19px; font-weight: 700; color: #ffffff; margin-bottom: 6px; }
-        .dm-card-subtitle { text-align: center; font-size: 12.5px; color: rgba(255,255,255,0.72); margin-bottom: 20px; white-space: nowrap; }
-        .dm-divider-text { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; color: rgba(255,255,255,0.58); font-size: 10.5px; font-weight: 600; letter-spacing: 1.6px; text-transform: uppercase; }
-        .dm-divider-text::before, .dm-divider-text::after { content: ""; flex: 1; height: 1px; background: rgba(255,255,255,0.14); }
+        .dm-card-title { text-align: center; font-size: 19px; font-weight: 700; color: #0d3b45; margin-bottom: 6px; }
+        .dm-card-subtitle { text-align: center; font-size: 12.5px; color: #5f6b72; margin-bottom: 20px; white-space: nowrap; }
+        .dm-divider-text { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; color: #5f6b72; font-size: 10.5px; font-weight: 600; letter-spacing: 1.6px; text-transform: uppercase; }
+        .dm-divider-text::before, .dm-divider-text::after { content: ""; flex: 1; height: 1px; background: #dde3e5; }
 
-        [data-testid="stForm"] [data-testid="stTextInputRootElement"], [data-testid="stForm"] [data-baseweb="input"] {
-            background-color: rgba(255,255,255,0.10) !important; border: 1px solid rgba(255,255,255,0.22) !important; border-radius: 9px !important; box-shadow: none !important;
-        }
-        [data-testid="stForm"] input { background: transparent !important; border: none !important; color: #ffffff !important; -webkit-text-fill-color: #ffffff !important; padding: 12px 14px !important; font-size: 14px !important; }
-        [data-testid="stForm"] input::placeholder { color: rgba(255,255,255,0.65) !important; -webkit-text-fill-color: rgba(255,255,255,0.65) !important; }
+        [data-testid="stForm"] [data-testid="stTextInputRootElement"] { background-color: #ffffff !important; border: 1px solid #c3ccd0 !important; border-radius: 9px !important; box-shadow: none !important; }
+        [data-testid="stForm"] [data-baseweb="input"], [data-testid="stForm"] [data-baseweb="base-input"] { background-color: transparent !important; border: none !important; }
+        [data-testid="stForm"] input { background: transparent !important; border: none !important; padding: 12px 14px !important; font-size: 14px !important; }
+        [data-testid="stForm"] input::placeholder { color: #6b777d !important; -webkit-text-fill-color: #6b777d !important; }
         [data-testid="stFormSubmitButton"] > button, [data-testid="stForm"] button[kind="formSubmit"] {
-            width: 100% !important; background: linear-gradient(180deg, #0b84f3 0%, #006ee0 100%) !important; color: #ffffff !important;
-            font-weight: 700 !important; font-size: 14.5px !important; border: none !important; border-radius: 9px !important; padding: 12px !important;
-            margin-top: 8px !important; box-shadow: 0 4px 14px rgba(0,110,224,0.38) !important;
+            width: 100% !important; background: #0f766e !important; color: #ffffff !important;
+            font-weight: 700 !important; font-size: 14.5px !important; border: none !important; border-radius: 9px !important; padding: 12px !important; margin-top: 8px !important;
         }
+        [data-testid="stFormSubmitButton"] > button * { color: #ffffff !important; }
         .dm-forgot-wrap { text-align: center; margin-top: 18px; margin-bottom: 20px; }
-        .dm-forgot-wrap a { color: rgba(255,255,255,0.80); font-size: 12.5px; text-decoration: none; }
-        .dm-card-footer { border-top: 1px solid rgba(255,255,255,0.12); padding-top: 15px; text-align: center; font-size: 12px; color: rgba(255,255,255,0.70); }
-        .dm-card-footer a { color: rgba(255,255,255,0.90); text-decoration: none; font-weight: 500; }
+        .dm-forgot-wrap a { color: #0f766e; font-size: 12.5px; text-decoration: none; }
+        .dm-card-footer { border-top: 1px solid #dde3e5; padding-top: 15px; text-align: center; font-size: 12px; color: #5f6b72; }
+        .dm-card-footer a { color: #0f766e; text-decoration: none; font-weight: 500; }
     </style>
     """, unsafe_allow_html=True)
 
@@ -718,27 +710,30 @@ def guardar_celulares(libro, celulares):
         if mail in celulares: pet.append({"range": gspread.utils.rowcol_to_a1(n, enc.index("Celular") + 1), "values": [[celulares[mail]]]})
     if pet: ws.batch_update(pet, value_input_option="RAW")
 
-def render_barras_svg(titulo, datos_pares, color="#38bdf8", dec=2):
+# Los textos y las líneas de las gráficas, iguales a los del CSS de la app.
+COLORES = {"texto": "#1d2327", "suave": "#5f6b72", "azul": "#1f7fd1", "rojo": "#c2453a", "verde": "#0f8a6a", "ambar": "#b97f00"}
+
+def render_barras_svg(titulo, datos_pares, color="#1f7fd1", dec=2):
     max_val = max([v for _, v in datos_pares], default=1) or 1
     filas_html = ""
     for etiqueta, valor in datos_pares:
         pct = int((max(valor, 0) / max_val) * 100) if max_val > 0 else 0
-        filas_html += f'<div style="margin-bottom:12px;"><div style="display:flex;justify-content:space-between;font-size:12.5px;color:#e2e8f0;font-weight:600;margin-bottom:4px;"><span>{etiqueta}</span><span style="color:#ffffff;font-weight:700;">{valor:,.{dec}f}</span></div><div style="background:rgba(255,255,255,0.12);height:10px;border-radius:99px;overflow:hidden;"><div style="width:{pct}%;background:{color};height:10px;border-radius:99px;"></div></div></div>'
-    filas_html = filas_html or '<div style="font-size:12.5px;color:#cbd5e1;">Sin datos para graficar.</div>'
-    st.markdown(f'<div style="background:rgba(15,38,84,0.55);border:1px solid rgba(255,255,255,0.16);border-radius:14px;padding:18px;backdrop-filter:blur(12px);margin-bottom:12px;"><div style="font-size:13.5px;font-weight:800;color:#ffffff;margin-bottom:14px;">{titulo}</div>{filas_html}</div>', unsafe_allow_html=True)
+        filas_html += f'<div style="margin-bottom:12px;"><div style="display:flex;justify-content:space-between;font-size:12.5px;color:var(--texto);font-weight:600;margin-bottom:4px;"><span>{etiqueta}</span><span style="color:var(--texto);font-weight:700;">{valor:,.{dec}f}</span></div><div style="background:var(--pista);height:10px;border-radius:99px;overflow:hidden;"><div style="width:{pct}%;background:{color};height:10px;border-radius:99px;"></div></div></div>'
+    filas_html = filas_html or '<div style="font-size:12.5px;color:var(--suave);">Sin datos para graficar.</div>'
+    st.markdown(f'<div style="background:var(--tarjeta);border:1px solid var(--linea);border-radius:14px;padding:18px;margin-bottom:12px;"><div style="font-size:13.5px;font-weight:800;color:var(--texto);margin-bottom:14px;">{titulo}</div>{filas_html}</div>', unsafe_allow_html=True)
 
 # HH ganadas contra invertidas: siempre los mismos dos colores, legibles también con daltonismo.
-C_GANADAS, C_INVERTIDAS = "#2f9bf0", "#e76624"
-C_PLANO, C_MIXERS, C_DESP, C_DESP_DIA = "#2f9bf0", "#e76624", "#9085e9", "#12a37f"
-EJES_GRAFICO = dict(labelColor="#cbd5e1", titleColor="#cbd5e1", gridColor="rgba(255,255,255,0.12)", domainColor="rgba(255,255,255,0.3)", tickColor="rgba(255,255,255,0.3)")
+C_GANADAS, C_INVERTIDAS = "#1f7fd1", "#d4550f"
+C_PLANO, C_MIXERS, C_DESP, C_DESP_DIA = "#1f7fd1", "#d4550f", "#7a62d6", "#0f8a6a"
+EJES_GRAFICO = dict(labelColor=COLORES["suave"], titleColor=COLORES["suave"], gridColor="#e3e9ea", domainColor="#b9c2c6", tickColor="#b9c2c6")
 
 def render_barras_par(titulo, filas):
     """filas = [(subfase, HH ganadas, HH invertidas)]. Al pasar el cursor se ve el resultado de cada subfase."""
     tope = max([max(g, i) for _, g, i in filas], default=0) or 1
-    def barra(valor, color): return f'<div style="display:flex;align-items:center;gap:8px;margin-bottom:2px;"><div style="flex:1;"><div style="width:{max(valor, 0) / tope * 100:.1f}%;min-width:2px;background:{color};height:11px;border-radius:0 4px 4px 0;"></div></div><span style="width:64px;text-align:right;font-size:12px;color:#ffffff;font-variant-numeric:tabular-nums;">{valor:,.1f}</span></div>'
-    cuerpo = "".join(f'<div title="{html.escape(e, quote=True)}: ganadas {g:,.1f} HH, invertidas {i:,.1f} HH, {"gana" if g >= i else "pierde"} {abs(g - i):,.1f} HH" style="margin-bottom:12px;"><div style="font-size:12.5px;color:#e2e8f0;font-weight:600;margin-bottom:4px;">{html.escape(e)}</div>{barra(g, C_GANADAS)}{barra(i, C_INVERTIDAS)}</div>' for e, g, i in filas)
+    def barra(valor, color): return f'<div style="display:flex;align-items:center;gap:8px;margin-bottom:2px;"><div style="flex:1;"><div style="width:{max(valor, 0) / tope * 100:.1f}%;min-width:2px;background:{color};height:11px;border-radius:0 4px 4px 0;"></div></div><span style="width:64px;text-align:right;font-size:12px;color:var(--texto);font-variant-numeric:tabular-nums;">{valor:,.1f}</span></div>'
+    cuerpo = "".join(f'<div title="{html.escape(e, quote=True)}: ganadas {g:,.1f} HH, invertidas {i:,.1f} HH, {"gana" if g >= i else "pierde"} {abs(g - i):,.1f} HH" style="margin-bottom:12px;"><div style="font-size:12.5px;color:var(--texto);font-weight:600;margin-bottom:4px;">{html.escape(e)}</div>{barra(g, C_GANADAS)}{barra(i, C_INVERTIDAS)}</div>' for e, g, i in filas)
     leyenda = "".join(f'<span style="display:inline-flex;align-items:center;gap:6px;margin-right:16px;"><span style="width:10px;height:10px;border-radius:3px;background:{c};"></span>{n}</span>' for n, c in (("HH ganadas", C_GANADAS), ("HH invertidas", C_INVERTIDAS)))
-    st.markdown(f'<div style="background:rgba(15,38,84,0.55);border:1px solid rgba(255,255,255,0.16);border-radius:14px;padding:18px;margin-bottom:12px;"><div style="font-size:13.5px;font-weight:800;color:#ffffff;margin-bottom:8px;">{titulo}</div><div style="font-size:12px;color:#cbd5e1;margin-bottom:14px;">{leyenda}</div>{cuerpo}</div>', unsafe_allow_html=True)
+    st.markdown(f'<div style="background:var(--tarjeta);border:1px solid var(--linea);border-radius:14px;padding:18px;margin-bottom:12px;"><div style="font-size:13.5px;font-weight:800;color:var(--texto);margin-bottom:8px;">{titulo}</div><div style="font-size:12px;color:var(--suave);margin-bottom:14px;">{leyenda}</div>{cuerpo}</div>', unsafe_allow_html=True)
 
 def render_volumen_desperdicio(titulo, filas):
     """filas = [(nombre, m³ del plano, m³ de mixers, desperdicio m³, % de desperdicio, es total)]. La barra es el volumen de mixers: lo del plano más lo que se perdió."""
@@ -746,11 +741,11 @@ def render_volumen_desperdicio(titulo, filas):
     cuerpo = ""
     for e, plano, mix, desp, pct, total in filas:
         seg = f'<div style="width:{plano / tope * 100:.2f}%;min-width:2px;background:{C_PLANO};height:14px;border-radius:{"0" if desp > 0 else "0 4px 4px 0"};"></div>' + (f'<div style="width:{desp / tope * 100:.2f}%;min-width:3px;background:{C_DESP};height:14px;margin-left:2px;border-radius:0 4px 4px 0;"></div>' if desp > 0 else "")
-        cuerpo += (f'<div title="{html.escape(e, quote=True)}: plano {plano:,.2f} m³, mixers {mix:,.2f} m³, desperdicio {desp:,.2f} m³" style="margin-bottom:14px;{"border-top:1px solid rgba(255,255,255,0.2);padding-top:12px;" if total else ""}">'
-                   f'<div style="display:flex;justify-content:space-between;gap:8px;font-size:12.5px;color:#e2e8f0;font-weight:{800 if total else 600};"><span>{html.escape(e)}</span><span style="color:#ffffff;font-variant-numeric:tabular-nums;">{pct:.1f} %</span></div>'
-                   f'<div style="font-size:11.5px;color:#cbd5e1;margin-bottom:4px;">{plano:,.1f} m³ del plano · {mix:,.1f} m³ de mixers · {desp:,.1f} m³ de desperdicio</div><div style="display:flex;">{seg}</div></div>')
+        cuerpo += (f'<div title="{html.escape(e, quote=True)}: plano {plano:,.2f} m³, mixers {mix:,.2f} m³, desperdicio {desp:,.2f} m³" style="margin-bottom:14px;{"border-top:1px solid var(--linea);padding-top:12px;" if total else ""}">'
+                   f'<div style="display:flex;justify-content:space-between;gap:8px;font-size:12.5px;color:var(--texto);font-weight:{800 if total else 600};"><span>{html.escape(e)}</span><span style="color:var(--texto);font-variant-numeric:tabular-nums;">{pct:.1f} %</span></div>'
+                   f'<div style="font-size:11.5px;color:var(--suave);margin-bottom:4px;">{plano:,.1f} m³ del plano · {mix:,.1f} m³ de mixers · {desp:,.1f} m³ de desperdicio</div><div style="display:flex;">{seg}</div></div>')
     leyenda = "".join(f'<span style="display:inline-flex;align-items:center;gap:6px;margin-right:16px;"><span style="width:10px;height:10px;border-radius:3px;background:{c};"></span>{n}</span>' for n, c in (("Volumen del plano", C_PLANO), ("Desperdicio", C_DESP)))
-    st.markdown(f'<div style="background:rgba(15,38,84,0.55);border:1px solid rgba(255,255,255,0.16);border-radius:14px;padding:18px;margin-bottom:12px;"><div style="font-size:13.5px;font-weight:800;color:#ffffff;margin-bottom:8px;">{titulo}</div><div style="font-size:12px;color:#cbd5e1;margin-bottom:14px;">{leyenda}</div>{cuerpo}</div>', unsafe_allow_html=True)
+    st.markdown(f'<div style="background:var(--tarjeta);border:1px solid var(--linea);border-radius:14px;padding:18px;margin-bottom:12px;"><div style="font-size:13.5px;font-weight:800;color:var(--texto);margin-bottom:8px;">{titulo}</div><div style="font-size:12px;color:var(--suave);margin-bottom:14px;">{leyenda}</div>{cuerpo}</div>', unsafe_allow_html=True)
 
 def grafico_concreto(df, volumen=False, ppto=None):
     """Líneas con marcadores por fecha de vaciado: el desperdicio en %, con el presupuestado de referencia, o los m³ del plano y de mixers."""
@@ -759,12 +754,46 @@ def grafico_concreto(df, volumen=False, ppto=None):
     g = alt.Chart(d).mark_line(strokeWidth=2, point=alt.OverlayMarkDef(size=75, filled=True)).encode(
         x=alt.X("Fecha:O", sort=list(dict.fromkeys(d["Fecha"])), title="Fecha de vaciado", axis=alt.Axis(labelAngle=0, labelOverlap=True, **{**EJES_GRAFICO, "grid": False})),
         y=alt.Y("Valor:Q", title=eje, axis=alt.Axis(tickCount=5, **EJES_GRAFICO)),
-        color=alt.Color("Serie:N", scale=alt.Scale(domain=list(series), range=[c for _, c in series.values()]), legend=alt.Legend(orient="top", title=None, labelColor="#e2e8f0")),
+        color=alt.Color("Serie:N", scale=alt.Scale(domain=list(series), range=[c for _, c in series.values()]), legend=alt.Legend(orient="top", title=None, labelColor=COLORES["texto"])),
         tooltip=["Fecha", "Serie", alt.Tooltip("Valor:Q", title=eje, format=",.1f"), "Elementos"])
     if ppto is not None and not volumen:
         ref = alt.Chart(pd.DataFrame({"Valor": [ppto], "Texto": [f"Presupuestado {ppto:g} %"]}))
-        g = g + ref.mark_rule(strokeDash=[6, 4], strokeWidth=2, color="#ffffff").encode(y="Valor:Q") + ref.mark_text(align="left", dy=-8, color="#ffffff", fontSize=11).encode(y="Valor:Q", x=alt.value(6), text="Texto:N")
+        g = g + ref.mark_rule(strokeDash=[6, 4], strokeWidth=2, color=COLORES["texto"]).encode(y="Valor:Q") + ref.mark_text(align="left", dy=-8, color=COLORES["texto"], fontSize=11).encode(y="Valor:Q", x=alt.value(6), text="Texto:N")
     st.altair_chart(g.properties(height=260, background="transparent").configure_view(strokeWidth=0), use_container_width=True, theme=None)
+
+def eje_fechas(dias):
+    """Eje de fechas con marcas en las semanas medidas, unas nueve como máximo."""
+    f = sorted(set(dias)); paso = max(1, -(-len(f) // 9))
+    return alt.X("Dia:T", title="Semana al", axis=alt.Axis(format="%d/%m/%y" if (f[-1] - f[0]).days > 300 else "%d/%m", values=[alt.DateTime(year=x.year, month=x.month, date=x.day) for x in f[::-1][::paso]], labelAngle=0, labelOverlap=True, **{**EJES_GRAFICO, "grid": False}))
+
+def grafico_avance(df, soles=False):
+    """Curva de avance por semana, acumulada: lo planificado en la línea base contra lo ganado con el avance aprobado."""
+    eje, cols, f = ("Soles acumulados", ("Valor_Plan", "Valor_Ganado"), ",.0f") if soles else ("Avance acumulado (%)", ("Plan_Pct", "Real_Pct"), ",.1f")
+    d = pd.DataFrame([{"Dia": pd.Timestamp(r["Fecha"]), "Serie": s, "Valor": r[c]} for r in df.to_dict(orient="records") for s, c in zip(("Planificado", "Ganado"), cols) if r[c] is not None and not pd.isna(r[c])])
+    g = alt.Chart(d).mark_line(strokeWidth=2, point=alt.OverlayMarkDef(size=60 if len(df) <= 40 else 25, filled=True)).encode(
+        x=eje_fechas(d["Dia"]), y=alt.Y("Valor:Q", title=eje, scale=alt.Scale(domainMin=0), axis=alt.Axis(tickCount=5, format=",.0f", **EJES_GRAFICO)),
+        color=alt.Color("Serie:N", scale=alt.Scale(domain=["Planificado", "Ganado"], range=[C_PLANO, C_MIXERS]), legend=alt.Legend(orient="top", title=None, labelColor=COLORES["texto"])),
+        tooltip=[alt.Tooltip("Dia:T", title="Al", format="%d/%m/%Y"), "Serie", alt.Tooltip("Valor:Q", title=eje, format=f)])
+    st.altair_chart(g.properties(height=300, background="transparent").configure_view(strokeWidth=0), use_container_width=True, theme=None)
+
+def grafico_restricciones(df):
+    """Restricciones registradas y levantadas, acumuladas por semana: la distancia entre las dos líneas son las que siguen abiertas."""
+    d = pd.DataFrame([{"Dia": pd.Timestamp(r["Semana_al"]), "Serie": s, "Valor": r[s], "Abiertas": r["Abiertas"]} for r in df.to_dict(orient="records") for s in ("Registradas", "Levantadas")])
+    g = alt.Chart(d).mark_line(strokeWidth=2, point=alt.OverlayMarkDef(size=70, filled=True)).encode(
+        x=eje_fechas(d["Dia"]), y=alt.Y("Valor:Q", title="Restricciones acumuladas", scale=alt.Scale(domainMin=0), axis=alt.Axis(tickCount=5, tickMinStep=1, format=",.0f", **EJES_GRAFICO)),
+        color=alt.Color("Serie:N", scale=alt.Scale(domain=["Registradas", "Levantadas"], range=[C_MIXERS, C_PLANO]), legend=alt.Legend(orient="top", title=None, labelColor=COLORES["texto"])),
+        tooltip=[alt.Tooltip("Dia:T", title="Semana al", format="%d/%m/%Y"), "Serie", alt.Tooltip("Valor:Q", title="Acumuladas"), alt.Tooltip("Abiertas:Q", title="Siguen abiertas")])
+    st.altair_chart(g.properties(height=260, background="transparent").configure_view(strokeWidth=0), use_container_width=True, theme=None)
+
+def grafico_spi(df):
+    """SPI acumulado de cada semana, con la referencia de 1."""
+    d = pd.DataFrame([{"Dia": pd.Timestamp(r["Fecha"]), "SPI": r["SPI"]} for r in df.to_dict(orient="records")])
+    g = alt.Chart(d).mark_line(strokeWidth=2, color=C_DESP_DIA, point=alt.OverlayMarkDef(size=60 if len(d) <= 40 else 25, filled=True, color=C_DESP_DIA)).encode(
+        x=eje_fechas(d["Dia"]), y=alt.Y("SPI:Q", title="SPI", scale=alt.Scale(domain=[0, max(1.2, float(d["SPI"].max()) * 1.05)]), axis=alt.Axis(tickCount=5, format=".2f", **EJES_GRAFICO)),
+        tooltip=[alt.Tooltip("Dia:T", title="Al", format="%d/%m/%Y"), alt.Tooltip("SPI:Q", format=".2f")])
+    ref = alt.Chart(pd.DataFrame({"SPI": [1.0], "Texto": ["1.00 = según plan"]}))
+    g = g + ref.mark_rule(strokeDash=[6, 4], strokeWidth=2, color=COLORES["texto"]).encode(y="SPI:Q") + ref.mark_text(align="left", dy=-8, color=COLORES["texto"], fontSize=11).encode(y="SPI:Q", x=alt.value(6), text="Texto:N")
+    st.altair_chart(g.properties(height=230, background="transparent").configure_view(strokeWidth=0), use_container_width=True, theme=None)
 
 def grafico_hh_semanas(df, acumulado=False):
     """HH ganadas e invertidas de cada semana, en columnas, o su acumulado, en líneas."""
@@ -774,7 +803,7 @@ def grafico_hh_semanas(df, acumulado=False):
     ejes = EJES_GRAFICO
     base = alt.Chart(d).encode(
         x=alt.X("Semana al:O", sort=None, scale=alt.Scale(paddingInner=aire, paddingOuter=0.3), axis=alt.Axis(labelAngle=0, labelOverlap=True, **{**ejes, "grid": False})), y=alt.Y(f"{y}:Q", axis=alt.Axis(tickCount=5, format=",.0f", **ejes)),
-        color=alt.Color("Serie:N", scale=alt.Scale(domain=["HH ganadas", "HH invertidas"], range=[C_GANADAS, C_INVERTIDAS]), legend=alt.Legend(orient="top", title=None, labelColor="#e2e8f0")),
+        color=alt.Color("Serie:N", scale=alt.Scale(domain=["HH ganadas", "HH invertidas"], range=[C_GANADAS, C_INVERTIDAS]), legend=alt.Legend(orient="top", title=None, labelColor=COLORES["texto"])),
         tooltip=["Semana al", "Serie", alt.Tooltip(f"{y}:Q", format=",.1f")])
     if acumulado: g = base.mark_line(strokeWidth=2, point=alt.OverlayMarkDef(size=70, filled=True))
     else: g = base.mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4).encode(xOffset=alt.XOffset("Serie:N", sort=["HH ganadas", "HH invertidas"], scale=alt.Scale(paddingInner=0.08)))
@@ -792,13 +821,13 @@ def leer_numero(t, miles=False):
     return float(t.replace(",", "" if con_miles else "."))
 
 def rejilla(df, numeros, key, column_config=None, **opciones):
-    """numeros: {columna: (título, ayuda, acepta coma de miles)}. Devuelve la tabla con esas columnas como número."""
+    """numeros: {columna: (título, ayuda, acepta coma de miles[, ancho])}. Devuelve la tabla con esas columnas como número."""
     df_t, cfg = df.copy(), dict(column_config or {})
-    for c, (titulo, ayuda, miles) in numeros.items():
+    for c, (titulo, ayuda, miles, *ancho) in numeros.items():
         df_t[c] = pd.Series(["" if v is None or pd.isna(v) else f"{float(v):.4f}".rstrip("0").rstrip(".") for v in df[c]], index=df.index, dtype="string")
-        cfg[c] = st.column_config.TextColumn(titulo, help=(ayuda + " " if ayuda else "") + "Decimales con punto o con coma.", validate=f"^\\s*({MILES_ESCRITO if miles else NUMERO_ESCRITO})?\\s*$")
+        cfg[c] = st.column_config.TextColumn(titulo, width=ancho[0] if ancho else None, help=(ayuda + " " if ayuda else "") + "Decimales con punto o con coma.", validate=f"^\\s*({MILES_ESCRITO if miles else NUMERO_ESCRITO})?\\s*$")
     ed = st.data_editor(df_t, key=key, column_config=cfg, **opciones)
-    for c, (_, _, miles) in numeros.items(): ed[c] = pd.Series([leer_numero(v, miles) for v in ed[c]], index=ed.index, dtype="float64")
+    for c, (_, _, miles, *_) in numeros.items(): ed[c] = pd.Series([leer_numero(v, miles) for v in ed[c]], index=ed.index, dtype="float64")
     return ed
 
 # =========================================================================
@@ -964,7 +993,7 @@ try:
     es_residencia = rol_norm == "residencia"
     puede_validar = es_pmo or rol_norm in D.NIVEL
     ve_montos = rol_norm not in SIN_MONTOS
-    sin_meta = lambda df: df if ve_montos else df.drop(columns=["Meta", "Total_Meta"], errors="ignore")
+    sin_meta = lambda df: df if ve_montos else df.drop(columns=["Meta", "Total_Meta", "PU_Meta", "Valor_Plan", "Valor_Ganado"], errors="ignore")
     # Quien tiene una obra asignada trabaja solo en ella; «Portafolio» abre todas.
     obra_usuario = next((p for p in lista_todos_proyectos if p.strip().lower() == proyecto_asignado.strip().lower()), None)
     ve_todas = es_pmo or (obra_usuario is None and D.norm(proyecto_asignado) in ("portafolio", "todas", "todos", "todas_las_obras"))
@@ -988,6 +1017,7 @@ try:
 
     if st.sidebar.button("🔄 Actualizar Datos", use_container_width=True):
         st.cache_data.clear()
+        st.session_state.pop("re_firma", None)
         st.rerun()
 
     st.sidebar.markdown('<div class="sb-section-label">Navegación</div>', unsafe_allow_html=True)
@@ -1007,8 +1037,8 @@ try:
         with st.sidebar.expander("CAMPO Y PRODUCCION", expanded=False):
             menu_boton("📊 Panel de Producción", "btn_prod_panel_pmo", "prod_panel")
             menu_boton("✅ Validar registros", "btn_prod_val_pmo", "prod_validacion")
-            menu_boton("📝 Registro Diario (RS)", "btn_rs_pmo", "plan_rs")
-            menu_boton("🏗️ Avance por Fase / Partidas", "btn_prod_av_pmo", "prod_avance")
+            menu_boton("📝 Reporte diario de avance", "btn_rs_pmo", "plan_rs")
+            menu_boton("📈 Avance y SPI", "btn_prod_av_pmo", "prod_avance")
             menu_boton("⚠️ Restricciones", "btn_prod_rest_pmo", "prod_restricciones")
             menu_boton("⏱️ Tareo faseado (TH)", "btn_th_pmo", "plan_th")
             menu_boton("📐 Productividad (ISP)", "btn_isp_pmo", "prod_isp")
@@ -1031,17 +1061,17 @@ try:
             menu_boton("⏱️ Tareo faseado (TH)", "btn_th_campo", "plan_th")
             if rol_norm == "produccion": menu_boton("✅ Validar tareo", "btn_prod_val_c", "prod_validacion")
             menu_boton("🧱 Control de concreto", "btn_vc_c", "prod_concreto")
-            menu_boton("📝 Avance diario (RS)", "btn_rs_campo", "plan_rs")
+            menu_boton("📝 Reporte diario de avance", "btn_rs_campo", "plan_rs")
             menu_boton("⚠️ Restricciones", "btn_prod_rest_c", "prod_restricciones")
-            menu_boton("🏗️ Avance por Fase / Partidas", "btn_prod_av_c", "prod_avance")
+            menu_boton("📈 Avance y SPI", "btn_prod_av_c", "prod_avance")
             if rol_norm == "produccion": menu_boton("📐 Productividad (ISP)", "btn_isp_c", "prod_isp")
             menu_boton("📑 Reportes de Campo", "btn_prod_rep_c", "prod_reportes")
     elif es_residencia:
         with st.sidebar.expander("CAMPO Y PRODUCCION", expanded=True):
             menu_boton("📊 Panel de Producción", "btn_prod_panel_pr", "prod_panel")
             menu_boton("✅ Validar registros", "btn_prod_val_pr", "prod_validacion")
-            menu_boton("📝 Registro Diario (RS)", "btn_rs_pr", "plan_rs")
-            menu_boton("🏗️ Avance por Fase / Partidas", "btn_prod_av_pr", "prod_avance")
+            menu_boton("📝 Reporte diario de avance", "btn_rs_pr", "plan_rs")
+            menu_boton("📈 Avance y SPI", "btn_prod_av_pr", "prod_avance")
             menu_boton("⚠️ Restricciones", "btn_prod_rest_pr", "prod_restricciones")
             menu_boton("⏱️ Tareo faseado (TH)", "btn_th_pr", "plan_th")
             menu_boton("📐 Productividad (ISP)", "btn_isp_pr", "prod_isp")
@@ -1082,9 +1112,9 @@ try:
         "carga_insumos": ("Carga de Insumos y Fases", "Subida de Excel de insumos consolidados (metrado, ppto base, meta) y fases del proyecto"),
         "prod_panel": ("Panel de Producción", "Control de PPC, avance físico real vs plan, brechas y causas de incumplimiento por fase"),
         "prod_validacion": ("Validación de registros", "Aprobar, observar o rechazar lo registrado antes de que entre a los consolidados"),
-        "plan_rs": ("Registro Diario / Semanal (RS)", "Registro de producción diaria/semanal en campo por proyecto, fase y frente"),
-        "prod_avance": ("Avance por Fase / Partidas", "Consolidado de metrado y avance por fase y partida (solo registros aprobados)"),
-        "prod_restricciones": ("Restricciones de Producción", "Control de restricciones / último planificador y liberación de frentes"),
+        "plan_rs": ("Reporte diario de avance", "Metrado ejecutado de cada partida del presupuesto, in house o SC"),
+        "prod_avance": ("Avance, valor ganado y SPI", "Avance real contra la línea base, por capítulo y partida, y lo ejecutado por cada SC (solo registros aprobados)"),
+        "prod_restricciones": ("Restricciones", "Se cargan y se levantan una vez por semana, en la reunión de la obra"),
         "prod_reportes": ("Reportes de Campo", "Exportación de RS, avance, restricciones y tareo"),
         "plan_th": ("Tareo faseado (TH)", "Personal de casa: primero la asistencia, después las horas de cada obrero por subfase"),
         "prod_isp": ("Productividad (ISP)", "HH ganadas del avance in house contra HH invertidas, por subfase"),
@@ -1184,7 +1214,7 @@ try:
                 st.session_state.pagina_actual = PAGINA_TAREA[x["Codigo"]]
                 st.rerun()
             if x["Estado"] != "Cumplido" and x["Codigo"] in D.HOJA_REPORTE:
-                with c3.popover("Hoy no hubo actividad", use_container_width=True):
+                with c3.popover("Sin restricciones esta semana" if x["Codigo"] == "RES" else "Hoy no hubo actividad", use_container_width=True):
                     motivo = st.text_input("Motivo", key=f"motivo_{x['Codigo']}", placeholder="Ej. feriado, sin personal en obra")
                     if st.button("Declarar sin actividad", key=f"declarar_{x['Codigo']}"):
                         if not motivo.strip(): st.warning("Escribe el motivo.")
@@ -1193,33 +1223,57 @@ try:
                             terminar(f"✅ {x['Reporte']}: declarado sin actividad hoy.")
 
         t_val = leer_tablas(libro, tuple(D.HOJAS_TAREAS))
+        cargo = D.a_mi_cargo(t_val, nombre_actual)
+        if cargo:
+            cargo = D.a_mi_cargo({**t_val, **leer_tablas(libro, ("Meta_Subfase", "Partidas_Proyecto"))}, nombre_actual)
+            st.markdown(f"#### ⚠️ Restricciones a tu cargo ({len(cargo)})")
+            for reg_c, f_c in cargo:
+                c1, c2 = st.columns([5.3, 1.5])
+                plazo = "sin fecha" if f_c["Requerida"] is None else f"debe estar libre el {f_c['Requerida']:%d/%m/%Y}" + (f", venció hace {cuantos(int(-f_c['Dias']), 'día')}" if f_c["Situacion"] == "Vencida" else "")
+                c1.markdown(f"{ICONO_REST[f_c['Situacion']]} **{f_c['Restriccion']}**  \n{f_c['Proyecto']} · {f_c['Actividad']} · {plazo}")
+                if f_c["Estado"] == "Por confirmar": c2.caption("Avisaste que ya está. Se confirma en la reunión de la semana."); continue
+                with c2.popover("Ya la levanté", use_container_width=True):
+                    dia_c = st.date_input("¿Qué día se levantó?", value=D.hoy(), min_value=min(f_c["Registrada"] or D.hoy(), D.hoy()), max_value=D.hoy(), key=f"lev_f_{f_c['_Fila']}")
+                    como_c = st.text_input("¿Cómo se levantó? (opcional)", placeholder="Ej. plano aprobado, carta 045", key=f"lev_c_{f_c['_Fila']}")
+                    if st.button("Guardar", key=f"lev_b_{f_c['_Fila']}"):
+                        try: cambiar_registros(libro, "Restricciones_Produccion", [(reg_c, D.levantar(reg_c, dia_c, como_c, usuario_reg, puede_validar))])
+                        except ValueError as e: st.error(str(e))
+                        else: terminar("✅ Restricción levantada." if puede_validar else "✅ Avisado. Se confirma en la reunión de la semana.")
         observados = [(h, r) for h in VALIDABLES for r in registros_de(t_val, h, ["observado"]) if str(r.get("Registrado_Por", "")).strip().lower() == usuario_reg]
         st.markdown(f"#### ✏️ Registros observados por corregir ({len(observados)})")
         aux_th = leer_tablas(libro, ("Personal_Obra", "Parametros_Obra", "TH_Tareo", "Asistencia_Obra")) if any(h == "TH_Tareo" for h, _ in observados) else {}
+        t_eta = leer_tablas(libro, ("Etapas_Partida",)) if any(h == "RS_Campo" for h, _ in observados) else {}
         if not observados: st.caption("Cuando quien valida observa un registro tuyo, aparece aquí con su comentario para que lo corrijas y lo reenvíes.")
         for h, r in observados:
             titulo_reg = (r.get("Elemento") if h == "Concreto_Vaciados" else "") or r.get("Partida") or r.get("Material") or r.get("Descripcion") or r.get("Categoria") or ""
+            if h == "RS_Campo" and isinstance(r.get("Etapa"), str) and r["Etapa"]: titulo_reg += f" · {r['Etapa']}"
             with st.expander(f"{VALIDABLES[h][0]} · {r.get('Fecha', '')} · {r.get('Proyecto', '')} · {titulo_reg}", expanded=len(observados) == 1):
                 st.warning(f"**{r.get('Validado_Por', '')}** observó: {r.get('Comentario_Validacion', '') or 'sin comentario'}")
                 with st.form(f"corregir_{h}_{r['_Fila']}"):
                     det_th = D.detalle_a_dict(r.get("Detalle")) if h == "TH_Tareo" else {}
                     det_mx = D.texto_a_mixers(r.get("Detalle_Mixers")) if h == "Concreto_Vaciados" else []
-                    campos_f = [c for c in VALIDABLES[h][2] if not (det_th and c == "HH_Real") and not (det_mx and c in ("M3_Recibido", "Guias"))]
+                    eta_c = [e for e, _ in D.etapas_partida(t_eta, r.get("Proyecto")).get(str(r.get("Codigo_Partida", "")).strip(), {}).values()] if h == "RS_Campo" else []
+                    campos_f = [c for c in VALIDABLES[h][2] if not (h == "RS_Campo" and c == "Etapa" and not eta_c) and not (det_th and c == "HH_Real") and not (det_mx and c in ("M3_Recibido", "Guias"))]
                     if det_mx: ed_mx = rejilla(pd.DataFrame(det_mx)[["Guia", "M3"]], {"M3": ("m³ de esta guía para el elemento", "", False)}, key=f"mix_{r['_Fila']}", num_rows="dynamic", hide_index=True, use_container_width=True, column_config={"Guia": "Número de guía"})
                     if det_th:
                         quien_th = {str(q["Codigo"]).strip(): q for q in D.del_proyecto(aux_th["Personal_Obra"], r.get("Proyecto")).to_dict(orient="records")}
                         ed_th = rejilla(pd.DataFrame([{"Código": k, "Trabajador": str(quien_th.get(k, {}).get("Trabajador", "")), "Horas": float(v)} for k, v in det_th.items()]), {"Horas": ("Horas", "", False)}, key=f"det_{r['_Fila']}", hide_index=True, use_container_width=True, disabled=["Código", "Trabajador"])
-                    nuevos, cols_f = {}, st.columns(len(campos_f))
+                    nuevos, cols_f, tit_f = {}, [c for k in range(0, len(campos_f), 4) for c in st.columns(4 if len(campos_f) > 4 else len(campos_f))], {**NOMBRES_CONCRETO, **(NOMBRES_RS if h == "RS_Campo" else {})}
                     for col_f, campo in zip(cols_f, campos_f):
                         if campo == "Ejecuta": nuevos[campo] = col_f.selectbox("¿Quién lo ejecutó?", list(EJECUTA), index=int(D.es_casa(r.get("Ejecuta"))), format_func=EJECUTA.get, key=f"c_{h}_{r['_Fila']}_{campo}")
-                        elif campo in CAMPOS_NUMERICOS: nuevos[campo] = col_f.number_input(NOMBRES_CONCRETO.get(campo, campo.replace("_", " ")), min_value=0.0, value=D.num(r.get(campo)), key=f"c_{h}_{r['_Fila']}_{campo}")
-                        else: nuevos[campo] = col_f.text_input(campo.replace("_", " "), value=str(r.get(campo, "") or ""), key=f"c_{h}_{r['_Fila']}_{campo}")
+                        elif campo == "Etapa" and h == "RS_Campo": nuevos[campo] = col_f.selectbox("Etapa", eta_c, index=next((k for k, x in enumerate(eta_c) if D.norm(x) == D.norm(r.get(campo))), None), placeholder="Partida completa", key=f"c_{h}_{r['_Fila']}_{campo}") or ""
+                        elif campo == "Subcontratista":
+                            scs = D.subcontratistas(t_val, r.get("Proyecto"), [r.get(campo)])
+                            nuevos[campo] = col_f.selectbox("Nombre del SC", scs, index=next((k for k, x in enumerate(scs) if D.norm(x) == D.norm(r.get(campo))), None), placeholder="Elige o escribe", accept_new_options=True, key=f"c_{h}_{r['_Fila']}_{campo}") or ""
+                        elif campo in CAMPOS_NUMERICOS: nuevos[campo] = col_f.number_input(tit_f.get(campo, campo.replace("_", " ")), min_value=0.0, value=D.num(r.get(campo)), key=f"c_{h}_{r['_Fila']}_{campo}")
+                        else: nuevos[campo] = col_f.text_input(tit_f.get(campo, campo.replace("_", " ")), value=str(r.get(campo, "") or ""), key=f"c_{h}_{r['_Fila']}_{campo}")
                     anular = st.checkbox("Anular este registro (no corresponde)", key=f"anular_{h}_{r['_Fila']}")
                     reenviar = st.form_submit_button("Reenviar a validación")
                     mix_c, err_mx = D.revisar_mixers(ed_mx.to_dict(orient="records")) if det_mx else ([], [])
                     err_as = D.exceso_de_asistencia(aux_th, r, dict(zip(ed_th["Código"], ed_th["Horas"])), {k: str(q.get("Trabajador", k)) for k, q in quien_th.items()}) if det_th and reenviar and not anular else []
                     if err_as: st.error(" ".join(err_as))
                     elif reenviar and det_th and any(D.num(h_) > 16 for h_ in ed_th["Horas"]): st.error("Un trabajador no puede tener más de 16 horas en el día.")
+                    elif reenviar and not anular and h == "RS_Campo" and D.es_casa(nuevos["Ejecuta"]) and nuevos["Subcontratista"]: st.error("Dice in house y también tiene el nombre de un SC. Deja solo uno.")
                     elif reenviar and not anular and (err_mx or (det_mx and not mix_c)): st.error(" ".join(err_mx) or "Pon al menos un mixer.")
                     elif reenviar:
                         if det_th: nuevos.update(D.corregir_tareo(r, dict(zip(ed_th["Código"], ed_th["Horas"])), D.parametros(aux_th, r.get("Proyecto")), D.costos_persona(aux_th["Personal_Obra"], r.get("Proyecto"), D.parametros(aux_th, r.get("Proyecto")))))
@@ -1304,7 +1358,7 @@ try:
                     terminar("  \n".join(resumen_f))
 
         st.markdown("#### 🏗️ Avance acumulado de obras ya iniciadas")
-        st.markdown("Para que el tablero no muestre atrasada a una obra que ya venía trabajando, descarga su plantilla, escribe el metrado ejecutado acumulado de cada partida y súbela. Queda pendiente de validación, como cualquier avance, y no afecta el PPC.")
+        st.markdown("Para que el tablero no muestre atrasada a una obra que ya venía trabajando, descarga su plantilla, escribe el metrado ejecutado acumulado de cada partida (en las que van por etapas, el de cada etapa) y súbela. Queda pendiente de validación, como cualquier avance, y no afecta el PPC.")
         t_ac = leer_tablas(libro, tuple(D.HOJAS_TABLERO))
         con_part = [p for p in lista_todos_proyectos if not D.del_proyecto(t_ac["Partidas_Proyecto"], p).empty]
         if not con_part: st.info("Primero carga el formato RS de la obra.")
@@ -1312,9 +1366,9 @@ try:
             a1, a2, a3 = st.columns([2, 1, 1.5])
             proy_ac = a1.selectbox("Obra", con_part, key="ac_proy")
             fecha_ac = a2.date_input("Fecha de corte", value=D.hoy(), max_value=D.hoy(), key="ac_fecha")
-            part_ac = D.avance_partidas(t_ac, proy_ac)
+            part_ac = D.renglones_avance(t_ac, proy_ac)
             buf_ac = io.BytesIO()
-            with pd.ExcelWriter(buf_ac, engine="openpyxl") as writer: part_ac[["Item", "Fase", "Partida", "Unidad", "Metrado", "Aprobado", "Por_Validar"]].assign(Metrado_Acumulado=None).to_excel(writer, index=False, sheet_name="Avance")
+            with pd.ExcelWriter(buf_ac, engine="openpyxl") as writer: part_ac[["Item", "Fase", "Partida", "Etapa", "Unidad", "Metrado", "Aprobado", "Por_Validar"]].assign(Metrado_Acumulado=None).to_excel(writer, index=False, sheet_name="Avance")
             a3.download_button("⬇️ Descargar plantilla", data=buf_ac.getvalue(), file_name=f"avance_acumulado_{proy_ac.replace(' ', '_')}.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="dl_avance", use_container_width=True)
             archivo_ac = st.file_uploader("Plantilla llena (.xlsx)", type=["xlsx"], key=f"up_avance_{n_reg}")
             if archivo_ac is not None:
@@ -1427,22 +1481,22 @@ try:
         real = plan = None
         if not df_ag_fase.empty and "Meta" in df_ag_fase.columns and df_ag_fase["Meta"].sum() > 0:
             real, plan = ((df_ag_fase[c] * df_ag_fase["Meta"]).sum() / df_ag_fase["Meta"].sum() for c in ("Avance_Real", "Avance_Plan"))
-        df_rest_p = en_fase(D.del_proyecto(t_prod["Restricciones_Produccion"], proy_prod))
-        rest_abiertas = int((~D.columna(df_rest_p, "Estado").astype(str).str.strip().str.lower().isin(["cerrada", "cerrado"])).sum()) if not df_rest_p.empty else 0
+        rest_p = D.kpi_restricciones(en_fase(D.restricciones(t_prod, proy_prod)))
+        rest_abiertas = rest_p["Abiertas"]
         sin_avance = df_rs_aprob.empty
-        color = lambda v, verde, ambar: "#ffffff" if v is None else ("#4ade80" if v >= verde else ("#fbbf24" if v >= ambar else "#f87171"))
-        st.markdown(f'<div class="alm-kpi-grid"><div class="alm-kpi"><div class="alm-kpi-label">PPC (Cumplimiento)</div><div class="alm-kpi-val" style="color:{color(ppc, 0.75, 0.60)};">{"—" if ppc is None else f"{ppc * 100:.1f}%"}</div><div class="alm-kpi-sub">{len(df_rs_aprob)} aprobados</div></div><div class="alm-kpi"><div class="alm-kpi-label">Avance real</div><div class="alm-kpi-val">{"—" if real is None or sin_avance else f"{real:.1f}%"}</div><div class="alm-kpi-sub">Línea base a hoy: {"—" if plan is None else f"{plan:.1f}%"}</div></div><div class="alm-kpi"><div class="alm-kpi-label">Brecha de avance</div><div class="alm-kpi-val" style="color:{color(None if real is None or sin_avance else real - plan, 0, -5)};">{"—" if real is None or sin_avance else f"{real - plan:+.1f} pt"}</div><div class="alm-kpi-sub">Real − línea base</div></div><div class="alm-kpi"><div class="alm-kpi-label">Restricciones Abiertas</div><div class="alm-kpi-val" style="color:{"#f87171" if rest_abiertas > 0 else "#4ade80"};">{rest_abiertas}</div><div class="alm-kpi-sub">Pendientes de liberar</div></div></div>', unsafe_allow_html=True)
-        if df_rs_v.empty: st.info(f"Aún no hay registros de campo (RS) para `{proy_prod}` en este filtro. Regístralos en 'Registro Diario (RS)'.")
+        color = lambda v, verde, ambar: COLORES["texto"] if v is None else (COLORES["verde"] if v >= verde else (COLORES["ambar"] if v >= ambar else COLORES["rojo"]))
+        st.markdown(f'<div class="alm-kpi-grid"><div class="alm-kpi"><div class="alm-kpi-label">PPC (Cumplimiento)</div><div class="alm-kpi-val" style="color:{color(ppc, 0.75, 0.60)};">{"—" if ppc is None else f"{ppc * 100:.1f}%"}</div><div class="alm-kpi-sub">{len(df_rs_aprob)} aprobados</div></div><div class="alm-kpi"><div class="alm-kpi-label">Avance real</div><div class="alm-kpi-val">{"—" if real is None or sin_avance else f"{real:.1f}%"}</div><div class="alm-kpi-sub">Línea base a hoy: {"—" if plan is None else f"{plan:.1f}%"}</div></div><div class="alm-kpi"><div class="alm-kpi-label">Brecha de avance</div><div class="alm-kpi-val" style="color:{color(None if real is None or sin_avance else real - plan, 0, -5)};">{"—" if real is None or sin_avance else f"{real - plan:+.1f} pt"}</div><div class="alm-kpi-sub">Real − línea base</div></div><div class="alm-kpi"><div class="alm-kpi-label">Restricciones Abiertas</div><div class="alm-kpi-val" style="color:{COLORES["rojo"] if rest_abiertas > 0 else COLORES["verde"]};">{rest_abiertas}</div><div class="alm-kpi-sub">{cuantos(rest_p["Vencidas"], "vencida")}</div></div></div>', unsafe_allow_html=True)
+        if df_rs_v.empty: st.info(f"Aún no hay registros de campo (RS) para `{proy_prod}` en este filtro. Regístralos en 'Reporte diario de avance'.")
         else:
             col_g1, col_g2 = st.columns(2)
             causas = D.columna(df_rs_aprob, "Causa").astype(str).str.strip()
-            with col_g1: render_barras_svg("📉 Causas de Incumplimiento", list(causas[~causas.str.lower().isin(["", "nan", "ninguna"])].value_counts().to_dict().items()), color="#f87171")
-            with col_g2: render_barras_svg("🏗️ Registros Aprobados por Frente / Zona", list(D.columna(df_rs_aprob, "Frente").astype(str).replace("", "Sin frente").value_counts().to_dict().items()), color="#38bdf8")
+            with col_g1: render_barras_svg("📉 Causas de Incumplimiento", list(causas[~causas.str.lower().isin(["", "nan", "ninguna"])].value_counts().to_dict().items()), color=COLORES["rojo"])
+            with col_g2: render_barras_svg("🏗️ Registros Aprobados por Subfase", list(D.con_subfase(df_rs_aprob, t_prod, proy_prod)["Subfase"].replace("", "Sin subfase").value_counts().head(8).to_dict().items()) if not df_rs_aprob.empty else [], color=COLORES["azul"])
         if not df_ag_fase.empty:
             col_g3, col_g4 = st.columns(2)
             with_ppc = df_ag_fase[df_ag_fase["PPC_Pct"].notna()]
-            with col_g3: render_barras_svg("📌 PPC por Fase (%)", [(str(r["Fase"]), float(r["PPC_Pct"])) for _, r in with_ppc.iterrows()], color="#2dd4bf")
-            with col_g4: render_barras_svg("📈 Avance Real por Fase (%)", [(str(r["Fase"]), float(r["Avance_Real"])) for _, r in df_ag_fase.iterrows() if r["Avance_Real"] > 0] if "Avance_Real" in df_ag_fase.columns else [], color="#60a5fa")
+            with col_g3: render_barras_svg("📌 PPC por Fase (%)", [(str(r["Fase"]), float(r["PPC_Pct"])) for _, r in with_ppc.iterrows()], color=COLORES["verde"])
+            with col_g4: render_barras_svg("📈 Avance Real por Fase (%)", [(str(r["Fase"]), float(r["Avance_Real"])) for _, r in df_ag_fase.iterrows() if r["Avance_Real"] > 0] if "Avance_Real" in df_ag_fase.columns else [], color=COLORES["azul"])
             st.markdown("#### Resumen por Fase (solo aprobados)")
             st.dataframe(sin_meta(df_ag_fase), use_container_width=True, hide_index=True)
         if not df_rs_v.empty:
@@ -1458,7 +1512,7 @@ try:
         st.markdown("Cada registro nace **Pendiente**. Al **aprobarlo** entra a los avances, costos y stock; al **observarlo** vuelve a su autor con tu comentario para que lo corrija; al **rechazarlo** queda fuera. Todo queda en su historial.")
         opciones_val = ["Todos"] + lista_todos_proyectos if ve_todas else [proyecto_global]
         proy_val = st.selectbox("Proyecto a validar", opciones_val, index=opciones_val.index(proyecto_global) if proyecto_global in opciones_val else 0, key="val_proy_sel")
-        t_val = leer_tablas(libro, tuple(D.HOJAS_TAREAS + ["Partidas_Proyecto", "Insumos_Proyecto", "Inventario_Stock", "Parametros_Obra", "Meta_Subfase", "Personal_Obra", "Asistencia_Obra"]))
+        t_val = leer_tablas(libro, tuple(D.HOJAS_TAREAS + ["Partidas_Proyecto", "Etapas_Partida", "Insumos_Proyecto", "Inventario_Stock", "Parametros_Obra", "Meta_Subfase", "Personal_Obra", "Asistencia_Obra"]))
         en_proy, regla_v = lambda r: proy_val == "Todos" or str(r.get("Proyecto", "")).strip().lower() == proy_val.strip().lower(), D.quien_valida(D.usuarios(t_val["Usuarios_Roles"]))
         pend = {h: [{**r, "Valida": regla_v(h, r.get("Registrado_Por"), r.get("Proyecto"))} for r in registros_de(t_val, h, ["pendiente"]) if en_proy(r)] for h in VALIDABLES}
         if es_pmo: st.caption("La PMO puede validar todo. La columna «Valida» dice a quién le toca: producción el tareo; residencia el avance, el concreto y los ingresos y salidas de almacén.")
@@ -1467,10 +1521,10 @@ try:
             pend = {h: [r for r in rs if r["Valida"] == rol_norm] for h, rs in pend.items()}
             if propios: st.info(f"Tienes {cuantos(len(propios), 'registro')} sin validar: lo hace {' o '.join(D.NOMBRE_NIVEL[x] for x in D.NIVEL if x in propios)}.")
         hojas_val = [h for h in VALIDABLES if es_pmo or pend[h] or D.VALIDADOR[h] == rol_norm]
-        saldos = {}
+        saldos, contra_v = {}, {}
         for p in {r["Proyecto"] for r in pend["RS_Campo"]}:
             df_av = D.avance_partidas(t_val, p)
-            if not df_av.empty: saldos.update({(p, i): (m, a, u) for i, m, a, u in zip(df_av["Item"], df_av["Metrado"], df_av["Aprobado"], df_av["Unidad"])})
+            if not df_av.empty: saldos.update({(p, x["Item"], D.norm(x.get("Etapa", ""))): (x["Metrado"], x["Aprobado"], x["Unidad"]) for q in (df_av, D.renglones_avance(t_val, p)) for x in q.to_dict(orient="records")})
         stock_v = D.tabla_stock(t_val) if pend.get("CS_Movimientos") else pd.DataFrame()
         stock_d = {(r["Proyecto"], r["Codigo"]): r["Stock"] for _, r in stock_v.iterrows()} if not stock_v.empty else {}
 
@@ -1483,9 +1537,15 @@ try:
                 avisos_v = []
                 for r in regs:
                     if h == "RS_Campo":
-                        s = saldos.get((r["Proyecto"], str(r.get("Codigo_Partida", "")).strip()))
-                        if s and s[1] + D.num(r.get("Metrado_Real")) > s[0] * 1.001: avisos_v.append(f"Fila {r['_Fila']}: {r.get('Partida')} pasaría a {s[1] + D.num(r.get('Metrado_Real')):,.2f} {s[2]}, más que los {s[0]:,.2f} del presupuesto. Si es un mayor metrado, regístralo en el control de cambios.")
-                        if not s: avisos_v.append(f"Fila {r['_Fila']}: no tiene partida del presupuesto; al aprobarla cuenta para el PPC, pero no para el avance.")
+                        et_r = r.get("Etapa") if isinstance(r.get("Etapa"), str) else ""
+                        s = saldos.get((r["Proyecto"], str(r.get("Codigo_Partida", "")).strip(), D.norm(et_r)))
+                        if s and s[0] > 0: r["Al_Aprobar"] = round((s[1] + D.num(r.get("Metrado_Real"))) / s[0] * 100, 1)
+                        if s and s[1] + D.num(r.get("Metrado_Real")) > s[0] * 1.001: avisos_v.append(f"Fila {r['_Fila']}: {r.get('Partida')}{f' · {et_r}' if et_r else ''} pasaría a {s[1] + D.num(r.get('Metrado_Real')):,.2f} {s[2]}, más que los {s[0]:,.2f} del presupuesto. Si es un mayor metrado, regístralo en el control de cambios.")
+                        if not s: avisos_v.append(f"Fila {r['_Fila']}: {f'la etapa «{et_r}» no está en esa partida' if et_r else 'no tiene partida del presupuesto'}; al aprobarla cuenta para el PPC, pero no para el avance.")
+                    if h == "RS_Campo" and r.get("Comentario") != D.COMENTARIO_ACUM and (f_c := D.a_fecha(r.get("Fecha"))):
+                        if (r["Proyecto"], f_c) not in contra_v: contra_v[(r["Proyecto"], f_c)] = {c["Item"]: c for c in D.contraste_concreto(t_val, r["Proyecto"], f_c)}
+                        c = contra_v[(r["Proyecto"], f_c)].get(str(r.get("Codigo_Partida", "")).strip(), {})
+                        if c.get("Contraste") in CONTRASTE_AVISO: avisos_v.append(f"Fila {r['_Fila']}, {f_c:%d/%m}, {c['Item']} {c['Partida']}: {CONTRASTE_AVISO[c['Contraste']].format(**c)}")
                     if h == "CS_Movimientos" and "salida" in str(r.get("Tipo_Movimiento", "")).lower():
                         hay = stock_d.get((str(r.get("Proyecto", "")).strip().upper(), str(r.get("Codigo", "")).strip().upper()), 0.0)
                         if D.num(r.get("Cantidad")) > hay: avisos_v.append(f"Fila {r['_Fila']}: salen {D.num(r.get('Cantidad')):g} de {r.get('Material')} y el stock aprobado es {hay:g}. Revisa si falta aprobar una entrada.")
@@ -1505,10 +1565,10 @@ try:
                     for p, f_ in sorted({(r["Proyecto"], D.a_fecha(r.get("Fecha"))) for r in regs if D.a_fecha(r.get("Fecha"))}, key=str):
                         falta_r = D.por_repartir(t_val, p, f_)
                         if falta_r: avisos_v.append(f"{f_:%d/%m/%Y}: según la asistencia faltan repartir {sum(falta_r.values()):,.1f} HH de " + ", ".join(f"{nom_o.get((p, k), k)} ({v:g})" for k, v in list(falta_r.items())[:6]) + ".")
-                st.dataframe(tabla_visible(D.con_subfase(pd.DataFrame(regs), t_val), ["_Fila"] + VALIDABLES[h][1] + (["Valida"] if es_pmo else [])).rename(columns={"_Fila": "Fila", **NOMBRES_CONCRETO}), use_container_width=True, hide_index=True)
+                st.dataframe(tabla_visible(D.con_subfase(pd.DataFrame(regs), t_val), ["_Fila"] + VALIDABLES[h][1] + (["Valida"] if es_pmo else [])).rename(columns={"_Fila": "Fila", **NOMBRES_CONCRETO, **(NOMBRES_RS if h == "RS_Campo" else {})}), use_container_width=True, hide_index=True)
                 for a in avisos_v: st.warning(a)
                 por_fila = {r["_Fila"]: r for r in regs}
-                etiqueta = lambda n, m=por_fila: f"Fila {n} · {m[n].get('Fecha', '')} · {(m[n].get('Elemento') if 'M3_Teorico' in m[n] else '') or m[n].get('Partida') or m[n].get('Material') or m[n].get('Descripcion') or m[n].get('Categoria') or ''}{' · ' + str(m[n].get('Categoria')) if m[n].get('Partida') and m[n].get('Categoria') else ''} · {m[n].get('Registrado_Por', '')}"
+                etiqueta = lambda n, m=por_fila: f"Fila {n} · {m[n].get('Fecha', '')} · {(m[n].get('Elemento') if 'M3_Teorico' in m[n] else '') or m[n].get('Partida') or m[n].get('Material') or m[n].get('Descripcion') or m[n].get('Categoria') or ''}{' · ' + str(m[n].get('Categoria')) if m[n].get('Partida') and m[n].get('Categoria') else ''}{' · ' + m[n]['Etapa'] if 'Metrado_Real' in m[n] and isinstance(m[n].get('Etapa'), str) and m[n]['Etapa'] else ''} · {m[n].get('Registrado_Por', '')}"
                 if h == "TH_Tareo":
                     with st.expander("🔀 Corregir la distribución: pasar horas a otra actividad o subfase"):
                         r_m = por_fila[st.selectbox("Registro de tareo", list(por_fila), format_func=lambda n: f"{etiqueta(n)} · {D.num(por_fila[n].get('HH_Real')):g} HH", key=f"mover_reg_{n_reg}")]
@@ -1536,131 +1596,309 @@ try:
                             except Exception as e: st.error(f"No se guardó la validación: {e}")
                             else: terminar(f"✅ {cuantos(len(elegidas), 'registro')} {estado_b.lower()}{'' if len(elegidas) == 1 else 's'}.")
 
-    # ---------------- REGISTRO DIARIO (RS) ----------------
+    # ---------------- REPORTE DIARIO DE AVANCE ----------------
     elif pagina == "plan_rs":
-        st.markdown("### 📝 Registro Diario de Producción en Campo (RS)")
+        st.markdown("### 📝 Reporte diario de avance")
         proy_op = resolver_proyecto()
         t_rs = leer_tablas(libro, tuple(D.HOJAS_TABLERO))
-        sub_rs = elegir_subfase(t_rs, proy_op, "rs_sub")
-        df_part = D.avance_partidas(t_rs, proy_op)
-        if not df_part.empty: df_part = df_part[(df_part["Subfase"] == sub_rs["Subfase"]) & (sub_rs["Subfase"] != "")]
-        p_sel = None
-        if not sub_rs["Fase"]: st.info("Elige la subfase para ver sus partidas.")
-        elif df_part.empty: st.info("Esta subfase no tiene partidas cargadas del presupuesto. Puedes escribir la partida a mano: contará para el PPC, pero no para el avance.")
+        df_part = D.renglones_avance(t_rs, proy_op)
+        if df_part.empty: st.info(f"`{proy_op}` todavía no tiene su presupuesto cargado, y el avance se registra sobre sus partidas. La PMO lo carga en «Cargar formatos SEM-PMO».")
         else:
-            por_item = {r["Item"]: r for r in df_part.to_dict(orient="records")}
-            p_sel = por_item[st.selectbox("Partida del presupuesto", list(por_item), format_func=lambda i: f"{i} · {por_item[i]['Partida']} ({por_item[i]['Unidad']})", key=f"rs_item_{proy_op}_{sub_rs['Subfase']}")]
-            for c_m, (et, v) in zip(st.columns(4), [("Metrado del presupuesto", p_sel["Metrado"]), ("Aprobado", p_sel["Aprobado"]), ("Por validar", p_sel["Por_Validar"]), ("Saldo", p_sel["Saldo"])]): c_m.metric(f"{et} ({p_sel['Unidad']})", f"{v:,.2f}")
-            st.caption(f"{p_sel['Capitulo']} · Línea base: {p_sel['Inicio_LB']:%d/%m/%Y} a {p_sel['Fin_LB']:%d/%m/%Y} · A hoy debería ir en {p_sel['Avance_Plan']:.0f} % y va en {p_sel['Avance_Real']:.0f} %" if p_sel["Inicio_LB"] and p_sel["Fin_LB"] else p_sel["Capitulo"])
-        clave_rs = f"{proy_op}_{p_sel['Item'] if p_sel else sub_rs['Subfase'] or sub_rs['Fase']}"
-        with st.form(f"form_rs_{clave_rs}_{n_reg}"):
-            c1, c2, c3 = st.columns(3)
-            f_fecha = c1.date_input("Fecha", value=D.hoy(), max_value=D.hoy())
-            f_frente = c2.text_input("Frente / Zona", placeholder="Ej. Torre A / Bloque 2")
-            f_piso = c3.text_input("Piso / Sector / Anillo", placeholder="Ej. Anillo 1 / Nivel 3")
-            if p_sel: f_partida, f_unidad = p_sel["Partida"], p_sel["Unidad"]
+            f1, f2, f3, f4 = st.columns([1, 1.7, 1.7, 1.2])
+            a_fecha = f1.date_input("Fecha", value=D.hoy(), max_value=D.hoy(), key=f"av_f_{proy_op}")
+            cap_a = f2.selectbox("Capítulo del presupuesto", list(dict.fromkeys(df_part["Capitulo_Ppto"])), index=None, placeholder="Todos", key=f"av_cap_{proy_op}")
+            sub_a = elegir_subfase(t_rs, proy_op, "rs_sub", donde=f3, titulo="Subfase (opcional)")
+            busca = [x for x in D.norm(f4.text_input("Buscar partida", placeholder="Ej. 2.06 o acero", key=f"av_bus_{proy_op}")).split("_") if x]
+            nuevos_sc = st.session_state.setdefault(f"av_sc_{proy_op}", [])
+            lista_sc = D.subcontratistas(t_rs, proy_op, nuevos_sc)
+            with st.expander("➕ Agregar un SC a la lista", expanded=not lista_sc):
+                s1, s2 = st.columns([3, 1], vertical_alignment="bottom")
+                sc_n = " ".join(s1.text_input("Nombre del subcontratista", placeholder="Ej. ESTRUCTURAS DEL SUR SAC", key=f"av_scn_{proy_op}_{len(nuevos_sc)}").upper().split())
+                if s2.button("Agregar", key="btn_sc_n") and sc_n:
+                    if D.norm(sc_n) in {D.norm(x) for x in lista_sc}: st.info("Ese SC ya está en la lista.")
+                    else: nuevos_sc.append(sc_n); st.rerun()
+                st.caption("Agrégalo una sola vez: queda en la lista de la obra cuando guardas un avance con su nombre.")
+            con_prog = st.checkbox("Registrar también lo programado del día (alimenta el PPC)", key=f"av_prog_{proy_op}")
+            por_ren = {r["Id"]: r for r in df_part.to_dict(orient="records")}
+            nom_p = {i: f"{r['Item']} {r['Partida']}" for i, r in por_ren.items()}
+            vista = [r for r in por_ren.values() if cap_a in (None, r["Capitulo_Ppto"]) and sub_a["Subfase"] in ("", r["Subfase"]) and all(r["Item"].startswith(x) if re.fullmatch(r"[\d.]+", x) and "." in x else x in D.norm(f"{nom_p[r['Id']]} {r['Etapa']} {r['Capitulo']}") for x in busca)]
+            # Lo escrito se guarda en un borrador: cambiar de subfase no lo borra, y al final se registra todo junto.
+            borr, firma = st.session_state.setdefault(f"av_borr_{proy_op}", {}), hashlib.md5("|".join([proy_op, str(con_prog)] + lista_sc + [r["Id"] for r in vista]).encode()).hexdigest()
+            if st.session_state.get("av_firma") != firma or f"av_ed_{st.session_state.get('n_av', 0)}" not in st.session_state:
+                st.session_state.update(av_firma=firma, av_foto={k: dict(v) for k, v in borr.items()}, n_av=st.session_state.get("n_av", 0) + 1)
+            foto = st.session_state.av_foto
+            if not vista: st.info("Ninguna partida coincide con ese filtro.")
             else:
-                c4, c5 = st.columns([2, 1])
-                f_partida, f_unidad = c4.text_input("Partida / Actividad", placeholder="Ej. Vaciado de losa"), c5.selectbox("Unidad", UNIDADES)
-            c6, c7, c8 = st.columns(3)
-            f_met_plan = c6.number_input(f"Metrado programado para el día ({f_unidad})", min_value=0.0, value=0.0, step=0.1)
-            f_met_real = c7.number_input(f"Metrado ejecutado ({f_unidad})", min_value=0.0, value=0.0, step=0.1)
-            f_cuadrilla = c8.number_input("Cuadrilla (N° personas)", min_value=0, value=0, step=1)
-            f_ejec = st.radio("¿Quién lo ejecutó?", list(EJECUTA), index=None, format_func=EJECUTA.get, horizontal=True, help="Lo que marques in house da las HH ganadas que el ISP compara con el tareo de esa subfase. Si una parte la hizo el SC y otra casa, guarda dos reportes.")
-            c9, c10 = st.columns(2)
-            f_causa = c9.selectbox("Causa, si no se cumplió lo programado", CAUSAS)
-            f_resp = c10.text_input("Responsable / Capataz / Ingeniero", value=str(nombre_actual))
-            f_coment = st.text_input("Comentario / Observación", placeholder="Ocurrencias o metrado pendiente")
-            if st.form_submit_button("Guardar Reporte RS"):
-                if not sub_rs["Fase"]: st.warning("Elige la subfase.")
-                elif not str(f_partida).strip(): st.warning("Ingresa la partida o actividad.")
-                elif f_met_real > 0 and not f_ejec: st.warning("Indica quién lo ejecutó: SC o in house.")
-                elif f_met_plan <= 0 and f_met_real <= 0: st.warning("Ingresa el metrado programado o el ejecutado.")
-                elif f_met_real < f_met_plan and f_causa == "Ninguna": st.warning("Se ejecutó menos de lo programado: elige la causa.")
+                subs_a = D.subfases(t_rs, proy_op)
+                de = lambda r, c: foto.get(r["Id"], {}).get(c) or None
+                con_et = any(r["Etapa"] for r in vista)
+                base_a = pd.DataFrame([{"Item": r["Item"], "Partida": r["Partida"], **({"Etapa": r["Etapa"]} if con_et else {}), "Und": r["Unidad"], "Ppto": f"{r['Metrado']:,.2f}", "Acum": f"{r['Acumulado']:,.2f}", "Pct": r["Acum_Pct"], "Saldo": f"{r['Saldo']:,.2f}", "Hoy": de(r, "Hoy"), "Quien": de(r, "Quien"), "SC": de(r, "SC"), **({"Prog": de(r, "Prog"), "Causa": de(r, "Causa")} if con_prog else {}), "Sector": de(r, "Sector"), "Subfase": f"{r['Subfase']} {subs_a.get(r['Subfase'], {}).get('Nombre', '')}".strip()} for r in vista])
+                for c in ("Hoy", "Prog"):
+                    if c in base_a: base_a[c] = base_a[c].astype(float)
+                for c in ("Quien", "SC", "Causa", "Sector"):
+                    if c in base_a: base_a[c] = base_a[c].astype("string")
+                texto = lambda t_, w=None, **k: st.column_config.TextColumn(t_, width=w, **k)
+                numeros = {"Hoy": ("Ejecutado del día", "Solo lo hecho en esa fecha, no el acumulado. En la unidad de la partida.", True, 135), **({"Prog": ("Programado", "Lo que se había programado para ese día.", True, 95)} if con_prog else {})}
+                ed_a = rejilla(base_a, numeros, key=f"av_ed_{st.session_state.n_av}", use_container_width=True, hide_index=True, placeholder="", disabled=["Item", "Partida", "Etapa", "Und", "Ppto", "Acum", "Pct", "Saldo", "Subfase"],
+                               column_config={"Item": texto("Ítem", 58, pinned=True), "Partida": texto("Partida", 195 if con_et else 225, pinned=True), "Etapa": texto("Etapa", 118, pinned=True, help="Esta partida se ejecuta por partes: registra cada una en su fila. Vacío: la partida va completa."), "Und": texto("Und", 42), "Ppto": texto("Presupuesto", 82, help="Metrado de la partida en el presupuesto."), "Acum": texto("Ejecutado", 78, help="Lo ya registrado a la fecha, aprobado o por validar."), "Pct": st.column_config.ProgressColumn("Avance", format="%.0f %%", min_value=0, max_value=100, width=95, color=C_PLANO, help="Ejecutado ÷ presupuesto, contando lo que está por validar."), "Saldo": texto("Saldo", 72, help="Lo que falta para llegar al metrado del presupuesto."), "Subfase": texto("Subfase", 200, help="La que tiene la partida en el plan de fases. Es solo referencia."), "Quien": st.column_config.SelectboxColumn("In house o SC", options=list(EJECUTA), width=130, help="Lo que marques in house da las HH ganadas del ISP. Si una parte la hizo casa y otra un SC, guarda una y luego registra la otra."),
+                                              "SC": st.column_config.SelectboxColumn("Nombre del SC", options=lista_sc, width=175, help="Solo si lo hizo un SC. Con este nombre sale en su resumen para valorizar. Si no está en la lista, agrégalo arriba."),
+                                              "Causa": st.column_config.SelectboxColumn("Causa", options=CAUSAS, help="Solo si se hizo menos de lo programado."), "Sector": texto("Elemento o sector", 170, help="Opcional. Ej. COLUMNAS C-01 A C-04 - PISO 3")})
+                D.leer_marcas(borr, [r["Id"] for r in vista], ed_a.to_dict(orient="records"))
+            st.caption("Escribe solo lo ejecutado ese día y elige si fue in house o SC; si fue SC, pon también su nombre. Puedes cambiar de capítulo sin perder lo escrito.")
+            a_com = st.text_input("Comentario", placeholder="Ocurrencias del día (opcional)", key=f"av_com_{n_reg}")
+            regs_a, err_a, avi_a = D.armar_avance(a_fecha, proy_op, borr, df_part, str(nombre_actual), a_com.strip())
+            if borr:
+                st.markdown(f"**Por guardar: {cuantos(len(borr), 'actividad', 'es')}**")
+                ren = lambda r: por_ren[f"{r['Codigo_Partida']}|{D.norm(r['Etapa'])}" if r["Etapa"] else r["Codigo_Partida"]]
+                if regs_a: st.dataframe(pd.DataFrame([{"Partida": f"{r['Codigo_Partida']} {r['Partida']}{' · ' + r['Etapa'] if r['Etapa'] else ''}", "Del día": f"{r['Metrado_Real']:,.2f} {r['Unidad']}", "Avance": f"{ren(r)['Acum_Pct']:.1f} % → {(ren(r)['Acumulado'] + r['Metrado_Real']) / (ren(r)['Metrado'] or 1) * 100:.1f} %", "Quién": r["Subcontratista"] or EJECUTA.get(r["Ejecuta"], ""), "Elemento o sector": r["Piso_Sector"]} for r in regs_a]), use_container_width=True, hide_index=True)
+                for x in err_a + avi_a: st.warning(x, icon="⚠️")
+                hoy_c = {i: m["Hoy"] for i, m in borr.items() if m["Hoy"] > 0 and "|" not in i}
+                for c in D.contraste_concreto(t_rs, proy_op, a_fecha, hoy_c):
+                    if c["Item"] in hoy_c and c["Contraste"] in CONTRASTE_AVISO: st.warning(f"{c['Item']} {c['Partida']}, {a_fecha:%d/%m}: {CONTRASTE_AVISO[c['Contraste']].format(**c)} Puedes guardar igual.")
+            b_g, b_l = st.columns([1, 3])
+            if b_g.button("Guardar avance", type="primary", key="btn_av", disabled=not borr or bool(err_a)):
+                st.cache_data.clear(); t_rs = leer_tablas(libro, tuple(D.HOJAS_TABLERO))  # lo último de la hoja, por si otra persona registró mientras tanto
+                regs_a, err_a, _ = D.armar_avance(a_fecha, proy_op, borr, D.renglones_avance(t_rs, proy_op), str(nombre_actual), a_com.strip())
+                if err_a:
+                    for x in err_a: st.error(x)
                 else:
-                    av_real = round(min(1.0, (p_sel["Aprobado"] + p_sel["Por_Validar"] + f_met_real) / p_sel["Metrado"]) * 100, 1) if p_sel and p_sel["Metrado"] > 0 else ""
-                    agregar_registro(libro, "RS_Campo", registro_nuevo({
-                        "Fecha": str(f_fecha), "Semana": f"{f_fecha.isocalendar()[0]}-W{f_fecha.isocalendar()[1]:02d}", "Proyecto": proy_op, "Fase": sub_rs["Fase"], "Subfase": sub_rs["Subfase"], "Frente": f_frente, "Piso_Sector": f_piso,
-                        "Codigo_Partida": p_sel["Item"] if p_sel else "", "Partida": f_partida, "Unidad": f_unidad, "Metrado_Plan": f_met_plan, "Metrado_Real": f_met_real,
-                        "Avance_Plan": p_sel["Avance_Plan"] if p_sel else "", "Avance_Real": av_real, "Cumplio": "No programado" if f_met_plan <= 0 else ("Sí" if f_met_real >= f_met_plan else "No"),
-                        "Causa": "" if f_causa == "Ninguna" else f_causa, "Cuadrilla": f_cuadrilla, "Responsable": f_resp, "Comentario": f_coment, "Ejecuta": f_ejec or ""}, usuario_reg))
-                    terminar("✅ Reporte RS guardado. Queda pendiente de validación.")
+                    agregar_registros(libro, "RS_Campo", [registro_nuevo(r, usuario_reg) for r in regs_a])
+                    for k in (f"av_borr_{proy_op}", "av_firma"): st.session_state.pop(k, None)
+                    terminar(f"✅ Avance del {a_fecha:%d/%m/%Y} guardado: {cuantos(len(regs_a), 'actividad', 'es')}. Queda pendiente de validación.")
+            if borr and b_l.button("Quitar todo lo escrito", key="btn_av_x"):
+                for k in (f"av_borr_{proy_op}", "av_firma"): st.session_state.pop(k, None)
+                st.rerun()
         st.markdown("#### Registros recientes")
         df_rs_f = D.del_proyecto(t_rs["RS_Campo"], proy_op)
         if df_rs_f.empty: st.info("Sin registros previos en esta obra.")
         else:
             filtro_estado = st.selectbox("Filtrar por estado", ["Todos", "Pendiente", "Aprobado", "Observado", "Rechazado"], key="filtro_estado_rs")
             if filtro_estado != "Todos": df_rs_f = df_rs_f[D.estado_validacion(df_rs_f) == filtro_estado]
-            st.dataframe(tabla_visible(D.con_subfase(df_rs_f.tail(30)[::-1], t_rs, proy_op), ["Fecha", "Subfase", "Codigo_Partida", "Partida", "Unidad", "Metrado_Plan", "Metrado_Real", "Ejecuta", "Cumplio", "Causa", "Frente", "Piso_Sector", "Cuadrilla", "Responsable", "Comentario", "Registrado_Por", "Estado_Validacion", "Comentario_Validacion"]), use_container_width=True, hide_index=True)
+            st.dataframe(tabla_visible(D.con_subfase(df_rs_f.tail(30)[::-1], t_rs, proy_op), ["Fecha", "Codigo_Partida", "Partida", "Etapa", "Metrado_Real", "Unidad", "Ejecuta", "Subcontratista", "Estado_Validacion", "Piso_Sector", "Subfase", "Metrado_Plan", "Cumplio", "Causa", "Comentario", "Comentario_Validacion", "Registrado_Por"]).rename(columns=NOMBRES_RS), use_container_width=True, hide_index=True)
 
-    # ---------------- AVANCE POR FASE / PARTIDAS ----------------
+    # ---------------- AVANCE, VALOR GANADO Y SPI ----------------
     elif pagina == "prod_avance":
-        st.markdown("### 🏗️ Avance por Fase y Partida (solo registros aprobados)")
+        st.markdown("### 📈 Avance, valor ganado y SPI")
         proy_av = proyecto_global if proyecto_global not in ["📦 Todas las Obras", "📊 Portafolio Global (Todos)"] else st.selectbox("Proyecto", lista_todos_proyectos if lista_todos_proyectos else ["Obra General"], index=idx_obra, key="av_proy_sel")
         t_av = leer_tablas(libro, tuple(D.HOJAS_TABLERO))
-        df_ag_fase, df_ag_part = D.avance_fases(t_av, proy_av), D.avance_partidas(t_av, proy_av)
-        fase_filtro = st.selectbox("Fase", ["Todas las fases"] + (df_ag_fase["Fase"].tolist() if not df_ag_fase.empty else []), key="av_fase_sel")
-        if fase_filtro != "Todas las fases": df_ag_fase, df_ag_part = df_ag_fase[df_ag_fase["Fase"] == fase_filtro], (df_ag_part[df_ag_part["Fase"] == fase_filtro] if not df_ag_part.empty else df_ag_part)
-        if df_ag_fase.empty: st.info("Esta obra no tiene partidas cargadas ni registros aprobados.")
+        df_ap = D.avance_partidas(t_av, proy_av)
+        if not df_ap.empty: df_ap = df_ap.assign(Partida=df_ap["Nombre"])
+        if df_ap.empty: st.info("Esta obra todavía no tiene su presupuesto cargado. Sin partidas ni P.U. no hay valor ganado.")
         else:
-            st.markdown("#### Por fase")
-            st.caption("El avance se pondera con la meta de cada partida; el plan es la línea base a la fecha de hoy.")
-            st.dataframe(sin_meta(df_ag_fase), use_container_width=True, hide_index=True)
-        if not df_ag_part.empty:
-            st.markdown("#### Por subfase")
-            nom_av, df_ag_sub = D.subfases(t_av, proy_av), D.avance_fases(t_av, proy_av, por="Subfase")
-            df_ag_sub = df_ag_sub[df_ag_sub["Subfase"].isin(set(df_ag_part["Subfase"]))]
-            df_ag_sub["Subfase"] = [f"{s} {nom_av.get(s, {}).get('Nombre', '')}".strip() for s in df_ag_sub["Subfase"]]
-            st.dataframe(sin_meta(df_ag_sub), use_container_width=True, hide_index=True)
-            st.markdown("#### Por partida")
-            solo_mov = st.checkbox("Solo partidas con avance o que ya debieron empezar", value=True, key="av_solo_mov")
-            if solo_mov: df_ag_part = df_ag_part[(df_ag_part["Aprobado"] > 0) | (df_ag_part["Por_Validar"] > 0) | (df_ag_part["Avance_Plan"] > 0)]
-            st.dataframe(sin_meta(df_ag_part.drop(columns=["Cumplidas", "Programadas"])), use_container_width=True, hide_index=True)
+            tab_av, tab_sc, tab_et = st.tabs(["📈 Avance y SPI", "🤝 Avance por SC", "⚖️ Etapas y pesos"])
+            et_av = D.etapas_partida(t_av, proy_av)
+            with tab_av:
+                sub_v = elegir_subfase(t_av, proy_av, "av_sub", titulo="Subfase (vacío: toda la obra)")["Subfase"]
+                if sub_v: df_ap = df_ap[df_ap["Subfase"] == sub_v]
+                items_v = set(df_ap["Item"])
+                vg, vp, bac = (float(df_ap[c].sum()) for c in ("Valor_Ganado", "Valor_Plan", "Total_Meta"))
+                df_vg = D.valor_ganado(t_av, proy_av, items=items_v)
+                spi_v = vg / vp if vp > 0 and vp / bac > 0.0005 else None
+                datos_v = [("Avance real", f"{vg / bac * 100:.1f} %" if bac else "—"), ("Avance planificado", f"{vp / bac * 100:.1f} %" if bac else "—"), ("SPI", "—" if spi_v is None else f"{spi_v:.2f}")]
+                if ve_montos: datos_v += [("Valor ganado", f"S/ {vg:,.0f}"), ("Valor planificado", f"S/ {vp:,.0f}")]
+                for c_m, (et, v) in zip(st.columns(len(datos_v)), datos_v): c_m.metric(et, v)
+                st.caption(("Valor ganado = metrado aprobado × P.U. meta de cada partida" + (" × peso de la etapa. " if et_av else ". ") if ve_montos else "Cada partida pesa según su valor en el presupuesto. ") + "El planificado sale de la línea base a la fecha. SPI = ganado ÷ planificado: menos de 1 es atraso.")
+                if spi_v is None and (ini_lb := [f for f in df_ap["Inicio_LB"] if f]): st.info(f"La línea base empieza el {min(ini_lb):%d/%m/%Y}: el SPI sale cuando haya plan a la fecha.")
+                n_pv = int((df_ap["Por_Validar"] > 0).sum())
+                if n_pv: st.warning(f"⏳ {cuantos(n_pv, 'partida')} con avance por validar. No suma hasta que se apruebe.")
+                if not df_vg.empty:
+                    st.markdown("#### Curva de avance")
+                    g1, g2 = st.columns(2)
+                    hasta = g1.radio("Mostrar", ["Hasta hoy", "Toda la obra"], horizontal=True, key="av_hasta")
+                    en_soles = ve_montos and g2.radio("En", ["% de avance", "Soles"], horizontal=True, key="av_unid") == "Soles"
+                    grafico_avance(df_vg if hasta == "Toda la obra" else df_vg[df_vg["Fecha"] <= D.hoy()], en_soles)
+                    df_spi = df_vg[df_vg["SPI"].notna()]
+                    if not df_spi.empty:
+                        st.markdown("#### SPI por semana")
+                        grafico_spi(df_spi)
+                    with st.expander("Ver los datos de las gráficas"): st.dataframe(sin_meta(df_vg).rename(columns=NOMBRES_AVANCE), use_container_width=True, hide_index=True, placeholder="")
+                marca = {"En plan": "✅ ", "Atraso leve": "🟡 ", "Atrasada": "🔴 "}
+                cfg_v = {"Avance (%)": st.column_config.NumberColumn(format="%.1f"), "Plan (%)": st.column_config.NumberColumn(format="%.1f"), "SPI": st.column_config.NumberColumn(format="%.2f"), **{c: st.column_config.NumberColumn(format="localized") for c in ("Presupuesto (S/)", "Planificado (S/)", "Ganado (S/)", "P.U. (S/)", "Metrado", "Ejecutado", "Por validar")}}
+                if not sub_v:
+                    st.markdown("#### Resumen")
+                    por_g = {"Capítulo del presupuesto": "Capitulo_Ppto", "Subfase": "Subfase"}[st.radio("Agrupar por", ["Capítulo del presupuesto", "Subfase"], horizontal=True, key="av_por")]
+                    nom_av, df_sv = D.subfases(t_av, proy_av), D.avance_fases(t_av, proy_av, por=por_g)
+                    df_sv["Grupo"] = [f"{s} {nom_av.get(s, {}).get('Nombre', '')}".strip() if por_g == "Subfase" else s for s in df_sv[por_g]]
+                    df_sv = df_sv.iloc[sorted(range(len(df_sv)), key=lambda k: D.orden_item(df_sv["Grupo"].iloc[k].split(" ")[0]))]
+                    df_sv["Estado"] = [marca.get(e, "") + e for e in df_sv["Estado"]]
+                    st.dataframe(sin_meta(df_sv[["Grupo", "Avance_Real", "Avance_Plan", "SPI", "Estado", "Meta", "Valor_Plan", "Valor_Ganado"]].round({"Meta": 0, "Valor_Plan": 0, "Valor_Ganado": 0})).rename(columns={**NOMBRES_AVANCE, "Grupo": "Capítulo" if por_g == "Capitulo_Ppto" else "Subfase"}), use_container_width=True, hide_index=True, placeholder="", column_config=cfg_v)
+                st.markdown("#### Por partida")
+                if st.checkbox("Solo partidas con avance o que ya debieron empezar", value=True, key="av_solo_mov"): df_ap = df_ap[(df_ap["Aprobado"] > 0) | (df_ap["Por_Validar"] > 0) | (df_ap["Avance_Plan"] > 0)]
+                if et_av:
+                    por_et = {}
+                    for x in D.renglones_avance(t_av, proy_av).to_dict(orient="records"):
+                        if x["Etapa"]: por_et.setdefault(x["Item"], []).append(f"{x['Etapa']} {x['Aprobado'] / x['Metrado'] * 100 if x['Metrado'] else 0:.0f} %")
+                    df_ap = df_ap.assign(Etapas=[" · ".join(por_et.get(i, [])) for i in df_ap["Item"]])
+                    st.caption("En las partidas con etapas, lo ejecutado es el equivalente: el metrado de cada etapa por su peso. La columna «Avance de cada etapa» muestra cuánto va de cada una.")
+                df_ap = df_ap.assign(Estado=[marca.get(D.estado_spi(x), "") + D.estado_spi(x) for x in df_ap["SPI"]])
+                st.dataframe(sin_meta(df_ap[["Item", "Partida", "Unidad", "Metrado", "Aprobado", "Por_Validar", "Avance_Real", "Avance_Plan", "SPI", "Estado", *(["Etapas"] if et_av else []), "PU_Meta", "Valor_Ganado", "Subfase"]].round({"Valor_Ganado": 0})).rename(columns=NOMBRES_AVANCE), use_container_width=True, hide_index=True, placeholder="", column_config={**cfg_v, "Item": st.column_config.TextColumn("Ítem", width=62, pinned=True), "Partida": st.column_config.TextColumn(width=230, pinned=True), "Etapas": st.column_config.TextColumn("Avance de cada etapa", width=330)})
+                contra = [c for c in D.contraste_concreto(t_av, proy_av) if c["Item"] in items_v]
+                if contra:
+                    st.markdown("#### Concreto: avance contra volumen teórico de los vaciados")
+                    st.dataframe(pd.DataFrame([{"Partida": f"{c['Item']} {c['Partida']}", "Avance (m³)": c["Registrado"], "Teórico (m³)": c["Teorico"], "Diferencia (m³)": c["Diferencia"], "Contraste": ("✅ " if c["Contraste"] == "Coincide" else "⚠️ ") + c["Contraste"]} for c in sorted(contra, key=lambda c: c["Contraste"] == "Coincide")]), use_container_width=True, hide_index=True,
+                                 column_config={k: st.column_config.NumberColumn(k, format="%.2f") for k in ("Avance (m³)", "Teórico (m³)", "Diferencia (m³)")})
+                    st.caption("Solo contrasta: el vaciado no suma avance. Cuenta lo aprobado y lo que está por validar, sin el avance acumulado que se cargó al inicio.")
+            with tab_sc:
+                v1, v2, v3 = st.columns([2, 1, 1])
+                f_corte = v2.date_input("Fecha de corte", value=D.hoy(), max_value=D.hoy(), key="sc_corte")
+                f_ant = v3.date_input("Corte anterior (opcional)", value=None, max_value=f_corte, key="sc_ant", help="La fecha hasta donde ya valorizaste. Vacío: todo lo ejecutado está por valorizar.")
+                df_sc, df_det = D.resumen_sc(t_av, proy_av, f_corte, f_ant)
+                if df_sc.empty: st.info("Todavía no hay avance marcado como SC a esa fecha. Sale aquí cuando en el reporte diario se elige SC y su nombre.")
+                else:
+                    sc_v = v1.selectbox("Subcontratista", ["Todos"] + list(dict.fromkeys(df_sc["SC"])), key="sc_sel")
+                    if sc_v != "Todos": df_sc, df_det = df_sc[df_sc["SC"] == sc_v], (df_det[df_det["SC"] == sc_v] if len(df_det) else df_det)
+                    if D.SIN_SC in set(df_sc["SC"]): st.warning("Hay avance de SC sin nombre. Para que entre en la valorización de alguien, observa ese registro y que su autor ponga el nombre.")
+                    if (df_sc["Por_Validar"] > 0).any(): st.warning(f"⏳ {cuantos(df_sc.loc[df_sc['Por_Validar'] > 0, 'Item'].nunique(), 'partida')} con metrado por validar. No entra en «A valorizar» hasta que se apruebe.")
+                    if len(pasan := df_sc[df_sc["Saldo"] < -0.001]): st.warning("El metrado ya pasó el del presupuesto en: " + "; ".join(dict.fromkeys(f"{i} {p}" for i, p in zip(pasan["Item"], pasan["Partida"]))) + ". Revísalo antes de valorizar.")
+                    nom_sc = {"SC": "Subcontratista", "Item": "Ítem", "Peso_Pct": "Peso (%)", "Unidad": "Und", "Metrado": "Presupuesto", "Anterior": "Hasta corte anterior", "Periodo": "A valorizar", "Por_Validar": "Por validar", "PU_Meta": "P.U. meta (S/)", "Periodo_Meta": "A valorizar a P.U. meta (S/)"}
+                    con_et = (df_sc["Etapa"] != "").any()
+                    if not con_et: df_sc, df_det = df_sc.drop(columns=["Etapa", "Peso_Pct"]), df_det.drop(columns=["Etapa"], errors="ignore")
+                    quita = [c for c, x in (("SC", sc_v != "Todos"), ("Anterior", not f_ant), ("Acumulado", not f_ant)) if x]
+                    m2 = {c: st.column_config.NumberColumn(format="localized") for c in ("Presupuesto", "Hasta corte anterior", "A valorizar", "Acumulado", "Por validar", "Saldo", "P.U. meta (S/)", "A valorizar a P.U. meta (S/)")}
+                    df_pub = df_sc.drop(columns=["PU_Meta", "Periodo_Meta"])  # lo que se descarga puede ir al SC: nunca lleva precios meta
+                    st.dataframe((df_sc if ve_montos else df_pub).drop(columns=quita).rename(columns=nom_sc), use_container_width=True, hide_index=True, column_config={**m2, "Partida": st.column_config.TextColumn(width=230), "Etapa": st.column_config.TextColumn(width=145)})
+                    st.caption("A valorizar = metrado aprobado del SC " + (f"del {f_ant + timedelta(days=1):%d/%m/%Y} al {f_corte:%d/%m/%Y}" if f_ant else f"hasta el {f_corte:%d/%m/%Y}") + ". El saldo es el de la partida y descuenta lo que hicieron todos." + (" En las partidas con etapas, cada etapa se valoriza con su peso." if con_et else "") + (" El monto a P.U. meta es solo referencia: la valorización va con el P.U. del contrato." if ve_montos else ""))
+                    det_pub = df_det.rename(columns={"SC": "Subcontratista", "Item": "Ítem", "Unidad": "Und", "Elemento": "Elemento o sector"}) if len(df_det) else pd.DataFrame()
+                    with st.expander("Ver el sustento, día por día"):
+                        if len(det_pub): st.dataframe(det_pub, use_container_width=True, hide_index=True, column_config={"Fecha": st.column_config.DateColumn(format="DD/MM/YYYY"), "Metrado": st.column_config.NumberColumn(format="localized")})
+                        else: st.caption("Sin avance después del corte anterior.")
+                    buf_sc = io.BytesIO()
+                    with pd.ExcelWriter(buf_sc, engine="openpyxl") as writer:
+                        df_pub.rename(columns=nom_sc).to_excel(writer, index=False, sheet_name="Resumen")
+                        if len(det_pub): det_pub.to_excel(writer, index=False, sheet_name="Sustento")
+                        for h_x in writer.sheets.values():
+                            for col_x in h_x.columns: h_x.column_dimensions[col_x[0].column_letter].width = min(48, max(len(str(c.value if c.value is not None else "")) for c in col_x) + 3)
+                    st.download_button("⬇️ Descargar resumen (Excel, sin precios)", data=buf_sc.getvalue(), file_name=f"avance_SC_{'todos' if sc_v == 'Todos' else D.norm(sc_v)}_{D.norm(proy_av)}_{f_corte}.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="dl_sc")
+
+            with tab_et:
+                puede_e = es_pmo or rol_norm == "oficina_tecnica"
+                st.markdown("Hay partidas que se ejecutan por partes: la canalización, en casco, acabado húmedo y acabado seco; la pintura, en varias manos. Aquí se dice **cuánto pesa cada etapa** dentro del P.U. El valor ganado es metrado × P.U. × peso, y el mismo peso va a las HH del ISP y a la valorización del SC.")
+                todas_e = D.avance_partidas(t_av, proy_av).to_dict(orient="records")
+                nom_e, cap_e = {r["Item"]: f"{r['Item']} {r['Nombre']} ({r['Unidad']})" for r in todas_e}, {r["Item"]: r["Capitulo_Ppto"] for r in todas_e}
+                if puede_e:
+                    pl_e = st.selectbox("Partir de", list(D.PLANTILLAS_ETAPAS), key="et_pl")
+                    ed_e = rejilla(pd.DataFrame(D.PLANTILLAS_ETAPAS[pl_e], columns=["Etapa", "Peso"]).astype({"Etapa": "string", "Peso": float}), {"Peso": ("Peso (%)", "Cuánto vale esta etapa dentro del P.U.", False)}, key=f"et_ed_{pl_e}_{n_reg}", num_rows="dynamic", hide_index=True, use_container_width=True, placeholder="", column_config={"Etapa": "Etapa, en el orden en que se ejecuta"})
+                    lista_e, err_e = D.revisar_etapas(ed_e.to_dict(orient="records"))
+                    if err_e: st.warning(" ".join(err_e), icon="⚠️")
+                    else: st.caption("Suma: 100 %. Los pesos de las plantillas son supuestos para arrancar; cámbialos por los de tu análisis de precios.")
+                    e1, e2 = st.columns(2)
+                    caps_e = e1.multiselect("Aplicar a capítulos completos", list(dict.fromkeys(cap_e.values())), placeholder="Elige o escribe para buscar", key=f"et_cap_{n_reg}")
+                    sue_e = e2.multiselect("O a partidas sueltas", list(nom_e), format_func=nom_e.get, placeholder="Elige o escribe para buscar", key=f"et_par_{n_reg}")
+                    items_e = [i for i in nom_e if i in sue_e or cap_e[i] in caps_e]
+                    if items_e: st.caption(f"Se aplicará a {cuantos(len(items_e), 'partida')}: " + ", ".join(items_e[:12]) + ("…" if len(items_e) > 12 else "."))
+                    g_e, q_e = st.columns([1, 2])
+                    poner, quitar = g_e.button("Guardar etapas", type="primary", key="btn_et", disabled=not items_e or bool(err_e)), q_e.button("Quitar etapas de esas partidas", key="btn_et_x", disabled=not any(i in et_av for i in items_e))
+                    if poner or quitar:
+                        st.cache_data.clear()
+                        filas_e, mal_e, avi_e = D.aplicar_etapas(leer_tablas(libro, tuple(D.HOJAS_TABLERO)), proy_av, items_e, lista_e if poner else [])
+                        if mal_e:
+                            for x in mal_e[:6]: st.error(x)
+                        else:
+                            guardar_tabla_obra(libro, "Etapas_Partida", proy_av, filas_e, usuario_reg)
+                            terminar(f"✅ Etapas {'guardadas en' if poner else 'quitadas de'} {cuantos(len(items_e), 'partida')}. " + " ".join(avi_e))
+                else: st.caption("Las etapas y sus pesos los define Oficina Técnica o la PMO.")
+                st.markdown(f"#### Partidas con etapas ({len(et_av)})")
+                if et_av: st.dataframe(pd.DataFrame([{"Partida": nom_e.get(i, i), "Etapas y pesos": D.texto_etapas(d)} for i, d in sorted(et_av.items(), key=lambda x: D.orden_item(x[0]))]), use_container_width=True, hide_index=True)
+                else: st.info("Todavía ninguna. Mientras tanto, cada partida gana el 100 % de su P.U. con el metrado que se registra.")
 
     # ---------------- RESTRICCIONES ----------------
     elif pagina == "prod_restricciones":
-        st.markdown("### ⚠️ Restricciones de Producción (Último Planificador)")
+        st.markdown("### ⚠️ Restricciones")
         proy_op = resolver_proyecto()
-        t_rest = leer_tablas(libro, ("Restricciones_Produccion", "Meta_Subfase", "Partidas_Proyecto"))
-        df_rest, sub_r = t_rest["Restricciones_Produccion"], elegir_subfase(t_rest, proy_op, "rest_sub", titulo="Subfase afectada")
-        with st.form(f"form_restriccion_{n_reg}"):
-            st.markdown(f"**Registrar restricción** · {proy_op}")
-            r1, r2, r3 = st.columns(3)
-            r_fecha_reg = r1.date_input("Fecha Registro", value=D.hoy())
-            r_frente = r2.text_input("Frente / Zona")
-            r_partida = r3.text_input("Partida afectada")
-            r4, r5, r6 = st.columns(3)
-            r_tipo = r4.selectbox("Tipo Restricción", ["Materiales", "Mano de obra", "Frente no liberado", "Diseño", "Permisos", "Equipo", "Clima", "Subcontrata", "Otro"])
-            r_resp_lib = r5.text_input("Responsable de liberación")
-            r_fecha_comp = r6.date_input("Fecha Compromiso Liberación", value=D.hoy() + timedelta(days=3))
-            r7, r8 = st.columns(2)
-            r_estado = r7.selectbox("Estado", ["Abierta", "En proceso", "Cerrada"])
-            r_impacto = r8.number_input("Impacto estimado (días)", min_value=0, value=1, step=1)
-            r_desc = st.text_input("Descripción de la restricción", placeholder="Ej. Falta de acero para vaciado de columnas")
-            if st.form_submit_button("Guardar Restricción"):
-                if not sub_r["Fase"]: st.warning("Elige la subfase afectada.")
-                elif not r_desc.strip(): st.warning("Ingresa la descripción de la restricción.")
+        t_rest = leer_tablas(libro, HOJAS_RESTRICCION)
+        df_r, subs_r = D.restricciones(t_rest, proy_op), D.subfases(t_rest, proy_op)
+        et_sub, et_par = {k: f"{k} · {v['Nombre']}" for k, v in subs_r.items()}, {i: f"{i} {n}" for i, n in D.nombres_partidas(t_rest, proy_op).items()}
+        dice = lambda r: f"{ICONO_REST.get(r['Situacion'], '🟢')} " + (f"Vencida {-r['Dias']:.0f} d" if r["Situacion"] == "Vencida" else ("Vence hoy" if r["Dias"] == 0 else f"Vence en {r['Dias']:.0f} d") if r["Situacion"] == "Vence en 7 días" else r["Situacion"])
+        tab_reu, tab_seg = st.tabs(["📋 Reunión de la semana", "📊 Seguimiento"])
+        with tab_reu:
+            c1, c2 = st.columns([1, 3], vertical_alignment="bottom")
+            f_reu = c1.date_input("Fecha de la reunión", value=D.hoy(), max_value=D.hoy(), key=f"re_f_{proy_op}")
+            hecha, lun = D.reunion_semana(t_rest, proy_op, f_reu), f_reu - timedelta(days=f_reu.weekday())
+            c2.markdown(f"Semana del {lun:%d/%m} al {lun + timedelta(days=6):%d/%m}: " + (f"✅ ya revisada el {hecha['Fecha']:%d/%m}. Puedes volver a guardar si algo cambió." if hecha else "⏳ falta la revisión."))
+            # La tabla se arma una vez y conserva lo escrito hasta guardar: lo nuevo no se pierde al agregar un responsable ni al actualizar los datos.
+            firma, ult = f"{proy_op}|{n_reg}|{puede_validar}", st.session_state.get("re_ult", {})
+            escritas = ult.get("filas", []) if ult.get("obra") == proy_op else []
+            if st.session_state.get("re_firma") != firma:
+                ya = [{**r, "Situacion": dice(r), "Subfase": et_sub.get(r["Subfase"], r["Subfase"]) or None, "Partida": et_par.get(r["Item"], r["Item"]) or None, "_Estado": r["Estado"]} for r in df_r.to_dict(orient="records") if r["Estado"] in D.ABIERTAS] if puede_validar and not df_r.empty else []
+                st.session_state.update(re_firma=firma, re_base=ya + [r for r in escritas if r.get("_Fila") is None], n_re=st.session_state.get("n_re", 0) + 1)
+            nuevos_r = st.session_state.setdefault(f"re_resp_{proy_op}", [])
+            lista_r = D.responsables(t_rest, proy_op, nuevos_r)
+            with st.expander("➕ Agregar un responsable a la lista"):
+                s1, s2 = st.columns([3, 1], vertical_alignment="bottom")
+                resp_n = " ".join(s1.text_input("Nombre o empresa", placeholder="Ej. PROYECTISTA DE ESTRUCTURAS", key=f"re_rn_{proy_op}_{len(nuevos_r)}").split())
+                if s2.button("Agregar", key="btn_re_rn") and resp_n:
+                    if D.norm(resp_n) in {D.norm(x) for x in lista_r}: st.info("Ya está en la lista.")
+                    else: nuevos_r.append(resp_n); st.session_state.update(re_base=escritas, n_re=st.session_state.n_re + 1); st.rerun()
+            cols_r = ["_Fila", "_Estado", "Situacion", "Restriccion", "Estado", "Subfase", "Responsable", "Requerida", "Tipo", "Partida", "Levantada_El", "Sustento"]
+            base_r = pd.DataFrame(st.session_state.re_base + [{"Estado": "Abierta"}] * max(1, 4 - len(st.session_state.re_base)), columns=cols_r)
+            for c in cols_r: base_r[c] = base_r[c].astype("float64") if c == "_Fila" else (pd.to_datetime(base_r[c]) if c in ("Requerida", "Levantada_El") else base_r[c].astype("string"))
+            lista = lambda t_, op, w, **k: st.column_config.SelectboxColumn(t_, options=op, width=w, **k)
+            hay = lambda c, op: op + [x for x in dict.fromkeys(base_r[c].dropna()) if x not in op]
+            ed_r = st.data_editor(base_r, key=f"re_ed_{st.session_state.n_re}", num_rows="dynamic", hide_index=True, use_container_width=True, disabled=["Situacion"], column_config={
+                "_Fila": None, "_Estado": None, "Situacion": st.column_config.TextColumn("Situación", width=112, pinned=True, help="La pone la app según la fecha en que debe estar libre."),
+                "Restriccion": st.column_config.TextColumn("Restricción", width=325, pinned=True, help=f"Qué falta, en qué elemento y dónde. Ej. {D.EJEMPLO_RESTRICCION}"),
+                "Estado": lista("Estado", hay("Estado", ["Abierta", "Levantada", "Anulada"]), 100, default="Abierta", help="Pon Levantada en las que ya se resolvieron; Anulada, si no correspondía."),
+                "Subfase": lista("Subfase", hay("Subfase", list(et_sub.values())), 165, help="A qué subfase frena. Si eliges la partida, la app pone la suya.") if subs_r else None,
+                "Responsable": lista("Responsable", hay("Responsable", lista_r), 145, help="Quién la levanta. Si no está en la lista, agrégalo arriba."),
+                "Requerida": st.column_config.DateColumn("Debe estar libre el", width=125, format="DD/MM/YYYY"), "Tipo": lista("Tipo", hay("Tipo", D.TIPOS_RESTRICCION), 125),
+                "Partida": lista("Partida (opcional)", hay("Partida", list(et_par.values())), 190) if et_par else None, "Levantada_El": st.column_config.DateColumn("Levantada el", width=110, format="DD/MM/YYYY", help="Vacío: se toma la fecha de la reunión."),
+                "Sustento": st.column_config.TextColumn("Cómo se levantó", width=190, help="Opcional. Ej. plano aprobado, carta 045")})
+            filas_r = ed_r.astype(object).where(ed_r.notna(), None).to_dict(orient="records")
+            st.session_state["re_ult"] = {"obra": proy_op, "filas": [r for r in filas_r if r["_Fila"] is not None or any(r[c] is not None for c in cols_r[2:] if c != "Estado")]}
+            cod_s, cod_p = {v: k for k, v in et_sub.items()}, {v: k for k, v in et_par.items()}
+            en_cod = [{**r, "Subfase": cod_s.get(r["Subfase"], r["Subfase"]), "Item": cod_p.get(r["Partida"], r["Partida"])} for r in filas_r]
+            st.caption(f"Escribe la restricción así: {D.EJEMPLO_RESTRICCION}. Las que ya estaban salen arriba: cambia su estado, su fecha o su responsable en la misma fila." if puede_validar else f"Escribe la restricción así: {D.EJEMPLO_RESTRICCION}. Las que están a tu cargo se marcan como levantadas en «Mis tareas».")
+            nue, cam, err_r, avi_r = D.armar_reunion(t_rest, proy_op, f_reu, en_cod, usuario_reg)
+            lev_n = sum(x.get("Estado") == "Levantada" for x in nue + [c for _, c in cam])
+            resumen = " · ".join([cuantos(len(nue), "nueva"), cuantos(lev_n, "levantada")] + ([f"{len(cam) - sum(c.get('Estado') == 'Levantada' for _, c in cam)} con otros cambios"] if any(c.get("Estado") != "Levantada" for _, c in cam) else []))
+            if nue or cam: st.markdown(f"**Por guardar:** {resumen}")
+            quitadas = {r["_Fila"] for r in st.session_state.re_base if r.get("_Fila") is not None} - {r["_Fila"] for r in filas_r}
+            for x in err_r + avi_r + (["Quitaste de la tabla restricciones que ya estaban guardadas: seguirán abiertas. Para sacarlas, ponles el estado Anulada."] if quitadas else []): st.warning(x, icon="⚠️")
+            if st.button("Guardar reunión" if puede_validar else "Guardar restricciones", type="primary", key="btn_reunion", disabled=bool(err_r) or (not puede_validar and not nue)):
+                st.cache_data.clear(); t_rest = leer_tablas(libro, HOJAS_RESTRICCION)  # lo último de la hoja, por si alguien avisó mientras tanto que levantó la suya
+                nue, cam, err_r, _ = D.armar_reunion(t_rest, proy_op, f_reu, en_cod, usuario_reg)
+                try:
+                    if err_r: raise ValueError(" ".join(err_r))
+                    if cam: cambiar_registros(libro, "Restricciones_Produccion", cam)
+                except ValueError as e: st.error(str(e))
                 else:
-                    agregar_registro(libro, "Restricciones_Produccion", {
-                        "Fecha_Registro": str(r_fecha_reg), "Proyecto": proy_op, "Fase": sub_r["Fase"], "Subfase": sub_r["Subfase"], "Frente": r_frente,
-                        "Partida": r_partida, "Tipo_Restriccion": r_tipo, "Descripcion": r_desc, "Responsable_Liberacion": r_resp_lib,
-                        "Fecha_Compromiso": str(r_fecha_comp), "Estado": r_estado, "Impacto_Dias": r_impacto, "Registrado_Por": usuario_reg, "Id_Registro": uuid.uuid4().hex[:10]
-                    })
-                    terminar("✅ Restricción registrada.")
-        st.markdown("#### Restricciones registradas")
-        if not df_rest.empty:
-            df_rest_f = D.del_proyecto(df_rest, proy_op)
-            st.dataframe(tabla_visible(D.con_subfase(df_rest_f.tail(30), t_rest, proy_op)), use_container_width=True, hide_index=True)
-            abiertas = {f"{r.get('Fecha_Registro', '')} · {r.get('Partida', '')} · {r.get('Descripcion', '')} ({r.get('Estado', '')})": {**r, "_Fila": n} for n, r in df_rest_f.to_dict(orient="index").items() if D.norm(r.get("Estado")) not in ("cerrada", "cerrado")}
-            if abiertas:
-                c_r1, c_r2, c_r3 = st.columns([3, 1, 1])
-                r_act = abiertas[c_r1.selectbox("Actualizar una restricción abierta", list(abiertas), key="rest_act_sel")]
-                r_nuevo = c_r2.selectbox("Nuevo estado", ["Cerrada", "En proceso", "Abierta"], key="rest_act_est")
-                if c_r3.button("Actualizar estado", key="btn_rest_act", use_container_width=True):
-                    try: cambiar_registros(libro, "Restricciones_Produccion", [(r_act, {"Estado": r_nuevo})])
-                    except ValueError as e: st.error(str(e))
-                    else: terminar(f"✅ Restricción en estado {r_nuevo}.")
-        else: st.info("Sin restricciones registradas.")
+                    if nue: agregar_registros(libro, "Restricciones_Produccion", [{**r, "Id_Registro": uuid.uuid4().hex[:10]} for r in nue])
+                    if puede_validar: agregar_registro(libro, "Cumplimiento_Reportes", {"Fecha": str(f_reu), "Email": usuario_reg, "Codigo": "RES", "Proyecto": proy_op, "Motivo": f"{D.REUNION}: {resumen}", "Fecha_Hora": D.ahora().strftime("%Y-%m-%d %H:%M")})
+                    st.session_state.pop("re_ult", None)
+                    terminar(f"✅ Reunión del {f_reu:%d/%m/%Y} guardada: {resumen}." if puede_validar else f"✅ Guardado: {cuantos(len(nue), 'restricción nueva') if len(nue) == 1 else f'{len(nue)} restricciones nuevas'}.")
+            if puede_validar and not nue and not cam and not err_r and not hecha: st.caption("Si esta semana no hubo cambios, guarda igual: la semana queda como revisada.")
+        with tab_seg:
+            if df_r.empty: st.info("Todavía no hay restricciones registradas en esta obra.")
+            else:
+                k_r = D.kpi_restricciones(df_r)
+                for c, (tit, val, ayuda) in zip(st.columns(5), [("Abiertas", k_r["Abiertas"], "Incluye las que esperan confirmación."), ("Vencidas", k_r["Vencidas"], "Ya debían estar libres."), ("Vencen en 7 días", k_r["Por_Vencer"], None), ("Por confirmar", k_r["Por_Confirmar"], "Su responsable avisó que ya la levantó. Se confirma en la reunión."), ("Levantadas a tiempo", "—" if k_r["A_Tiempo_Pct"] is None else f"{k_r['A_Tiempo_Pct']:.0f} %", "De las que ya debían estar libres o ya se levantaron, cuántas se levantaron hasta su fecha.")]): c.metric(tit, val, help=ayuda)
+                sem_r = D.restricciones_semanas(df_r)
+                if not sem_r.empty:
+                    st.markdown("#### Registradas y levantadas"); grafico_restricciones(sem_r)
+                    st.caption("La distancia entre las dos líneas son las restricciones que siguen abiertas.")
+                    with st.expander("Ver los datos por semana"): st.dataframe(sem_r.rename(columns={"Semana_al": "Semana al"}), use_container_width=True, hide_index=True, column_config={"Semana al": st.column_config.DateColumn(format="DD/MM/YYYY")})
+                ab_r = df_r[df_r["Estado"].isin(D.ABIERTAS)]
+                if not ab_r.empty:
+                    for c, tit, campo in zip(st.columns(2), ("Abiertas por tipo", "Abiertas por responsable"), ("Tipo", "Responsable")):
+                        with c: render_barras_svg(tit, list(ab_r[campo].replace("", "Sin dato").value_counts().head(8).to_dict().items()), dec=0)
+                st.markdown("#### Lista de restricciones")
+                ver_r = st.radio("Mostrar", ["Abiertas", "Levantadas", "Todas"], horizontal=True, key="re_ver")
+                v_r = df_r if ver_r == "Todas" else (ab_r if ver_r == "Abiertas" else df_r[df_r["Estado"] == "Levantada"])
+                if v_r.empty: st.info("No hay restricciones en ese grupo.")
+                else:
+                    v_r = v_r.assign(Situacion=[dice(r) for r in v_r.to_dict(orient="records")])[["Situacion", "Restriccion", "Actividad", "Responsable", "Requerida", "Tipo", "Registrada", "Levantada_El", "Sustento", "Reprogramada"]]
+                    fecha_r = lambda t_: st.column_config.DateColumn(t_, format="DD/MM/YYYY")
+                    st.dataframe(v_r, use_container_width=True, hide_index=True, column_config={"Situacion": "Situación", "Restriccion": st.column_config.TextColumn("Restricción", width="large"), "Actividad": "Partida o subfase", "Requerida": fecha_r("Debe estar libre el"), "Registrada": fecha_r("Registrada"), "Levantada_El": fecha_r("Levantada el"), "Sustento": "Cómo se levantó", "Reprogramada": st.column_config.NumberColumn("Cambios de fecha", help="Cuántas veces se movió la fecha en que debía estar libre.")})
+                lev_r = {r["_Fila"]: r for r in df_r[df_r["Estado"] == "Levantada"].to_dict(orient="records")}
+                if puede_validar and lev_r:
+                    with st.expander("Reabrir una que se marcó como levantada"):
+                        s1, s2 = st.columns([4, 1], vertical_alignment="bottom")
+                        cual = s1.selectbox("Restricción", list(lev_r), index=None, placeholder="Elige", format_func=lambda n: f"{lev_r[n]['Restriccion']} · levantada el {lev_r[n]['Levantada_El']:%d/%m/%Y}" if lev_r[n]["Levantada_El"] else lev_r[n]["Restriccion"], key=f"re_ab_{n_reg}")
+                        if s2.button("Reabrir", key="btn_re_ab", disabled=cual is None):
+                            reg_x = {**t_rest["Restricciones_Produccion"].loc[cual].to_dict(), "_Fila": cual}
+                            try: cambiar_registros(libro, "Restricciones_Produccion", [(reg_x, {"Estado": "Abierta", "Fecha_Levantamiento": "", "Historial": D.sumar_historial(reg_x, "Reabierta", usuario_reg)})])
+                            except ValueError as e: st.error(str(e))
+                            else: terminar("✅ Restricción abierta de nuevo.")
 
     # ---------------- REPORTES DE CAMPO ----------------
     elif pagina == "prod_reportes":
@@ -1890,7 +2128,7 @@ try:
                 nom_i = dict(zip(df_i2["Item"], df_i2["Partida"]))
                 it = st.selectbox("Partida", list(nom_i), format_func=lambda i: f"{i} · {nom_i[i]}", key="isp_item")
                 df_s, ipm = D.isp_semanas(t_i, proy_op, it), df_i2.set_index("Item").loc[it, "IP_Meta"]
-                render_barras_svg(f"IP por semana (HH por unidad){'' if pd.isna(ipm) else f' · meta {ipm:g}'}", [(f"Semana al {r['Semana_al']:%d/%m/%Y}", r["IP_Semana"]) for _, r in df_s.iterrows() if pd.notna(r["IP_Semana"])], color="#38bdf8")
+                render_barras_svg(f"IP por semana (HH por unidad){'' if pd.isna(ipm) else f' · meta {ipm:g}'}", [(f"Semana al {r['Semana_al']:%d/%m/%Y}", r["IP_Semana"]) for _, r in df_s.iterrows() if pd.notna(r["IP_Semana"])], color=COLORES["azul"])
                 st.dataframe(df_s, use_container_width=True, hide_index=True)
         with tab_rat:
             st.markdown("**Oficina Técnica** registra aquí las HH por unidad de cada partida: el ratio de la meta y el de la venta. Con ellos, el avance in house se convierte en HH ganadas.")
@@ -2149,13 +2387,13 @@ try:
             ro_tot = venta_tot - costo_tot
             st.markdown(f'<div class="alm-kpi-grid"><div class="alm-kpi"><div class="alm-kpi-label">Costo Real Aprobado</div><div class="alm-kpi-val">S/ {costo_tot:,.2f}</div><div class="alm-kpi-sub">{f"{costo_tot / meta_tot * 100:.1f}% de la meta" if meta_tot > 0 else "Sin meta cargada"}</div></div><div class="alm-kpi"><div class="alm-kpi-label">Presupuesto Meta</div><div class="alm-kpi-val">S/ {meta_tot:,.2f}</div><div class="alm-kpi-sub">Sin IGV</div></div><div class="alm-kpi"><div class="alm-kpi-label">Resultado Operativo</div><div class="alm-kpi-val">{f"{ro_tot / venta_tot * 100:.1f}%" if venta_tot > 0 else "—"}</div><div class="alm-kpi-sub">{f"S/ {ro_tot:,.2f}" if venta_tot > 0 else "Falta cargar el presupuesto de venta"}</div></div><div class="alm-kpi"><div class="alm-kpi-label">Stock Valorizado</div><div class="alm-kpi-val">S/ {stock_val:,.2f}</div><div class="alm-kpi-sub">{criticos} materiales por revisar</div></div></div>', unsafe_allow_html=True)
             cg1, cg2 = st.columns(2)
-            with cg1: render_barras_svg("🎯 Meta por Fase (S/)", [(str(r["Fase"]), float(r["Meta"])) for _, r in df_ro_v.sort_values("Meta", ascending=False).head(10).iterrows()], color="#2dd4bf")
-            with cg2: render_barras_svg("💸 Costo Real por Fase (S/)", [(str(r["Fase"]), float(r["Costo_Real"])) for _, r in df_ro_v.sort_values("Costo_Real", ascending=False).iterrows() if r["Costo_Real"] > 0], color="#38bdf8")
+            with cg1: render_barras_svg("🎯 Meta por Fase (S/)", [(str(r["Fase"]), float(r["Meta"])) for _, r in df_ro_v.sort_values("Meta", ascending=False).head(10).iterrows()], color=COLORES["verde"])
+            with cg2: render_barras_svg("💸 Costo Real por Fase (S/)", [(str(r["Fase"]), float(r["Costo_Real"])) for _, r in df_ro_v.sort_values("Costo_Real", ascending=False).iterrows() if r["Costo_Real"] > 0], color=COLORES["azul"])
             cg3, cg4 = st.columns(2)
-            with cg3: render_barras_svg("📦 Stock por Categoría (S/)", [(str(k) or "Sin categoría", float(v)) for k, v in df_stock.groupby("Categoria")["Valorizado"].sum().sort_values(ascending=False).items()] if not df_stock.empty else [], color="#60a5fa")
+            with cg3: render_barras_svg("📦 Stock por Categoría (S/)", [(str(k) or "Sin categoría", float(v)) for k, v in df_stock.groupby("Categoria")["Valorizado"].sum().sort_values(ascending=False).items()] if not df_stock.empty else [], color=COLORES["azul"])
             with cg4:
                 df_cs_p = D.del_proyecto(t_log["CS_Compras"], proy_analisis)
-                render_barras_svg("📌 Requerimientos por Estado", list(df_cs_p["Estado"].astype(str).value_counts().to_dict().items()) if not df_cs_p.empty else [], color="#fbbf24")
+                render_barras_svg("📌 Requerimientos por Estado", list(df_cs_p["Estado"].astype(str).value_counts().to_dict().items()) if not df_cs_p.empty else [], color=COLORES["ambar"])
             st.dataframe(df_ro.drop(columns=["Orden"]), use_container_width=True, hide_index=True)
             df_plan = D.del_proyecto(t_log["Plan_Compras"], proy_analisis)
             if not df_plan.empty:
@@ -2417,8 +2655,8 @@ try:
                 c3.metric("Saldo al mes actual", f"S/ {k.get('caja_corte', 0.0):,.0f}"); c4.metric("Mayor necesidad de caja" + (f" ({nm(k['mes_exposicion'])})" if k.get("mes_exposicion") else ""), f"S/ {-k.get('exposicion_max', 0.0) or 0:,.0f}")
                 for a in [x for x in tb_fc["avisos"] if x.startswith(k["nombre"] + ":") and ("flujo" in x or "avance" in x)]: st.warning(a)
                 g1, g2 = st.columns(2)
-                with g1: render_barras_svg("💸 Lo que hay que pagar cada mes (S/)", [(nm(x["mes"]) + ("" if x["tipo"] == "Real" else " · proyectado"), x["sale"]) for x in fl if x["sale"] >= 1], color="#f87171", dec=0)
-                with g2: render_barras_svg("🕳️ Dinero que falta acumulado (S/)", [(nm(x["mes"]), -x["saldo"]) for x in fl if x["saldo"] < 0], color="#fbbf24", dec=0)
+                with g1: render_barras_svg("💸 Lo que hay que pagar cada mes (S/)", [(nm(x["mes"]) + ("" if x["tipo"] == "Real" else " · proyectado"), x["sale"]) for x in fl if x["sale"] >= 1], color=COLORES["rojo"], dec=0)
+                with g2: render_barras_svg("🕳️ Dinero que falta acumulado (S/)", [(nm(x["mes"]), -x["saldo"]) for x in fl if x["saldo"] < 0], color=COLORES["ambar"], dec=0)
                 orden = [c_ for c_ in D.CONCEPTOS_CAJA if any(x["concepto"] == c_ for x in dt)]
                 val = {(x["concepto"], x["mes"]): x["monto"] for x in dt}
                 tabla_f = [{"Concepto": c_, **{nm(x["mes"]): val.get((c_, x["mes"]), 0.0) for x in fl}, "Total": sum(val.get((c_, x["mes"]), 0.0) for x in fl)} for c_ in orden]
