@@ -1942,14 +1942,17 @@ try:
             v_etapa = b2.selectbox("Etapa", list(D.ETAPAS_CONCRETO), index=None, placeholder="Elige la etapa", key=f"vc_et_{proy_op}")
             ppto_e = ppto_c.get(v_etapa)
             b3.text_input("Desperdicio presupuestado", value="Elige la etapa" if not v_etapa else (f"{ppto_e:g} % del volumen del plano" if ppto_e is not None else "Falta: lo registra Oficina Técnica"), disabled=True, key=f"vc_ppto_{proy_op}_{v_etapa}_{ppto_e}")
-            sub_c = elegir_subfase(t_c, proy_op, "vc_sub", valor=D.subfase_de_etapa(D.subfases(t_c, proy_op), v_etapa))
+            subs_c = D.subfases(t_c, proy_op); cim = D.subfase_cimentacion(subs_c)
+            sub_c = elegir_subfase(t_c, proy_op, "vc_sub", valor=D.subfase_de_etapa(subs_c, v_etapa))
+            es_cim = bool(cim) and sub_c["Subfase"] == cim
+            if v_etapa == "Sótano" and cim and not es_cim: st.caption(f"La cimentación también va en Sótano: para esos vaciados cambia la subfase a **{cim} · {subs_c[cim]['Nombre']}**.")
             pc = {i: r for i, r in D.partidas_concreto(t_c, proy_op).items() if sub_c["Subfase"] and r["Subfase"] == sub_c["Subfase"]}
             it_c = st.selectbox("Partida de concreto", list(pc), format_func=lambda i: f"{i} · {pc[i]['Partida']}", key=f"vc_item_{proy_op}_{sub_c['Subfase']}", placeholder="Primero elige la subfase" if not sub_c["Subfase"] else "Esta subfase no tiene partida de concreto", disabled=not pc) or ""
             if it_c:
                 x = pc[it_c]
                 st.caption(f"Metrado del presupuesto {x['Metrado']:,.2f} m³ · Vaciado aprobado {x['Vaciado']:,.2f} m³ · Por validar {x['Por_Validar']:,.2f} m³ · Saldo {x['Metrado'] - x['Vaciado'] - x['Por_Validar']:,.2f} m³")
             elif sub_c["Subfase"]: st.info("Esta subfase no tiene una partida de concreto en el presupuesto. Puedes registrar el vaciado igual: queda en la subfase.")
-            ejemplo = D.EJEMPLO_ELEMENTO.get(v_etapa, D.EJEMPLO_ELEMENTO["Torre"])
+            ejemplo = D.EJEMPLO_CIMENTACION if es_cim else D.EJEMPLO_ELEMENTO.get(v_etapa, D.EJEMPLO_ELEMENTO["Torre"])
             v_elem = D.limpiar_elemento(st.text_input("Elemento a vaciar", placeholder=f"Ej. {ejemplo}", key=f"vc_e_{n_reg}"))
             st.caption(f"Escríbelo siempre en este orden: TIPO Y CÓDIGO - NIVEL - EJE. Ejemplo: **{ejemplo}**")
             d1, d2 = st.columns(2)
@@ -1982,6 +1985,7 @@ try:
             if st.button("Guardar vaciado", type="primary", key="btn_vaciado", disabled=bool(err_m)):
                 if not v_etapa: st.warning("Elige la etapa.")
                 elif not sub_c["Fase"]: st.warning("Elige la subfase.")
+                elif es_cim and v_etapa != "Sótano": st.warning("La cimentación se registra en la etapa Sótano. Cambia la etapa o la subfase.")
                 elif not v_elem: st.warning("Escribe el elemento a vaciar.")
                 elif v_teo <= 0: st.warning("Ingresa el volumen teórico, según plano.")
                 elif not cod_m: st.warning("Elige la resistencia del concreto.")
@@ -2010,7 +2014,7 @@ try:
                     orden = [e for e in list(D.ETAPAS_CONCRETO) + ["Sin etapa"] if e in set(v_ok["Etapa"])]
                     for e in orden:
                         r = r_et[r_et["Etapa"] == e].iloc[0]
-                        st.markdown(f"#### {e}")
+                        st.markdown(f"#### {D.NOMBRE_ETAPA.get(e, e)}")
                         st.caption(f"{r['M3_Teorico']:,.1f} m³ del plano · {r['M3_Recibido']:,.1f} m³ de mixers · desperdicio {D.num(r['Desperdicio_Pct']):.1f} %" + ("" if pd.isna(r["Ppto_Pct"]) else f" contra {r['Ppto_Pct']:g} % presupuestado · {'⚠️ ' if r['Estado'] != 'Dentro de lo presupuestado' else ''}{r['Estado']}"))
                         grafico_concreto(D.curva_concreto(v_ok[v_ok["Etapa"] == e]), modo_c.startswith("Volumen"), None if pd.isna(r["Ppto_Pct"]) else float(r["Ppto_Pct"]))
                     st.markdown("#### Resistencia y total de la obra")
@@ -2024,7 +2028,7 @@ try:
         if ajusta:
             with tabs_c[2]:
                 st.markdown("El % que el presupuesto suma al volumen del plano en cada etapa. Está en el análisis de precios de las partidas de concreto: si pide 1.08 m³ por cada m³, es 8 %.")
-                n_pp = {e: c_.number_input(f"{e} (%)", min_value=0.0, max_value=100.0, value=ppto_c.get(e), step=0.5, placeholder="Sin registrar", key=f"vc_pp_{proy_op}_{e}_{n_reg}") for c_, e in zip(st.columns(len(D.ETAPAS_CONCRETO)), D.ETAPAS_CONCRETO)}
+                n_pp = {e: c_.number_input(f"{D.NOMBRE_ETAPA.get(e, e)} (%)", min_value=0.0, max_value=100.0, value=ppto_c.get(e), step=0.5, placeholder="Sin registrar", key=f"vc_pp_{proy_op}_{e}_{n_reg}") for c_, e in zip(st.columns(len(D.ETAPAS_CONCRETO)), D.ETAPAS_CONCRETO)}
                 ref_p = D.precios_ref(t_c)
                 base_p = pd.DataFrame([{"Codigo": c_, "Material": m_, "Precio_Meta": next((D.num(x) for x, k in zip(df_ins["Meta_Unidad"], df_ins["Codigo"].astype(str).str.strip().str.upper()) if k == c_), 0.0), "Precio_Vigente": ref_p[(proy_op.strip().upper(), c_)][0] if ref_p.get((proy_op.strip().upper(), c_), (0, ""))[1] == "Precio vigente" else None} for c_, m_ in mezclas.items()])
                 if not base_p.empty:

@@ -453,6 +453,8 @@ def dict_a_detalle(d): return ";".join(f"{k}={v:g}" for k, v in d.items() if v >
 
 ETAPAS_CONCRETO = {"Muro anclado": "anclad", "Sótano": "sotano", "Torre": "torre"}  # etapa: cómo se reconoce en el nombre de la subfase
 EJEMPLO_ELEMENTO = {"Muro anclado": "MURO M-05 - ANILLO 2 - EJE A", "Sótano": "PLACA PL-03 - SÓTANO 1 - EJE B", "Torre": "COLUMNA C-12 - PISO 3 - EJE 2"}
+EJEMPLO_CIMENTACION = "ZAPATA Z-04 - CIMENTACIÓN - EJE C"
+NOMBRE_ETAPA = {"Sótano": "Sótano, con cimentación"}  # la cimentación no es etapa aparte: se registra y se mide dentro de Sótano
 M3_MAX_MIXER = 15
 
 def clave_desperdicio(etapa): return f"DESPERDICIO:{norm(etapa).upper()}"
@@ -466,6 +468,10 @@ def subfase_de_etapa(subs, etapa):
     """La subfase de concreto que corresponde a la etapa, para proponerla. Vacío si ninguna la nombra."""
     raiz = ETAPAS_CONCRETO.get(etapa)
     return next((s for s, d in subs.items() if raiz and raiz in norm(d["Nombre"]) and "concreto" in norm(d["Nombre"])), "")
+
+def subfase_cimentacion(subs):
+    """La subfase de concreto de la cimentación, que va en la etapa Sótano. Vacío si la obra no la tiene."""
+    return next((s for s, d in subs.items() if "cimentac" in norm(d["Nombre"]) and "concreto" in norm(d["Nombre"])), "")
 
 def limpiar_elemento(txt):
     """Un mismo elemento se escribe siempre igual: mayúsculas, un solo espacio y « - » entre tipo, nivel y eje."""
