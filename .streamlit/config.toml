@@ -1,0 +1,12 @@
+# Aspecto claro para todos, sin depender del modo oscuro del equipo de cada persona.
+# El fondo gris de la página lo pone el CSS de app.py; aquí van tablas, listas y casillas.
+[theme]
+base = "light"
+primaryColor = "#0f766e"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#eef3f3"
+textColor = "#0f1619"
+borderColor = "#b4bfc4"
+showWidgetBorder = true
+dataframeBorderColor = "#dde3e5"
+dataframeHeaderBackgroundColor = "#e9f1f0"
