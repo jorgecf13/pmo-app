@@ -36,11 +36,14 @@ CONFIG_DEFECTO = [
 ]
 HOJA_REPORTE = {"RS": ("RS_Campo", "Fecha"), "TH": ("TH_Tareo", "Fecha"), "KX": ("CS_Movimientos", "Fecha"), "RES": ("Restricciones_Produccion", "Fecha_Registro")}
 COLS_REGISTRO = COLS_VALIDACION + ["Id_Registro", "Historial"]
-# Quién valida cada hoja. Producción responde por la distribución del tareo en fases; Residencia, por el avance, el concreto y el almacén.
+# Quién valida cada hoja. Producción responde por la distribución del tareo en fases; Residencia, por el avance, el concreto y los pedidos.
+# En almacén, los ingresos, los vales y las devoluciones cuentan al registrarse; a la PMO solo le llega lo que dice motivo_revision.
 # Nadie valida lo suyo: sube al siguiente nivel. También sube si la obra no tiene a esa persona.
 NIVEL = ["produccion", "residencia", "pmo"]
 NOMBRE_NIVEL = {"produccion": "Producción", "residencia": "Residencia", "pmo": "la PMO"}
-VALIDADOR = {"RS_Campo": "residencia", "TH_Tareo": "produccion", "Concreto_Vaciados": "residencia", "Pedidos_Material": "residencia", "SC_Valorizaciones": "pmo", "Log_OT": "pmo", "CS_Compras": "pmo", "CS_Movimientos": "residencia", "CS_Recepciones": "pmo", "Planilla_Semanal": "pmo", "Flujo_Movimientos": "pmo"}
+VALIDADOR = {"RS_Campo": "residencia", "TH_Tareo": "produccion", "Concreto_Vaciados": "residencia", "Pedidos_Material": "residencia", "SC_Valorizaciones": "pmo", "Log_OT": "pmo", "CS_Compras": "pmo", "CS_Movimientos": "pmo", "CS_Recepciones": "pmo", "Planilla_Semanal": "pmo", "Flujo_Movimientos": "pmo"}
+CONFORMIDAD = {"SC_Valorizaciones": "residencia"}  # antes de que la PMO apruebe, esta función confirma que el trabajo está hecho
+def conforme(r): return bool(_dato(r.get("Conforme_Por")))
 # Hojas que se llenan en la app para el control de obra.
 TABLAS_CONTROL = {
     "Parametros_Obra": ["Proyecto", "Clave", "Valor", "Actualizado_Por", "Fecha"],
@@ -54,7 +57,7 @@ TABLAS_CONTROL = {
     "Pedidos_Material": ["Fecha", "Proyecto", "Pedido", "Linea", "Fase", "Subfase", "Codigo_Partida", "Partida", "Codigo", "Material", "Unidad", "Cantidad", "Para_Cuando", "Comentario", "Registrado_Por"] + COLS_REGISTRO,
     "SC_Contratos": ["Proyecto", "Contrato", "Subcontratista", "Alcance", "Paquete", "Fecha_Contrato", "Monto", "Adelanto_Pct", "Fondo_Pct", "Valorizado_Previo", "Estado", "Actualizado_Por", "Fecha"],
     "SC_Precios": ["Proyecto", "Contrato", "Item", "Partida", "Unidad", "Metrado", "PU", "Metrado_Previo", "Actualizado_Por", "Fecha"],
-    "SC_Valorizaciones": ["Fecha", "Proyecto", "Contrato", "Subcontratista", "Numero", "Corte", "Bruto", "Amortizacion", "Materiales", "Otros", "Motivo_Otros", "IGV", "Fondo", "Neto", "Detalle", "Comentario", "Registrado_Por"] + COLS_REGISTRO,
+    "SC_Valorizaciones": ["Fecha", "Proyecto", "Contrato", "Subcontratista", "Numero", "Corte", "Bruto", "Amortizacion", "Materiales", "Otros", "Motivo_Otros", "IGV", "Fondo", "Neto", "Detalle", "Comentario", "Registrado_Por"] + COLS_REGISTRO + ["Conforme_Por", "Fecha_Conforme"],
     "Log_OT": ["Fecha", "Proyecto", "Numero", "Tipo", "Asunto", "Contrato", "Subcontratista", "Codigo_Partida", "Partida", "Subfase", "Monto", "Plazo_Dias", "Dirigido_A", "Fecha_Limite", "Fecha_Respuesta", "Respuesta", "Origen", "Documento", "Comentario", "Registrado_Por"] + COLS_REGISTRO,
 }
 # Función de cada rol en la app. La clave es el rol como se escribe en Usuarios_Roles, sin tildes, puntos ni mayúsculas.
@@ -900,14 +903,14 @@ def revisar_mixers(filas):
         else: buenos.append({"Guia": g, "M3": m, "Hora": h})
     return buenos, errores
 
-def con_pendientes(t):
+def con_pendientes(t, estados=("pendiente", "observado")):
     """La misma base, pero contando como aprobado lo que espera validación. Sirve para mostrar cuánto falta entrar."""
     out = dict(t)
     for h in VALIDADOR:
         x = t.get(h)
         if x is None or x.empty: continue
         e = estado_validacion(x)
-        out[h] = x.assign(Estado_Validacion=e.where(~e.str.lower().isin(["pendiente", "observado"]), "Aprobado"))
+        out[h] = x.assign(Estado_Validacion=e.where(~e.str.lower().isin(list(estados)), "Aprobado"))
     return out
 
 
@@ -1429,7 +1432,7 @@ ESTADOS_RECIBO = ["Conforme", "Faltó", "Sobró", "Dañado"]
 
 SIT_PEDIR = ["Agotado", "Urgente", "Por pedir"]
 MOTIVOS_CONTEO = ["Primer inventario", "Merma o rotura", "Vale que no se registró", "Ingreso que no se registró", "Error al digitar", "Pérdida o robo"]
-AVISO_COSTO = 20  # % sobre el precio de referencia desde el que se avisa a quien valida
+AVISO_COSTO = 20  # % de diferencia con el precio de referencia desde el que un ingreso pasa por la PMO antes de entrar al RO
 
 def cant(n): t = f"{num(n):,.2f}"; return t.rstrip("0").rstrip(".") if "." in t else t
 
@@ -1456,6 +1459,29 @@ def aviso_costo(t, r):
     if ref <= 0 or cu <= 0: return ""
     p = cu / ref * 100 - 100
     return f"{_t(r.get('Material'))} ingresa a S/ {cu:,.2f} y {'el precio de compra anterior' if 'vigente' in norm(de) else 'el precio meta'} es S/ {ref:,.2f} ({p:+.0f} %). Revisa la guía o el proveedor." if abs(p) > AVISO_COSTO else ""
+
+def motivo_revision(t, r):
+    """Por qué un movimiento de almacén tiene que pasar por la PMO: «conteo», «costo» o "" si cuenta al registrarse."""
+    q = norm(r.get("Tipo_Movimiento"))
+    return "conteo" if "ajuste" in q else ("costo" if "entrada" in q and aviso_costo(t, r) else "")
+
+def impide_anular(t, proyecto, fila):
+    """Qué quedaría descuadrado al quitar un movimiento de almacén, o "" si se puede."""
+    mv = t.get("CS_Movimientos")
+    if mv is None or fila not in mv.index: return "Ese movimiento ya no está en la hoja."
+    r = mv.loc[fila]; sin = {**t, "CS_Movimientos": mv.assign(Estado_Validacion=estado_validacion(mv).where(mv.index != fila, "Anulado"))}
+    c, q = _cod(codigos_unicos(t), proyecto, r.get("Codigo")), norm(r.get("Tipo_Movimiento"))
+    queda, hoy_ = stock_disponible(sin, proyecto).get(c, 0.0), stock_disponible(t, proyecto).get(c, 0.0)
+    if queda < -1e-9 and queda < hoy_: return f"Sin este movimiento el stock de {_t(r.get('Material'))} quedaría en {cant(queda)} {_t(r.get('Unidad'))}: ya salió material que entró con él. Anula primero esas salidas."
+    if "salida" in q:
+        k = (c, _dato(r.get("Subfase")), norm(_dato(r.get("Subcontratista"))))
+        if entregado_neto(sin, proyecto).get(k, [0.0])[0] < -1e-9: return "Ya se devolvió material de este vale. Anula primero esa devolución."
+    if ("salida" in q or "devol" in q) and _dato(r.get("Subcontratista")) and es_si(r.get("Descontar_SC")):
+        sc = _dato(r.get("Subcontratista")); e = entregas_sc(sin, proyecto)
+        debe = 0.0 if e.empty else e.loc[[norm(x) == norm(sc) for x in e["SC"]], "Monto_Descontar"].sum()
+        ya = sum(v["Materiales"] for v in valorizaciones(t, proyecto) if norm(v.get("Subcontratista")) == norm(sc) and _vivo(v["_Estado"]))
+        if ya > debe + 0.01: return f"Ese material ya se le descontó a {sc} en una valorización. Corrígelo con Oficina Técnica en la siguiente."
+    return ""
 
 def _movs(t, proyecto):
     """Movimientos que cuentan para lo que hay de verdad: lo aprobado y lo que espera validación. Lista de registros con su código único, su tipo y su fecha."""
@@ -2328,7 +2354,7 @@ def excel_valorizacion(t, proyecto, v):
     ws = wb.active; ws.title = f"Valorización {v['Numero']}"; ws.sheet_view.showGridLines = False
     verde, borde, neg = PatternFill("solid", fgColor="0F3D46"), Border(*[Side(style="thin", color="C9D3D3")] * 4), Font(bold=True)
     ws["A1"] = f"VALORIZACIÓN N° {v['Numero']}"; ws["A1"].font = Font(bold=True, size=15, color="0F3D46")
-    for n, (a, b) in enumerate((("Obra", proyecto), ("Subcontratista", v.get("Subcontratista")), ("Contrato", f"{v.get('Contrato')} · {c.get('Alcance', '')}".strip(" ·")), ("Corte", f"{v['Corte']:%d/%m/%Y}" if v["Corte"] else ""), ("Estado", "Aprobada" if v["_Estado"].lower() in APROBADOS else f"{v['_Estado']}: no válida para pago")), 2):
+    for n, (a, b) in enumerate((("Obra", proyecto), ("Subcontratista", v.get("Subcontratista")), ("Contrato", f"{v.get('Contrato')} · {c.get('Alcance', '')}".strip(" ·")), ("Corte", f"{v['Corte']:%d/%m/%Y}" if v["Corte"] else ""), ("Estado", "Aprobada" if v["_Estado"].lower() in APROBADOS else f"{v['_Estado']}: no válida para pago"), ("Conformidad", f"Dada por el Residente el {_dato(v.get('Fecha_Conforme'))}" if conforme(v) else "Sin conformidad del Residente")), 2):
         ws.cell(n, 1, a).font = neg; ws.cell(n, 2, b)
     fila = 8
     for j, h in enumerate(("Ítem", "Partida", "Und", "Metrado anterior", "Metrado de esta", "Acumulado", "P.U. (S/)", "Peso (%)", "Monto (S/)"), 1):
@@ -2344,7 +2370,7 @@ def excel_valorizacion(t, proyecto, v):
         fila += 1; ws.cell(fila, 7, a).font = neg; q = ws.cell(fila, 9, x); q.number_format = "#,##0.00"; q.border = borde
         ws.cell(fila, 7).alignment = Alignment(horizontal="right"); q.font = neg if a == "NETO A PAGAR" else Font()
     fila += 4
-    for j, a in ((2, "Subcontratista"), (4, "Oficina Técnica"), (7, "PMO")): ws.cell(fila, j, "_" * 24); ws.cell(fila + 1, j, a)
+    for j, a in ((2, "Subcontratista"), (4, "Oficina Técnica"), (6, "Residente"), (8, "PMO")): ws.cell(fila, j, "_" * 20); ws.cell(fila + 1, j, a)
     for col, w in zip("ABCDEFGHI", (15, 46, 8, 13, 13, 13, 13, 10, 15)): ws.column_dimensions[col].width = w
     ws.freeze_panes = "A9"; ws.page_setup.orientation = "landscape"; ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0; ws.sheet_properties.pageSetUpPr.fitToPage = True
     buf = io.BytesIO(); wb.save(buf); return buf.getvalue()
@@ -2857,16 +2883,21 @@ def usuarios(df):
     return out
 
 def quien_valida(us):
-    """Devuelve la regla (hoja, email del autor, obra) → función que debe validar el registro."""
+    """Devuelve la regla (hoja, email del autor, obra, si ya tiene conformidad) → función a la que le toca el registro."""
     rol_de, en_obra = {u["email"]: u["rol"] for u in us}, {}
     for u in us: en_obra.setdefault(u["proyecto"].strip().lower(), set()).add(funcion(u["rol"]))
     todas = set().union(*(en_obra.get(x, set()) for x in ("portafolio", "todas", "todos", "todas las obras")))
-    def regla(hoja, autor, obra):
+    def regla(hoja, autor, obra, con_conformidad=False):
         n, a = NIVEL.index(VALIDADOR[hoja]), funcion(rol_de.get(str(autor or "").strip().lower(), ""))
+        hay = lambda x: x in en_obra.get(str(obra or "").strip().lower(), ()) or x in todas
+        c = CONFORMIDAD.get(hoja)
+        if c and not con_conformidad and a != c and hay(c): return c
         if a in NIVEL: n = max(n, min(NIVEL.index(a) + 1, 2))
-        while n < 2 and NIVEL[n] not in en_obra.get(str(obra or "").strip().lower(), ()) and NIVEL[n] not in todas: n += 1
+        while n < 2 and not hay(NIVEL[n]): n += 1
         return NIVEL[n]
     return regla
+
+OBRA_PARADA = r"iniciar|termin|cerrad|suspend|paraliz"  # estados en los que la obra no debe reportes
 
 def tareas_del_dia(t, momento=None):
     """Una fila por persona y reporte que le toca hoy, con su estado."""
@@ -2884,7 +2915,7 @@ def tareas_del_dia(t, momento=None):
         x = t.get(h)
         if x is None or x.empty: regs[h] = []; continue
         cf = "Fecha_Registro" if h == "Restricciones_Produccion" else "Fecha"
-        regs[h] = list(zip(columna(x, cf).map(a_fecha), columna(x, "Registrado_Por").astype(str).str.strip().str.lower(), columna(x, "Proyecto").astype(str).str.strip().str.lower(), estado_validacion(x).str.lower()))
+        regs[h] = list(zip(columna(x, cf).map(a_fecha), columna(x, "Registrado_Por").astype(str).str.strip().str.lower(), columna(x, "Proyecto").astype(str).str.strip().str.lower(), estado_validacion(x).str.lower(), columna(x, "Conforme_Por").map(lambda v: bool(_dato(v)))))
     filas = []
     for _, c in tabla_config(t.get("Config_Reportes")).iterrows():
         if norm(c["Activo"]) not in ("si", "x", "1", "true") or not toca_hoy(c, fecha): continue
@@ -2893,18 +2924,18 @@ def tareas_del_dia(t, momento=None):
             # Validar y corregir dependen de los registros que haya, no solo de los roles puestos en Recordatorios.
             if not (rol_en(u["rol"], c["Rol_Responsable"]) or cod == "COR" or (cod == "VAL" and funcion(u["rol"]) in NIVEL)): continue
             alcance = u["proyecto"].lower() if u["proyecto"].lower() in proy else None
-            if alcance and cod in ("RS", "TH", "KX", "RES") and re.search(r"iniciar|termin|cerrad|suspend|paraliz", proy[alcance]["estado"].lower()): continue
+            if alcance and cod in ("RS", "TH", "KX", "RES") and re.search(OBRA_PARADA, proy[alcance]["estado"].lower()): continue
             detalle, desde = "", lunes if norm(c["Frecuencia"]) == "semanal" else fecha
             if cod in HOJA_REPORTE:
                 # El avance, el tareo y las restricciones son de la obra: basta que alguien de ella los registre.
-                ok = any(f and desde <= f <= fecha and (e == u["email"] or (alcance and cod in ("RS", "TH", "RES"))) and (not alcance or p == alcance) for f, e, p, _ in regs[HOJA_REPORTE[cod][0]])
+                ok = any(f and desde <= f <= fecha and (e == u["email"] or (alcance and cod in ("RS", "TH", "RES"))) and (not alcance or p == alcance) for f, e, p, *_ in regs[HOJA_REPORTE[cod][0]])
             elif cod in ("VAL", "COR"):
                 n = 0
                 for h in VALIDADOR:
-                    for _, e, p, s in regs[h]:
+                    for _, e, p, s, cf in regs[h]:
                         if alcance and p != alcance: continue
                         if cod == "COR": n += s == "observado" and e == u["email"]
-                        elif s == "pendiente": n += funcion(u["rol"]) == regla(h, e, p)
+                        elif s == "pendiente": n += funcion(u["rol"]) == regla(h, e, p, cf)
                 if cod == "COR" and not n: continue
                 ok, detalle = n == 0, (f"{n} por {'corregir' if cod == 'COR' else 'validar'}" if n else "")
             elif cod == "CIE":
@@ -2923,6 +2954,101 @@ def tareas_del_dia(t, momento=None):
             filas.append({"Email": u["email"], "Nombre": u["nombre"], "Rol": u["rol"], "Celular": u["celular"], "Proyecto": u["proyecto"], "Codigo": cod, "Reporte": c["Reporte"], "Hora_Limite": lim.strftime("%H:%M"), "Estado": estado, "Minutos": resta, "Detalle": detalle})
     orden = {"Vencido": 0, "Por vencer": 1, "Pendiente": 2, "Cumplido": 3}
     return sorted(filas, key=lambda x: (orden[x["Estado"]], x["Hora_Limite"], x["Nombre"]))
+
+# ---------------------------------------------------------------- Residencia: la obra de un vistazo
+ESPERA = ["De hoy", "1 o 2 días", "3 días o más"]
+REPORTES_DIA = [("RS", "Avance"), ("TH", "Tareo"), ("KX", "Almacén")]
+
+def dias_esperando(r, corte=None):
+    """Días que lleva esperando un registro, desde que se registró o se corrigió por última vez."""
+    m = re.findall(r"(\d{4}-\d\d-\d\d) \d\d:\d\d (?:Registrado|Corregido)", str(r.get("Historial") or ""))
+    f = a_fecha(m[-1]) if m else a_fecha(r.get("Fecha"))
+    return max(0, ((corte or hoy()) - f).days) if f else 0
+
+def por_aprobar(t, proyecto, corte=None, nivel=None):
+    """Lo que espera aprobación o conformidad en la obra: {hoja: {N, Espera: [de hoy, 1 o 2 días, 3 o más], Dias: el más antiguo}}.
+    Con nivel, solo lo que le toca a esa función; sin nivel, todo lo que normalmente valida Residencia."""
+    regla, out = quien_valida(usuarios(t.get("Usuarios_Roles"))), {}
+    for h, v in VALIDADOR.items():
+        x = del_proyecto(t.get(h), proyecto)
+        if x.empty: continue
+        toca = lambda r: regla(h, r.get("Registrado_Por"), proyecto, conforme(r)) == nivel if nivel else (v == "residencia" or (CONFORMIDAD.get(h) == "residencia" and not conforme(r)))
+        ds = [dias_esperando(r, corte) for r in x[estado_validacion(x).str.lower() == "pendiente"].to_dict(orient="records") if toca(r)]
+        if ds: out[h] = {"N": len(ds), "Espera": [sum(d < 1 for d in ds), sum(1 <= d <= 2 for d in ds), sum(d > 2 for d in ds)], "Dias": max(ds)}
+    return out
+
+def efecto_aprobar(t, proyecto, corte=None):
+    """Qué cambia en la obra si se aprueba todo lo que espera a Residencia: puntos de avance, valor ganado y costo que entra al RO."""
+    corte, c, fs = corte or hoy(), con_pendientes(t, ["pendiente"]), mapa_fases(t, proyecto)
+    t2 = {**t, **{h: c[h] for h, v in VALIDADOR.items() if v == "residencia" and c.get(h) is not None}}
+    a, b = avance_partidas(t, proyecto, corte), avance_partidas(t2, proyecto, corte)
+    vg, bac = (0.0, 0.0) if a.empty else (float(b["Valor_Ganado"].sum() - a["Valor_Ganado"].sum()), float(a["Total_Meta"].sum()))
+    costo = lambda q: sum(v for *_, v, x, _ in costos_detalle(q, proyecto, fs) if not x or x <= corte)
+    return {"Puntos": round(vg / bac * 100, 2) if bac else 0.0, "Valor_Ganado": round(vg, 2), "Costo": round(costo(t2) - costo(t), 2)}
+
+def reportes_semana(t, proyecto, momento=None, dias=6):
+    """Los últimos días de trabajo, sin domingos: si cada reporte diario se hizo y si ya está aprobado.
+    Devuelve (días, [{Codigo, Reporte, Dias: [(estado, registros)]}])."""
+    momento = momento or ahora(); corte, dd, f = momento.date(), [], momento.date()
+    while len(dd) < dias:
+        if f.weekday() != 6: dd.insert(0, f)
+        f -= timedelta(days=1)
+    part, cum, nom = del_proyecto(t.get("Partidas_Proyecto"), proyecto), t.get("Cumplimiento_Reportes"), str(proyecto).strip().lower()
+    ini = min((x for x in columna(part, "Inicio_LB").map(a_fecha) if x), default=None) if not part.empty else None
+    parada = any(p["nombre"].strip().lower() == nom and re.search(OBRA_PARADA, p["estado"].lower()) for p in lista_proyectos(t.get("Maestro_Proyectos")))
+    dijo = set() if cum is None or cum.empty else {(str(c).strip().upper(), a_fecha(d)) for c, d, p in zip(columna(cum, "Codigo"), columna(cum, "Fecha"), columna(cum, "Proyecto")) if str(p).strip().lower() == nom}
+    cfg, out = {str(c["Codigo"]).strip().upper(): c for _, c in tabla_config(t.get("Config_Reportes")).iterrows() if es_si(c["Activo"])}, []
+    for cod, nombre in REPORTES_DIA:
+        if cod not in cfg: continue
+        x, hay = del_proyecto(t.get(HOJA_REPORTE[cod][0]), proyecto), {}
+        if not x.empty:
+            for d, e in zip(columna(x, "Fecha").map(a_fecha), estado_validacion(x).str.lower()):
+                if e not in ("rechazado", "anulado"): hay.setdefault(d, []).append(e)
+        def estado(d):
+            es = hay.get(d, [])
+            if es: return "Por validar" if "pendiente" in es else ("Observado" if "observado" in es else "Aprobado")
+            if (cod, d) in dijo: return "Sin actividad"
+            if parada or not toca_hoy(cfg[cod], d) or (ini and d < ini): return "No toca"
+            return "Falta hoy" if d == corte and momento <= hora_limite(cfg[cod], d) else "Sin reporte"
+        out.append({"Codigo": cod, "Reporte": nombre, "Dias": [(estado(d), len(hay.get(d, []))) for d in dd]})
+    return dd, out
+
+def por_atender(t, proyecto, tablero, corte=None):
+    """Lo que el Residente tiene que mover en su obra, primero lo urgente: [{Nivel: Urgente o Atención, Tema, Detalle, Pagina}]. Todo sale de lo ya registrado."""
+    corte, out = corte or hoy(), []
+    s_, varios = lambda v: f"S/ {v:,.0f}", lambda xs, n=2: "; ".join(xs[:n]) + (f" y {len(xs) - n} más" if len(xs) > n else "")
+    uno = lambda n, a, b: f"{n} {a if n == 1 else b}"
+    def pon(urge, tema, detalle, pagina): out.append({"Nivel": "Urgente" if urge else "Atención", "Tema": tema, "Detalle": detalle, "Pagina": pagina})
+    r = restricciones(t, proyecto, corte)
+    for sit, tema in (("Vencida", ("restricción vencida", "restricciones vencidas")), ("Por confirmar", ("restricción por confirmar", "restricciones por confirmar")), ("Vence en 7 días", ("restricción vence en 7 días", "restricciones vencen en 7 días"))):
+        q = r[r["Situacion"] == sit].to_dict(orient="records") if not r.empty else []
+        if q: pon(sit == "Vencida", uno(len(q), *tema), varios([f"{x['Restriccion']} ({x['Responsable'] or 'sin responsable'})" for x in q]), "prod_restricciones")
+    p = pedidos(t, proyecto)
+    if not p.empty:
+        q = [x for x in p[p["Pendiente"] > 0].to_dict(orient="records") if x["Para_Cuando"] and (x["Para_Cuando"] - corte).days <= 3]
+        for tarde in (True, False):
+            z = [x for x in q if (x["Para_Cuando"] < corte) == tarde]
+            if z: pon(tarde, uno(len(z), "material pedido", "materiales pedidos") + (" sin entregar, fuera de fecha" if tarde else " para los próximos 3 días"), varios([f"{x['Material']}, {cant(x['Pendiente'])} {x['Unidad']} para el {x['Para_Cuando']:%d/%m}" for x in z]), "log_pedidos")
+    q = [x for x in log_ot(t, proyecto, corte) if x["Tipo"] == "RFI" and x["Estado"] == "Vencido"]
+    if q: pon(True, uno(len(q), "RFI sin respuesta a tiempo", "RFI sin respuesta a tiempo"), varios([f"{x['Numero']} {x['Asunto']}" for x in q]), "ot_log")
+    e = existencias(t, proyecto, corte)
+    for sit, urge, tema in (("Agotado", True, ("material agotado", "materiales agotados")), ("Urgente", False, ("material por acabarse", "materiales por acabarse"))):
+        q = e[e["Situacion"] == sit].to_dict(orient="records") if not e.empty else []
+        if q: pon(urge, uno(len(q), *tema), varios([x["Material"] + (f", alcanza {uno(int(x['Dias']), 'día', 'días')}" if x["Dias"] else "") for x in q], 3), "log_stock")
+    a = avance_partidas(t, proyecto, corte)
+    q = a[(a["Metrado"] > 0) & (a["Aprobado"] > a["Metrado"] * 1.001)].to_dict(orient="records") if not a.empty else []
+    if q: pon(False, uno(len(q), "partida pasó", "partidas pasaron") + " el metrado del presupuesto", varios([f"{x['Item']} {x['Nombre']} ({x['Aprobado'] / x['Metrado'] * 100:.0f} %)" for x in q]), "prod_avance")
+    v = resumen_concreto(tabla_vaciados(t, proyecto), ["Etapa"])
+    q = v[v["Estado"] == "Sobre lo presupuestado"].to_dict(orient="records") if not v.empty else []
+    if q: pon(False, "Desperdicio de concreto sobre lo presupuestado", varios([f"{x['Etapa']}: {x['Desperdicio_Pct']:.1f} % contra {x['Ppto_Pct']:g} %" for x in q], 3), "prod_concreto")
+    i, _ = isp_subfases(t, proyecto, corte)
+    q = i[pd.to_numeric(i["HH_GP"], errors="coerce") < -0.05].sort_values("HH_GP").to_dict(orient="records") if not i.empty else []
+    if q: pon(False, uno(len(q), "subfase in house pierde HH", "subfases in house pierden HH"), varios([f"{x['Subfase']} {x['Nombre']}: {x['HH_GP']:,.0f} HH" for x in q]), "prod_isp")
+    q = sum(ejecutado_sin_valorizar(t, proyecto, corte).values())
+    if q > 1: pon(False, f"{s_(q)} ejecutados por SC sin valorizar", "Todavía no están en el costo del RO.", "ot_valorizaciones")
+    k = next((x for x in tablero["datos"]["kpis"] if x["nombre"].strip().lower() == str(proyecto).strip().lower()), {})
+    if (k.get("por_registrar") or 0) > 1: pon(False, f"{s_(k['por_registrar'])} ejecutados sin ningún costo registrado", "Falta su tareo, vale, vaciado o valorización; mientras tanto se cuentan a precio meta.", "ro_obra")
+    return sorted(out, key=lambda x: x["Nivel"] != "Urgente")
 
 def mensaje_wa(x):
     proyecto = f" de {x['Proyecto']}" if x["Proyecto"] and x["Codigo"] not in ("VAL", "CIE", "COR") else ""

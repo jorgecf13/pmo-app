@@ -71,7 +71,7 @@ VALIDABLES = {
     "CS_Recepciones": ("✅ Recepciones", ["Fecha", "Proyecto", "Fase", "Subfase", "Codigo_Req", "Material", "Cant_Pedida", "Cant_Recibida", "Conformidad", "Guia_Factura", "Registrado_Por"], ["Cant_Recibida", "Guia_Factura", "Observacion"]),
     "Planilla_Semanal": ("👷 Planilla", ["Fecha", "Proyecto", "Tipo", "Trabajador", "Categoria", "Fase", "Trabajadores", "HH_Pagadas", "Costo_Total", "Fecha_Pago", "Estado", "Registrado_Por"], ["Trabajadores", "HH_Pagadas", "Costo_Total", "Comentario"]),
     "Flujo_Movimientos": ("💵 Caja", ["Fecha", "Proyecto", "Tipo", "Concepto", "Monto", "Documento", "Comentario", "Registrado_Por"], ["Monto", "Documento", "Comentario"]),
-    "SC_Valorizaciones": ("💼 Valorizaciones SC", ["Fecha", "Proyecto", "Subcontratista", "Contrato", "Numero", "Corte", "Bruto", "Amortizacion", "Materiales", "Otros", "Motivo_Otros", "IGV", "Fondo", "Neto", "Comentario", "Registrado_Por"], ["Comentario"]),
+    "SC_Valorizaciones": ("💼 Valorizaciones SC", ["Conforme", "Fecha", "Proyecto", "Subcontratista", "Contrato", "Numero", "Corte", "Bruto", "Amortizacion", "Materiales", "Otros", "Motivo_Otros", "IGV", "Fondo", "Neto", "Comentario", "Registrado_Por"], ["Comentario"]),
     "Log_OT": ("📒 Adicionales y OC", ["Fecha", "Proyecto", "Numero", "Tipo", "Asunto", "Subcontratista", "Contrato", "Monto", "Plazo_Dias", "Origen", "Documento", "Comentario", "Registrado_Por"], ["Asunto", "Monto", "Plazo_Dias", "Comentario"]),
 }
 HOJAS_RESTRICCION = ("Restricciones_Produccion", "Meta_Subfase", "Partidas_Proyecto", "Contratos_SC", "RS_Campo", "Usuarios_Roles", "Cumplimiento_Reportes")
@@ -84,10 +84,11 @@ NOMBRES_AVANCE = {"Avance_Real": "Avance (%)", "Avance_Plan": "Plan (%)", "Meta"
 NOMBRES_KX = {"Tipo_Movimiento": "Movimiento", "Documento_Ref": "Guía o vale", "Costo_Unitario": "Costo unitario (S/)", "Costo_Total": "Costo total (S/)", "Cant_Guia": "Según guía", "Conformidad": "Cómo llegó", "Subcontratista": "Entregado a SC", "Descontar_SC": "Se le descuenta", "Responsable": "Retira o recibe", "Observacion": "Observación", "Registrado_Por": "Registró", "Estado_Validacion": "Validación", "Comentario_Validacion": "Lo que observó quien valida", "Codigo": "Código", "Codigo_Req": "Pedido o compra"}
 NOMBRES_ALM = {"Situacion": "Situación", "Stock": "En almacén", "Dias": "Alcanza (días)", "Uso_Semanal": "Uso por semana", "Por_Validar": "Por validar", "Codigo": "Código", "Costo_Promedio": "Costo promedio (S/)", "Valorizado": "Valor (S/)", "Ppto": "Presupuesto", "Usado_Pct": "Usado (%)", "Ppto_SC": "Lo pone el SC", "Meta": "Meta (S/)", "A_Descontar": "Para descontar", "Monto_Descontar": "Para descontar (S/)", "Lo_Pone": "Según el presupuesto lo pone",
                "En_Almacen": "En almacén", "Falta_Comprar": "Hay que comprar", "En_Compra": "Ya se compra", "Para_Cuando": "Para cuándo", "Item": "Partida", "Pidio": "Pidió", "Inicial": "Había (S/)", "Ingresos": "Ingresó (S/)", "Consumido": "Consumido, en el RO (S/)", "A_Descontar_S": "Entregado a SC para descontar (S/)", "Ajustes": "Ajustes por conteo (S/)", "Previsto": "Gasto previsto (S/)"}
-NOMBRES_VAL = {"SC": "Subcontratista", "N_Val": "Valorizaciones", "Vigente": "Vigente (S/)", "Valorizado": "Valorizado (S/)", "Avance_Pct": "Avance (%)", "Falta": "Ejecutado sin valorizar (S/)", "Saldo": "Saldo (S/)", "Por_Aprobar": "Por aprobar (S/)", "Por_Amortizar": "Adelanto por amortizar (S/)", "Fondo_Retenido": "Fondo retenido (S/)", "Material": "Material por descontar (S/)", "Item": "Ítem", "Unidad": "Und", "A_Valorizar": "Metrado", "PU": "P.U. (S/)", "Peso_Pct": "Peso (%)", "Monto": "Monto (S/)",
+NOMBRES_VAL = {"Conforme": "Conformidad del Residente", "SC": "Subcontratista", "N_Val": "Valorizaciones", "Vigente": "Vigente (S/)", "Valorizado": "Valorizado (S/)", "Avance_Pct": "Avance (%)", "Falta": "Ejecutado sin valorizar (S/)", "Saldo": "Saldo (S/)", "Por_Aprobar": "Por aprobar (S/)", "Por_Amortizar": "Adelanto por amortizar (S/)", "Fondo_Retenido": "Fondo retenido (S/)", "Material": "Material por descontar (S/)", "Item": "Ítem", "Unidad": "Und", "A_Valorizar": "Metrado", "PU": "P.U. (S/)", "Peso_Pct": "Peso (%)", "Monto": "Monto (S/)",
                "Bruto": "Valorizado (S/)", "Amortizacion": "Adelanto (S/)", "Materiales": "Material (S/)", "Otros": "Otros descuentos (S/)", "Motivo_Otros": "Motivo", "IGV": "IGV (S/)", "Fondo": "Fondo de garantía (S/)", "Neto": "Neto a pagar (S/)", "Numero": "N°", "Registrado_Por": "Registró", "Comentario_Validacion": "Observación"}
 NOMBRES_LOG = {"Numero": "Número", "SC": "Subcontratista", "Monto": "Monto (S/)", "Plazo_Dias": "Plazo (días)", "Dirigido_A": "Responde", "Fecha_Limite": "Se necesita el", "Dias": "Días", "Origen": "Viene de", "Item": "Partida", "Registrado_Por": "Registró"}
 NOMBRES_DE = {"RS_Campo": NOMBRES_RS, "CS_Movimientos": NOMBRES_KX, "SC_Valorizaciones": NOMBRES_VAL, "Log_OT": NOMBRES_LOG}
+ICONO_REPORTE = {"Aprobado": "🟢", "Por validar": "🟣", "Observado": "✏️", "Sin reporte": "🔴", "Falta hoy": "🔵", "Sin actividad": "⚪", "No toca": "➖"}
 ICONO_VAL = {"pendiente": "🟣", "observado": "✏️", "aprobado": "🟢", "rechazado": "⚫", "anulado": "⚫"}
 ICONO_LOG = {"En evaluación": "🟣", "Observado": "✏️", "Aprobado": "🟢", "Rechazado": "⚫", "Anulado": "⚫", "Abierto": "🔵", "Vencido": "🔴", "Respondido": "🟢"}
 DESTINOS_RFI = ["Proyectos", "Arquitectura", "Estructuras", "Instalaciones eléctricas", "Instalaciones sanitarias", "Gas y mecánicas", "Gerencia"]
@@ -109,13 +110,13 @@ def convertir_numero_seguro(valor, defecto=0.0): return D.num(valor, defecto)
 
 def cuantos(n, palabra, sufijo="s"): return f"{n} {palabra}{'' if n == 1 else sufijo}"
 
-def mostrar_alm(df, nombres):
+def mostrar_alm(df, nombres, **opciones):
     """Tabla de almacén: miles con coma, soles con dos decimales y celdas vacías en blanco."""
     v = df.rename(columns=nombres)
     es_n = [c for c in v.columns if pd.api.types.is_numeric_dtype(v[c])]
     for c in v.columns:
         if c not in es_n: v[c] = ["" if x is None or x != x else str(x) for x in v[c]]
-    st.dataframe(v.style.format({c: (lambda x, q=c: "" if pd.isna(x) else (f"{x:,.2f}" if q.endswith("(S/)") else D.cant(x))) for c in es_n}), use_container_width=True, hide_index=True, placeholder="")
+    return st.dataframe(v.style.format({c: (lambda x, q=c: "" if pd.isna(x) else (f"{x:,.2f}" if q.endswith("(S/)") else D.cant(x))) for c in es_n}), use_container_width=True, hide_index=True, placeholder="", **opciones)
 
 def detalle_valorizacion(v):
     return pd.DataFrame([{"Item": d.get("i"), "Partida": d.get("p"), "Etapa": d.get("e"), "Unidad": d.get("u"), "A_Valorizar": D.num(d.get("m")), "PU": D.num(d.get("pu")), "Peso_Pct": D.num(d.get("w")), "Monto": D.num(d.get("t"))} for d in v["Detalle"]], columns=["Item", "Partida", "Etapa", "Unidad", "A_Valorizar", "PU", "Peso_Pct", "Monto"])
@@ -482,6 +483,11 @@ def registro_nuevo(datos, usuario):
     # Todo registro nace pendiente y con un código propio, para ubicarlo aunque la hoja cambie de orden.
     return {**datos, "Registrado_Por": usuario, "Estado_Validacion": "Pendiente", "Id_Registro": uuid.uuid4().hex[:10], "Historial": D.sumar_historial({}, "Registrado", usuario)}
 
+def registros_almacen(t, regs, usuario, directo=False):
+    # Ingresos, vales y devoluciones cuentan al registrarse: el papel firmado y el pedido ya validado son su control.
+    # Solo espera a la PMO lo que se sale de lo normal: un conteo con diferencia o un costo muy distinto al de referencia.
+    return [x if D.motivo_revision(t, r) and not directo else {**x, "Estado_Validacion": "Aprobado"} for r in regs for x in [registro_nuevo(r, usuario)]]
+
 def cambiar_registros(_libro, nombre_hoja, cambios):
     """cambios = [(registro leído, {columna: valor nuevo})]. Se escribe todo en una petición; si algo no coincide, no se cambia nada."""
     ws, enc = asegurar_columnas_hoja(_libro, nombre_hoja, HOJAS_REQUERIDAS[nombre_hoja])
@@ -549,7 +555,8 @@ def reemplazar_hoja(_libro, nombre_hoja, df_nuevo):
 def pagina_inicial_por_rol(rol_norm):
     # None = rol sin pantallas asignadas: no debe entrar a la plataforma.
     if rol_norm in ["gerencia", "pmo"]: return "Home"
-    if rol_norm in ROLES_CAMPO or rol_norm == "residencia": return "prod_panel"
+    if rol_norm == "residencia": return "mi_obra"
+    if rol_norm in ROLES_CAMPO: return "prod_panel"
     if rol_norm == "logistica": return "log_panel"
     if rol_norm in MENU_ROL: return next(iter(MENU_ROL[rol_norm].values()))[0][1]
     return None
@@ -871,6 +878,7 @@ def grafico_spi(df):
 # ---------- Oficina Técnica: contratos, cambios y RFI. Los mismos colores en sus pantallas, en el panel de la obra y en el tablero ----------
 C_VAL, C_APROBAR, C_SIN_VAL, C_RESTO, C_EJEC, C_MAS, C_MENOS = "#0f8a6a", "#7a62d6", "#d4550f", "#dfe6e7", "#1f7fd1", "#d4550f", "#1f7fd1"
 C_ESTADO = ("#0f8a6a", "#d99a00", "#b8322a", "#9aa8ad")  # cerrado, en curso, vencido, rechazado
+C_ESPERA = ("#1f7fd1", "#d99a00", "#b8322a")  # de hoy, 1 o 2 días, 3 días o más
 PLURAL_LOG = {"Adicional": "Adicionales", "Deductivo": "Deductivos", "Orden de cambio": "Órdenes de cambio", "RFI": "RFI"}
 
 def leyenda_html(series): return '<div style="font-size:12px;color:var(--suave);margin-bottom:14px;">' + "".join(f'<span style="display:inline-flex;align-items:center;gap:6px;margin-right:16px;"><span style="width:10px;height:10px;border-radius:3px;background:{c};"></span>{html.escape(n)}</span>' for n, c in series) + "</div>" if series else ""
@@ -1192,6 +1200,7 @@ try:
             menu_boton("Carga de Excel (ETL)", "btn_carga", "admin_carga")
             menu_boton("Carga de Insumos y Fases", "btn_carga_ins", "carga_insumos")
         with st.sidebar.expander("CAMPO Y PRODUCCION", expanded=False):
+            menu_boton("🏗️ Mi obra (Residencia)", "btn_mi_obra_pmo", "mi_obra")
             menu_boton("📊 Panel de Producción", "btn_prod_panel_pmo", "prod_panel")
             menu_boton("✅ Validar registros", "btn_prod_val_pmo", "prod_validacion")
             menu_boton("📝 Reporte diario de avance", "btn_rs_pmo", "plan_rs")
@@ -1228,9 +1237,10 @@ try:
             if rol_norm == "produccion": menu_boton("📐 Productividad (ISP)", "btn_isp_c", "prod_isp")
             menu_boton("📑 Reportes de Campo", "btn_prod_rep_c", "prod_reportes")
     elif es_residencia:
+        menu_boton("🏗️ Mi obra (Inicio)", "btn_mi_obra_pr", "mi_obra")
+        menu_boton("✅ Validar registros", "btn_prod_val_pr", "prod_validacion")
         with st.sidebar.expander("CAMPO Y PRODUCCION", expanded=True):
             menu_boton("📊 Panel de Producción", "btn_prod_panel_pr", "prod_panel")
-            menu_boton("✅ Validar registros", "btn_prod_val_pr", "prod_validacion")
             menu_boton("📝 Reporte diario de avance", "btn_rs_pr", "plan_rs")
             menu_boton("📈 Avance y SPI", "btn_prod_av_pr", "prod_avance")
             menu_boton("⚠️ Restricciones", "btn_prod_rest_pr", "prod_restricciones")
@@ -1272,6 +1282,7 @@ try:
     iniciales = "".join([p[0].upper() for p in nombre_actual.split()[:2]]) if nombre_actual else "US"
     mapa_titulos = {
         "Home": ("Tablero Ejecutivo", "Control de cartera inmobiliaria y avance de obras"),
+        "mi_obra": ("Mi obra", "Cómo va, qué espera tu aprobación y qué hay que atender"),
         "mis_tareas": ("Mis tareas", "Reportes que te tocan hoy, su hora límite y los registros por corregir"),
         "recordatorios": ("Recordatorios", "Cumplimiento de reportes por persona y avisos por WhatsApp"),
         "carga_formatos": ("Cargar formatos SEM-PMO", "Presupuesto meta, línea base, paquetes, compras y materiales de cada obra"),
@@ -1414,6 +1425,53 @@ try:
                 except Exception as e: st.error(f"No se guardó el cierre: {e}")
                 else: terminar(f"✅ Cierre de {fin_mes:%m/%Y} guardado para {n_cierre} obras.")
 
+    # ---------------- MI OBRA (RESIDENCIA) ----------------
+    elif pagina == "mi_obra":
+        st.markdown("### 🏗️ Mi obra")
+        if not (es_pmo or es_residencia): st.error("⛔ Esta pantalla es del Residente, la PMO y Gerencia."); st.stop()
+        proy_op = resolver_proyecto()
+        t_mo, tb_mo = leer_tablas(libro, tuple(dict.fromkeys(D.HOJAS_TABLERO + D.HOJAS_TAREAS))), datos_tablero(libro, D.hoy())
+        k = next((x for x in tb_mo["datos"]["kpis"] if x["nombre"].strip().lower() == proy_op.strip().lower()), {})
+        def ir_a(texto, destino, clave, donde=st, **op):
+            if donde.button(texto, key=clave, use_container_width=True, **op): st.session_state.pagina_actual = destino; st.rerun()
+        if k.get("tiene_datos") != "Sí": st.info("Esta obra todavía no tiene su presupuesto cargado: sin él no hay avance ni margen que mostrar.")
+        else:
+            real, plan, spi, ppc = k.get("avance_real"), k.get("avance_plan") or 0.0, k.get("spi"), k.get("ppc")
+            semaforo = lambda v, verde, ambar: COLORES["texto"] if v is None else COLORES["verde" if v >= verde else ("ambar" if v >= ambar else "rojo")]
+            soles = lambda v: "—" if v is None else f"{'-' if v < -0.5 else ''}S/ {abs(v):,.0f}"
+            tarjetas = [("Avance real", "—" if real is None else f"{real * 100:.1f} %", f"Línea base a hoy: {plan * 100:.1f} %", semaforo(None if real is None else (real - plan) * 100, 0, -5)),
+                        ("SPI", "—" if spi is None else f"{spi:.2f}", "1.00 es según plan", semaforo(spi, 1, 0.9)),
+                        ("PPC", "—" if ppc is None else f"{ppc * 100:.0f} %", "De lo programado, lo que se cumplió", semaforo(ppc, 0.75, 0.6)),
+                        ("Margen a la fecha", soles(k.get("ro_ac")), "Respecto a la meta" + (f": {k['ro_ac_pct'] * 100:.1f} % de lo ejecutado" if k.get("ro_ac_pct") is not None else ""), semaforo(k.get("ro_ac"), -0.5, -0.5))]
+            st.markdown('<div class="alm-kpi-grid">' + "".join(f'<div class="alm-kpi"><div class="alm-kpi-label">{a}</div><div class="alm-kpi-val" style="color:{c};">{v}</div><div class="alm-kpi-sub">{s}</div></div>' for a, v, s, c in tarjetas) + "</div>", unsafe_allow_html=True)
+        espera_mo = D.por_aprobar(t_mo, proy_op, nivel=None if es_pmo else rol_norm)
+        c_esp, c_rep = st.columns(2)
+        with c_esp:
+            tope, cuerpo = max((x["N"] for x in espera_mo.values()), default=1), ""
+            for h, x in sorted(espera_mo.items(), key=lambda q: -q[1]["Dias"]):
+                viejo = ("de hoy" if x["N"] == 1 else "todos de hoy") if not x["Dias"] else f"{'espera' if x['N'] == 1 else 'el más antiguo espera'} hace {cuantos(x['Dias'], 'día')}"
+                cuerpo += fila_grafico(VALIDABLES[h][0] + (", dar conformidad" if h in D.CONFORMIDAD else ""), str(x["N"]), viejo, tramos_html([(n, c, str(n)) for n, c in zip(x["Espera"], C_ESPERA)], tope), f"{VALIDABLES[h][0]}: " + ", ".join(f"{n} {e.lower()}" for n, e in zip(x["Espera"], D.ESPERA) if n))
+            tarjeta_grafico("✅ Esperan tu aprobación" if not es_pmo else "✅ Esperan a Residencia", list(zip(D.ESPERA, C_ESPERA)) if espera_mo else [], cuerpo or '<div style="font-size:12.5px;color:var(--suave);">Nada espera aprobación.</div>')
+            if espera_mo:
+                ef = D.efecto_aprobar(t_mo, proy_op)
+                partes_ef = ([f"el avance sube {ef['Puntos']:.2f} puntos (S/ {ef['Valor_Ganado']:,.0f} de valor ganado)"] if ef["Valor_Ganado"] > 0.5 else []) + ([f"entran S/ {ef['Costo']:,.0f} de costo al RO"] if abs(ef["Costo"]) > 0.5 else [])
+                if partes_ef: st.caption("Al aprobar todo, " + " y ".join(partes_ef) + ".")
+                ir_a("Validar ahora", "prod_validacion", "mo_validar", type="primary")
+        with c_rep:
+            dias_mo, rep_mo = D.reportes_semana(t_mo, proy_op)
+            celda = "padding:7px 4px;border:0;border-bottom:1px solid var(--linea);text-align:center;font-size:13px"
+            cab = "".join(f"<th style='{celda};color:var(--suave);font-weight:600'>{'Hoy' if d == D.hoy() else f'{D.DIAS_SEMANA[d.weekday()]} {d.day}'}</th>" for d in dias_mo)
+            filas_mo = "".join(f"<tr><td style='{celda};text-align:left;font-weight:600'>{x['Reporte']}</td>" + "".join(f"<td style='{celda}' title='{x['Reporte']}, {d:%d/%m}: {e}{f' ({n})' if n else ''}'>{ICONO_REPORTE[e]}</td>" for d, (e, n) in zip(dias_mo, x["Dias"])) + "</tr>" for x in rep_mo)
+            vistos_mo = [e for e in ICONO_REPORTE if any(e == y for x in rep_mo for y, _ in x["Dias"])]
+            ley = " &nbsp; ".join(f"{ICONO_REPORTE[e]} {e}" for e in vistos_mo)
+            tarjeta_grafico("🗓️ Reportes de los últimos 6 días de trabajo", [], f"<table style='width:100%;border-collapse:collapse;margin-bottom:10px'><tr><th style='{celda}'></th>{cab}</tr>{filas_mo}</table><div style='font-size:12px;color:var(--suave);line-height:1.8'>{ley}</div>" if rep_mo else '<div style="font-size:12.5px;color:var(--suave);">No hay reportes diarios activos en Recordatorios.</div>')
+        pend_mo = D.por_atender(t_mo, proy_op, tb_mo)
+        st.markdown(f"#### Para atender en la obra ({len(pend_mo)})")
+        if not pend_mo: st.success("Nada vencido ni por vencer.")
+        for n_m, x in enumerate(pend_mo):
+            c1, c2 = st.columns([5.3, 1.2], vertical_alignment="center")
+            c1.markdown(f"{'🔴' if x['Nivel'] == 'Urgente' else '🟠'} **{x['Tema']}**  \n{x['Detalle']}")
+            ir_a("Ver", x["Pagina"], f"mo_ver_{n_m}", c2)
     # ---------------- MIS TAREAS ----------------
     elif pagina == "mis_tareas":
         st.markdown(f"### 📌 Mis tareas de hoy, {D.hoy():%d/%m/%Y}")
@@ -1739,13 +1797,14 @@ try:
         proy_val = st.selectbox("Proyecto a validar", opciones_val, index=opciones_val.index(proyecto_global) if proyecto_global in opciones_val else 0, key="val_proy_sel")
         t_val = leer_tablas(libro, tuple(D.HOJAS_TAREAS + ["Partidas_Proyecto", "Etapas_Partida", "Insumos_Proyecto", "Inventario_Stock", "Parametros_Obra", "Meta_Subfase", "Personal_Obra", "Asistencia_Obra", "Contratos_SC", "SC_Contratos", "SC_Precios", "Cambios_Alcance"]))
         en_proy, regla_v = lambda r: proy_val == "Todos" or str(r.get("Proyecto", "")).strip().lower() == proy_val.strip().lower(), D.quien_valida(D.usuarios(t_val["Usuarios_Roles"]))
-        pend = {h: [{**r, "Valida": regla_v(h, r.get("Registrado_Por"), r.get("Proyecto"))} for r in registros_de(t_val, h, ["pendiente"]) if en_proy(r)] for h in VALIDABLES}
-        if es_pmo: st.caption("La PMO puede validar todo. La columna «Valida» dice a quién le toca: producción el tareo; residencia el avance, el concreto, los pedidos de material y los ingresos y salidas de almacén; la PMO las valorizaciones de SC, los adicionales, los deductivos y las órdenes de cambio.")
+        pend = {h: [{**r, "Valida": regla_v(h, r.get("Registrado_Por"), r.get("Proyecto"), D.conforme(r))} for r in registros_de(t_val, h, ["pendiente"]) if en_proy(r)] for h in VALIDABLES}
+        for r in pend["SC_Valorizaciones"]: r["Conforme"] = f"✅ {str(r.get('Fecha_Conforme'))[:10]} · {r['Conforme_Por']}" if D.conforme(r) else ("⏳ Falta" if r["Valida"] == "residencia" else "Obra sin Residente")
+        if es_pmo: st.caption("La PMO puede validar todo. La columna «Valida» dice a quién le toca: producción el tareo; residencia el avance, el concreto, los pedidos de material y la conformidad de cada valorización de SC; la PMO aprueba esas valorizaciones, los adicionales, los deductivos y las órdenes de cambio. De almacén solo llegan los conteos con diferencia y los ingresos con un costo fuera de lo usual.")
         else:
             propios = [r["Valida"] for rs in pend.values() for r in rs if str(r.get("Registrado_Por", "")).strip().lower() == usuario_reg]
             pend = {h: [r for r in rs if r["Valida"] == rol_norm] for h, rs in pend.items()}
             if propios: st.info(f"Tienes {cuantos(len(propios), 'registro')} sin validar: lo hace {' o '.join(D.NOMBRE_NIVEL[x] for x in D.NIVEL if x in propios)}.")
-        hojas_val = sorted([h for h in VALIDABLES if pend[h] or (h != "CS_Recepciones" and (es_pmo or D.VALIDADOR[h] == rol_norm))], key=lambda h: not pend[h])  # primero lo que espera
+        hojas_val = sorted([h for h in VALIDABLES if pend[h] or (h != "CS_Recepciones" and (es_pmo or rol_norm in (D.VALIDADOR[h], D.CONFORMIDAD.get(h))))], key=lambda h: not pend[h])  # primero lo que espera
         saldos, contra_v = {}, {}
         for p in {r["Proyecto"] for r in pend["RS_Campo"]}:
             df_av = D.avance_partidas(t_val, p)
@@ -1755,44 +1814,47 @@ try:
 
         for tab_obj, h in zip(st.tabs([f"{VALIDABLES[h][0]} ({len(pend[h])})" for h in hojas_val]), hojas_val):
             with tab_obj:
-                regs = pend[h]
+                regs, da_conf = pend[h], not es_pmo and D.CONFORMIDAD.get(h) == rol_norm  # el Residente confirma el trabajo; el pago lo aprueba la PMO
+                if da_conf: st.caption("Confirma que lo que cobra el SC está hecho en obra y con ese metrado. Con tu conformidad pasa a la PMO, que la aprueba para pago. Si algo no corresponde, obsérvala.")
                 if not regs:
                     st.success("No hay registros pendientes.")
                     continue
-                avisos_v = []
+                avisos_v, av_fila = [], {}
+                avisa = lambda r, corto, largo, d=av_fila: d.setdefault(r["_Fila"], []).append((corto, largo))
                 for r in regs:
                     if h == "RS_Campo":
                         et_r = r.get("Etapa") if isinstance(r.get("Etapa"), str) else ""
                         s = saldos.get((r["Proyecto"], str(r.get("Codigo_Partida", "")).strip(), D.norm(et_r)))
                         if s and s[0] > 0: r["Al_Aprobar"] = round((s[1] + D.num(r.get("Metrado_Real"))) / s[0] * 100, 1)
-                        if s and s[1] + D.num(r.get("Metrado_Real")) > s[0] * 1.001: avisos_v.append(f"Fila {r['_Fila']}: {r.get('Partida')}{f' · {et_r}' if et_r else ''} pasaría a {s[1] + D.num(r.get('Metrado_Real')):,.2f} {s[2]}, más que los {s[0]:,.2f} del presupuesto. Si es un mayor metrado, regístralo como adicional en «Cambios y RFI».")
-                        if not s: avisos_v.append(f"Fila {r['_Fila']}: {f'la etapa «{et_r}» no está en esa partida' if et_r else 'no tiene partida del presupuesto'}; al aprobarla cuenta para el PPC, pero no para el avance.")
+                        if s and s[1] + D.num(r.get("Metrado_Real")) > s[0] * 1.001: avisa(r, "Pasa del presupuesto", f"{r.get('Partida')}{f' · {et_r}' if et_r else ''} pasaría a {s[1] + D.num(r.get('Metrado_Real')):,.2f} {s[2]}, más que los {s[0]:,.2f} del presupuesto. Si es un mayor metrado, regístralo como adicional en «Cambios y RFI».")
+                        if not s: avisa(r, "Etapa que no es de la partida" if et_r else "Sin partida", f"{r.get('Partida') or 'Registro'} del {r.get('Fecha')}: {f'la etapa «{et_r}» no está en esa partida' if et_r else 'no tiene partida del presupuesto'}; al aprobarla cuenta para el PPC, pero no para el avance.")
                     if h == "RS_Campo" and r.get("Comentario") != D.COMENTARIO_ACUM and (f_c := D.a_fecha(r.get("Fecha"))):
                         if (r["Proyecto"], f_c) not in contra_v: contra_v[(r["Proyecto"], f_c)] = {c["Item"]: c for c in D.contraste_concreto(t_val, r["Proyecto"], f_c)}
                         c = contra_v[(r["Proyecto"], f_c)].get(str(r.get("Codigo_Partida", "")).strip(), {})
-                        if c.get("Contraste") in CONTRASTE_AVISO: avisos_v.append(f"Fila {r['_Fila']}, {f_c:%d/%m}, {c['Item']} {c['Partida']}: {CONTRASTE_AVISO[c['Contraste']].format(**c)}")
+                        if c.get("Contraste") in CONTRASTE_AVISO: avisa(r, "Sin vaciado ese día" if c["Contraste"] == "Falta el vaciado" else "No coincide con el vaciado", f"{f_c:%d/%m}, {c['Item']} {c['Partida']}: {CONTRASTE_AVISO[c['Contraste']].format(**c)}")
                     if h == "CS_Movimientos" and "salida" in str(r.get("Tipo_Movimiento", "")).lower():
                         k_v = (str(r.get("Proyecto", "")).strip().upper(), str(r.get("Codigo", "")).strip().upper()); hay = stock_d.get((k_v[0], uni_v.get(k_v, k_v[1])), 0.0)
-                        if D.num(r.get("Cantidad")) > hay: avisos_v.append(f"Fila {r['_Fila']}: salen {D.cant(r.get('Cantidad'))} de {r.get('Material')} y el stock aprobado es {D.cant(hay)}. Aprueba primero su ingreso.")
+                        if D.num(r.get("Cantidad")) > hay: avisa(r, "Más que el stock", f"Salen {D.cant(r.get('Cantidad'))} de {r.get('Material')} y el stock aprobado es {D.cant(hay)}. Aprueba primero su ingreso.")
                     if h == "CS_Movimientos" and "entrada" in str(r.get("Tipo_Movimiento", "")).lower():
-                        if D.num(r.get("Costo_Unitario")) <= 0: avisos_v.append(f"Fila {r['_Fila']}: {r.get('Material')} ingresa sin costo. Obsérvalo para que lo completen; si lo apruebas así, sale al RO con el precio meta.")
-                        elif a_c := D.aviso_costo(t_val, r): avisos_v.append(f"Fila {r['_Fila']}: {a_c}")
-                        if str(r.get("Conformidad") or "").strip() in ("Faltó", "Sobró", "Dañado"): avisos_v.append(f"Fila {r['_Fila']}: {r.get('Material')}, la guía {r.get('Documento_Ref')} trae {D.cant(r.get('Cant_Guia'))} y se recibieron {D.cant(r.get('Cantidad'))} {r.get('Unidad')} ({str(r['Conformidad']).lower()}). {r.get('Observacion') or ''}".strip())
+                        if D.num(r.get("Costo_Unitario")) <= 0: avisa(r, "Sin costo", f"{r.get('Material')} ingresa sin costo. Obsérvalo para que lo completen; si lo apruebas así, sale al RO con el precio meta.")
+                        elif a_c := D.aviso_costo(t_val, r): avisa(r, "Costo fuera de lo usual", a_c)
+                        if str(r.get("Conformidad") or "").strip() in ("Faltó", "Sobró", "Dañado"): avisa(r, f"{str(r['Conformidad']).strip()}, según la guía", f"{r.get('Material')}, la guía {r.get('Documento_Ref')} trae {D.cant(r.get('Cant_Guia'))} y se recibieron {D.cant(r.get('Cantidad'))} {r.get('Unidad')} ({str(r['Conformidad']).lower()}). {r.get('Observacion') or ''}".strip())
                     if h == "Concreto_Vaciados" and D.num(r.get("M3_Teorico")) > 0:
                         pct_v, ppto_v = (D.num(r.get("M3_Recibido")) - D.num(r.get("M3_Reusado"))) / D.num(r.get("M3_Teorico")) * 100 - 100, D.desperdicio_ppto(t_val, r.get("Proyecto")).get(str(r.get("Etapa") or "").strip())
-                        if (est_v := D.estado_desperdicio(round(pct_v, 1), ppto_v)) in ("Sobre lo presupuestado", "Llegó menos que el plano"): avisos_v.append(f"Fila {r['_Fila']}: {r.get('Elemento')} tiene {pct_v:.1f} % de desperdicio{f' y lo presupuestado es {ppto_v:g} %' if est_v.startswith('Sobre') else ': los mixers suman menos que el plano'}. Causa: {r.get('Comentario') or 'sin causa'}.")
+                        if (est_v := D.estado_desperdicio(round(pct_v, 1), ppto_v)) in ("Sobre lo presupuestado", "Llegó menos que el plano"): avisa(r, "Desperdicio alto" if est_v.startswith("Sobre") else "Menos que el plano", f"{r.get('Elemento')} tiene {pct_v:.1f} % de desperdicio{f' y lo presupuestado es {ppto_v:g} %' if est_v.startswith('Sobre') else ': los mixers suman menos que el plano'}. Causa: {r.get('Comentario') or 'sin causa'}.")
                 if h == "Pedidos_Material":
-                    vistos = set()
                     for p in {r["Proyecto"] for r in regs}:
                         pp_v, us_v = D.ppto_materiales(t_val, p), D.uso_con_pedidos(t_val, p)
                         for r in (r for r in regs if r["Proyecto"] == p):
                             k_v = (str(p).strip().upper(), str(r.get("Codigo", "")).strip().upper()); k_v = (str(r.get("Fase") or "").strip(), uni_v.get(k_v, k_v[1]))
                             a_c = D.aviso_pedido(r.get("Material"), r.get("Unidad"), us_v.get(k_v, 0.0), pp_v.get(k_v, [0.0, 0.0]))
-                            if a_c and (p, k_v) not in vistos: vistos.add((p, k_v)); avisos_v.append(f"Pedido {r.get('Pedido')}: {a_c}")
-                if h == "SC_Valorizaciones": avisos_v += [f"{r.get('Subcontratista')}, N° {r.get('Numero')}: {a}" for r in regs for a in D.revisar_valorizacion(t_val, r)]
+                            if a_c: avisa(r, "Pasa del presupuesto" if pp_v.get(k_v, [0.0])[0] > 0 else "No está en el presupuesto", f"Pedido {r.get('Pedido')}: {a_c}")
+                if h == "SC_Valorizaciones":
+                    for r in regs:
+                        for a in D.revisar_valorizacion(t_val, r): avisa(r, "Revisar valorización", f"{r.get('Subcontratista')}, N° {r.get('Numero')}: {a}")
                 if h == "Log_OT":
                     for r in (r for r in regs if r.get("Contrato") and r.get("Tipo") in ("Adicional", "Deductivo")):
-                        if c_l := D.contratos_sc(t_val, r["Proyecto"]).get(D.norm(r["Contrato"])): avisos_v.append(f"{r.get('Numero')}: al aprobarlo, el contrato {c_l['Contrato']} de {c_l['SC']} pasa de S/ {c_l['Vigente']:,.2f} a S/ {c_l['Vigente'] + D.num(r.get('Monto')) * (1 if r['Tipo'] == 'Adicional' else -1):,.2f}.")
+                        if c_l := D.contratos_sc(t_val, r["Proyecto"]).get(D.norm(r["Contrato"])): avisa(r, "Cambia el contrato", f"{r.get('Numero')}: al aprobarlo, el contrato {c_l['Contrato']} de {c_l['SC']} pasa de S/ {c_l['Vigente']:,.2f} a S/ {c_l['Vigente'] + D.num(r.get('Monto')) * (1 if r['Tipo'] == 'Adicional' else -1):,.2f}.")
                 if h == "TH_Tareo":
                     nom_s, nom_o, hh_s = {}, {}, {}
                     for p in {r["Proyecto"] for r in regs}:
@@ -1805,14 +1867,25 @@ try:
                     for p, f_ in sorted({(r["Proyecto"], D.a_fecha(r.get("Fecha"))) for r in regs if D.a_fecha(r.get("Fecha"))}, key=str):
                         falta_r = D.por_repartir(t_val, p, f_)
                         if falta_r: avisos_v.append(f"{f_:%d/%m/%Y}: según la asistencia faltan repartir {sum(falta_r.values()):,.1f} HH de " + ", ".join(f"{nom_o.get((p, k), k)} ({v:g})" for k, v in list(falta_r.items())[:6]) + ".")
-                tab_v = tabla_visible(D.con_subfase(pd.DataFrame(regs), t_val).replace({"Tipo_Movimiento": {"Entrada": "Ingreso", "Ajuste": "Conteo"}}), ["_Fila"] + VALIDABLES[h][1] + (["Valida"] if es_pmo else [])).rename(columns={"_Fila": "Fila", **NOMBRES_CONCRETO, **NOMBRES_DE.get(h, {}), "Para_Cuando": "Para cuándo"})
-                if h in ("SC_Valorizaciones", "Log_OT"): mostrar_alm(tab_v.assign(**{c: pd.to_numeric(tab_v[c], errors="coerce") for c in tab_v.columns if c.endswith("(S/)") or c == "Plazo (días)"}), {})
-                else: st.dataframe(tab_v, use_container_width=True, hide_index=True)
+                por_marcar, ver_v = h != "TH_Tareo", "Todos"
+                if por_marcar and 0 < len(av_fila) < len(regs):
+                    ver_v = st.segmented_control("Mostrar", ["Todos", "Sin avisos", "Con avisos"], default="Todos", key=f"ver_{h}_{n_reg}", format_func=lambda x, n=len(av_fila), m=len(regs): f"{x} ({ {'Todos': m, 'Con avisos': n}.get(x, m - n)})") or "Todos"
+                    if ver_v != "Todos": regs = [r for r in regs if (r["_Fila"] in av_fila) == (ver_v == "Con avisos")]
+                for r in regs: r["Aviso"] = "⚠️ " + " · ".join(dict.fromkeys(c for c, _ in av_fila[r["_Fila"]])) if r["_Fila"] in av_fila else "Sin avisos"
+                tab_v = tabla_visible(D.con_subfase(pd.DataFrame(regs), t_val).replace({"Tipo_Movimiento": {"Entrada": "Ingreso", "Ajuste": "Conteo"}}), ["Aviso" if por_marcar else "_Fila"] + [c for c in VALIDABLES[h][1] if (proy_val == "Todos" or c != "Proyecto" or not por_marcar) and (c != "Conforme" or es_pmo)] + (["Valida"] if es_pmo else [])).rename(columns={"_Fila": "Fila", **NOMBRES_CONCRETO, **NOMBRES_DE.get(h, {}), "Para_Cuando": "Para cuándo"})
+                # La clave lleva los registros que se ven: si la lista cambia, lo marcado se borra y nunca pasa a otra fila.
+                marcar = {"on_select": "rerun", "selection_mode": "multi-row", "key": f"tab_{h}_{n_reg}_{hash(tuple((r['_Fila'], str(r.get('Id_Registro'))) for r in regs))}"} if por_marcar else {}
+                if por_marcar: st.caption("Marca la casilla de cada fila que quieras validar; la de arriba las marca todas.")
+                if h in ("SC_Valorizaciones", "Log_OT"): marcado = mostrar_alm(tab_v.assign(**{c: pd.to_numeric(tab_v[c], errors="coerce") for c in tab_v.columns if c.endswith("(S/)") or c == "Plazo (días)"}), {}, **marcar)
+                else: marcado = st.dataframe(tab_v, use_container_width=True, hide_index=True, **marcar)
                 if h == "SC_Valorizaciones":
                     for v in (v for p in {r["Proyecto"] for r in regs} for v in D.valorizaciones(t_val, p) if v["_Estado"].lower() == "pendiente" and v["_Fila"] in {r["_Fila"] for r in regs}):
-                        with st.expander(f"Ver las partidas de {v.get('Subcontratista')}, N° {v['Numero']}"): mostrar_alm(detalle_valorizacion(v), NOMBRES_VAL)
+                        with st.expander(f"Ver las partidas de {v.get('Subcontratista')}, N° {v['Numero']}", expanded=da_conf and len(regs) == 1): mostrar_alm(detalle_valorizacion(v), NOMBRES_VAL)
                 for a in avisos_v: st.warning(a)
                 por_fila = {r["_Fila"]: r for r in regs}
+                textos_av = [x for r in regs for _, x in av_fila.get(r["_Fila"], [])]
+                if textos_av:
+                    with st.expander(f"⚠️ Ver el detalle {'del aviso' if len(textos_av) == 1 else f'de los {len(textos_av)} avisos'}"): st.markdown("\n".join(f"- {x}" for x in textos_av))
                 etiqueta = lambda n, m=por_fila: f"Fila {n} · {m[n].get('Fecha', '')} · {(m[n].get('Elemento') if 'M3_Teorico' in m[n] else '') or (f"{m[n].get('Numero')} {m[n]['Asunto']}" if m[n].get('Asunto') else '') or (f"{m[n]['Subcontratista']} N° {m[n].get('Numero')}" if 'Neto' in m[n] else '') or m[n].get('Partida') or m[n].get('Material') or m[n].get('Descripcion') or m[n].get('Categoria') or ''}{' · ' + str(m[n].get('Categoria')) if m[n].get('Partida') and m[n].get('Categoria') else ''}{' · ' + m[n]['Etapa'] if 'Metrado_Real' in m[n] and isinstance(m[n].get('Etapa'), str) and m[n]['Etapa'] else ''} · {m[n].get('Registrado_Por', '')}"
                 if h == "TH_Tareo":
                     with st.expander("🔀 Corregir la distribución: pasar horas a otra actividad o subfase"):
@@ -1828,14 +1901,25 @@ try:
                                 try: cambiar_registros(libro, h, [(r_m, {"Estado_Validacion": r_m["Estado_Validacion"], "Fase": dest[k_m]["Fase"], "Subfase": dest[k_m]["Subfase"], "Codigo_Partida": dest[k_m]["Item"], "Partida": dest[k_m]["Partida"], "Unidad": dest[k_m]["Unidad"], "Historial": D.sumar_historial(r_m, "Cambió de actividad", usuario_reg, f"antes {antes}")})])
                                 except ValueError as e: st.error(str(e))
                                 else: terminar(f"✅ {D.num(r_m.get('HH_Real')):g} HH pasaron a {dest[k_m]['Partida']}. Falta aprobarlas.")
-                todos_v = st.checkbox(f"Seleccionar {'el único registro' if len(regs) == 1 else f'los {len(regs)}'}", key=f"todos_{h}_{n_reg}")
-                elegidas = list(por_fila) if todos_v else st.multiselect("Registros a validar", list(por_fila), format_func=etiqueta, key=f"sel_val_{h}_{n_reg}", placeholder="Elige uno o varios")
+                todos_v = not por_marcar and st.checkbox(f"Seleccionar {'el único registro' if len(regs) == 1 else f'los {len(regs)}'}", key=f"todos_{h}_{n_reg}")
+                if por_marcar:
+                    elegidas = [regs[i]["_Fila"] for i in marcado.selection.rows if i < len(regs)]
+                    con_av = sum(n in av_fila for n in elegidas)
+                    if elegidas: st.info(f"{cuantos(len(elegidas), 'registro')} {'marcado' if len(elegidas) == 1 else 'marcados'}" + (f", {con_av} con aviso: revísalo antes de aprobar." if con_av else ", sin avisos."))
+                else: elegidas = list(por_fila) if todos_v else st.multiselect("Registros a validar", list(por_fila), format_func=etiqueta, key=f"sel_val_{h}_{n_reg}", placeholder="Elige uno o varios")
                 if len(elegidas) == 1 and str(por_fila[elegidas[0]].get("Historial", "")).strip(): st.caption("Historial: " + str(por_fila[elegidas[0]]["Historial"]).replace(" | ", "  →  "))
                 comentario = st.text_input("Comentario (obligatorio para observar o rechazar)", key=f"com_val_{h}_{n_reg}")
-                for col_b, texto_b, estado_b in zip(st.columns(3), ["✅ Aprobar", "✏️ Observar", "❌ Rechazar"], ["Aprobado", "Observado", "Rechazado"]):
+                for col_b, texto_b, estado_b in zip(st.columns(3), ["✅ Dar conformidad" if da_conf else "✅ Aprobar", "✏️ Observar", "❌ Rechazar"], ["Aprobado", "Observado", "Rechazado"]):
                     if col_b.button(texto_b, key=f"{estado_b}_{h}", use_container_width=True):
-                        if not elegidas: st.warning("Selecciona al menos un registro.")
+                        if not elegidas: st.warning("Marca al menos un registro." if por_marcar else "Selecciona al menos un registro.")
                         elif estado_b != "Aprobado" and not comentario.strip(): st.warning("Escribe el comentario: es lo que leerá el autor.")
+                        elif estado_b == "Aprobado" and not da_conf and (sin_conf := [por_fila[n] for n in elegidas if h in D.CONFORMIDAD and por_fila[n]["Valida"] == D.CONFORMIDAD[h]]):
+                            quienes = "; ".join(f"{r.get('Subcontratista')} N° {r.get('Numero')}" for r in sin_conf)
+                            st.warning(f"Falta la conformidad del Residente en {quienes}. Puedes observarla o rechazarla, pero no aprobarla todavía.")
+                        elif estado_b == "Aprobado" and da_conf:
+                            try: cambiar_registros(libro, h, [(por_fila[n], {"Estado_Validacion": str(por_fila[n].get("Estado_Validacion") or ""), "Conforme_Por": usuario_reg, "Fecha_Conforme": D.ahora().strftime("%Y-%m-%d %H:%M"), "Historial": D.sumar_historial(por_fila[n], "Conformidad", usuario_reg, comentario.strip())}) for n in elegidas])
+                            except Exception as e: st.error(f"No se guardó la conformidad: {e}")
+                            else: terminar("✅ Conformidad dada. Ahora la aprueba la PMO." if len(elegidas) == 1 else f"✅ Conformidad dada a {len(elegidas)} valorizaciones. Ahora las aprueba la PMO.")
                         else:
                             try: validar_registros(libro, h, [por_fila[n] for n in elegidas], estado_b, usuario_reg, comentario.strip())
                             except Exception as e: st.error(f"No se guardó la validación: {e}")
@@ -2844,9 +2928,10 @@ try:
                 if err_in: st.error("  \n".join(err_in))
                 elif not sigue_in: st.warning("Ese documento ya está registrado. Marca la casilla si solo faltaba agregar materiales.")
                 else:
-                    agregar_registros(libro, "CS_Movimientos", [registro_nuevo(r, usuario_reg) for r in regs_in])
+                    regs_in = registros_almacen(t_kx, regs_in, usuario_reg, es_pmo); agregar_registros(libro, "CS_Movimientos", regs_in)
+                    caro_in = [r["Material"] for r in regs_in if r["Estado_Validacion"] == "Pendiente"]
                     dif_in = [f"{r['Material']} ({r['Conformidad'].lower()})" for r in regs_in if r["Conformidad"] != "Conforme"]
-                    terminar(f"✅ Ingreso {g_doc.strip()} registrado: {cuantos(len(regs_in), 'material', 'es')}, S/ {sum(r['Costo_Total'] for r in regs_in):,.2f} sin IGV. Residencia lo valida." + (f" ⚠️ Con diferencia: {', '.join(dif_in)}." if dif_in else ""))
+                    terminar(f"✅ Ingreso {g_doc.strip()} registrado: {cuantos(len(regs_in), 'material', 'es')}, S/ {sum(r['Costo_Total'] for r in regs_in):,.2f} sin IGV. Ya está en el stock." + (f" ⚠️ Revisa el costo de {', '.join(caro_in)}: se sale de lo usual. Pasa al RO cuando la PMO lo confirme." if caro_in else "") + (f" ⚠️ Con diferencia: {', '.join(dif_in)}." if dif_in else ""))
 
         with tabs_k[1]:
             con_stock = [c_ for c_ in cat if hay.get(c_, 0) > 0]
@@ -2876,8 +2961,8 @@ try:
                     if err_sa: st.error("  \n".join(err_sa))
                     elif not sigue_sa: st.warning("Ese número de vale ya está registrado. Marca la casilla si solo faltaba agregar materiales.")
                     else:
-                        agregar_registros(libro, "CS_Movimientos", [registro_nuevo(r, usuario_reg) for r in regs_sa])
-                        terminar(f"✅ Vale {v_vale.strip()} registrado: {cuantos(len({r['Codigo'] for r in regs_sa}), 'material', 'es')}{f' para {v_sc}' if a_sc else ''}. Residencia lo valida." + (" ⚠️ " + " ".join(avi_sa) if avi_sa else ""))
+                        agregar_registros(libro, "CS_Movimientos", registros_almacen(t_kx, regs_sa, usuario_reg, es_pmo))
+                        terminar(f"✅ Vale {v_vale.strip()} registrado: {cuantos(len({r['Codigo'] for r in regs_sa}), 'material', 'es')}{f' para {v_sc}' if a_sc else ''}. Ya salió del stock." + (" ⚠️ " + " ".join(avi_sa) if avi_sa else ""))
                 faltan_v = D.vales_faltantes(t_kx, proy_op)
                 if faltan_v: st.warning(f"Faltan pasar {cuantos(len(faltan_v), 'vale')} del talonario: {', '.join(str(x) for x in faltan_v[-15:])}. Si alguno se anuló, guárdalo en papel.")
 
@@ -2904,8 +2989,8 @@ try:
                             regs_d, err_d = D.armar_devolucion(t_kx, proy_op, {"Fecha": d_fecha, "Vale": d_doc, "A_SC": d_sc, "SC": d_nom, "Quien": str(nombre_actual)}, filas_d, cat)
                             if err_d: st.error("Escribe cuánto vuelve de cada material." if not filas_d else "  \n".join(err_d))
                             else:
-                                agregar_registros(libro, "CS_Movimientos", [registro_nuevo(r, usuario_reg) for r in regs_d])
-                                terminar(f"✅ Devolución registrada: {cuantos(len(filas_d), 'material', 'es')}. Residencia la valida.")
+                                agregar_registros(libro, "CS_Movimientos", registros_almacen(t_kx, regs_d, usuario_reg, es_pmo))
+                                terminar(f"✅ Devolución registrada: {cuantos(len(filas_d), 'material', 'es')}. Ya volvió al stock.")
 
         with tabs_k[3]:
             q1, q2 = st.columns([1, 2.6], vertical_alignment="bottom")
@@ -2919,14 +3004,14 @@ try:
                 base_c["Contado"], base_c["Motivo"] = base_c["Contado"].astype("float64"), base_c["Motivo"].astype("string")
                 ed_c = rejilla(base_c, {"Contado": ("Contado", "Déjalo vacío si no lo contaste.", False)}, key=f"ct_ed_{proy_op}_{f_ct}_{todos_ct}_{n_reg}", placeholder="", use_container_width=True, hide_index=True, disabled=["Codigo", "Material", "Unidad", "App"], column_config={"Codigo": st.column_config.TextColumn("Código", width="small"), "Material": st.column_config.TextColumn("Material", width="large"), "App": "Según la app", "Motivo": st.column_config.SelectboxColumn("Motivo de la diferencia", options=D.MOTIVOS_CONTEO, width="medium")})
                 filas_c = ed_c.astype(object).where(ed_c.notna(), None).to_dict(orient="records")
-                st.caption(f"Se compara con el stock al cierre del {f_ct:%d/%m/%Y}. Solo se registra lo que no coincide, y el stock queda en lo contado cuando Residencia lo aprueba.")
+                st.caption(f"Se compara con el stock al cierre del {f_ct:%d/%m/%Y}. Solo se registra lo que no coincide, y el stock queda en lo contado {'al guardarlo' if es_pmo else 'cuando la PMO lo aprueba'}.")
                 if st.button("Registrar conteo", type="primary", key="btn_conteo"):
                     regs_c, err_c, igual_c = D.armar_conteo(t_kx, proy_op, f_ct, filas_c, cat, str(nombre_actual))
                     if err_c: st.error("  \n".join(err_c))
                     elif not regs_c: st.success(f"{cuantos(igual_c, 'material', 'es')} contados y todos coinciden con la app. No hay nada que corregir.")
                     else:
-                        agregar_registros(libro, "CS_Movimientos", [registro_nuevo(r, usuario_reg) for r in regs_c])
-                        terminar(f"✅ Conteo registrado: {cuantos(len(regs_c), 'diferencia')}{f' y {igual_c} que coinciden' if igual_c else ''}. Residencia lo valida.")
+                        agregar_registros(libro, "CS_Movimientos", registros_almacen(t_kx, regs_c, usuario_reg, es_pmo))
+                        terminar(f"✅ Conteo registrado: {cuantos(len(regs_c), 'diferencia')}{f' y {igual_c} que coinciden' if igual_c else ''}. {'El stock ya quedó en lo contado' if es_pmo else 'El stock cambia cuando la PMO lo apruebe'}.")
 
         with tabs_k[4]:
             if df_mov.empty: st.info("Sin movimientos registrados en esta obra.")
@@ -2935,7 +3020,7 @@ try:
                 tipo_f, est_f, bus_f = f1.selectbox("Movimiento", ["Todos", "Entrada", "Salida", "Devolución", "Ajuste"], format_func=lambda x: {"Entrada": "Ingreso", "Ajuste": "Conteo"}.get(x, x), key="kx_tf"), f2.selectbox("Estado", ["Todos", "Pendiente", "Aprobado", "Observado", "Rechazado"], key="kx_ef"), f3.text_input("Buscar", placeholder="Material, guía, vale, proveedor o SC", key="kx_bus")
                 vm = df_mov[((D.columna(df_mov, "Tipo_Movimiento").astype(str) == tipo_f) | (tipo_f == "Todos")) & ((D.estado_validacion(df_mov) == est_f) | (est_f == "Todos"))]
                 if bus_f.strip() and len(vm): vm = vm[[D.norm(bus_f) in D.norm(" ".join(str(r.get(c_) or "") for c_ in ("Codigo", "Material", "Documento_Ref", "Proveedor", "Subcontratista", "Responsable"))) for r in vm.to_dict(orient="records")]]
-                cols_m = ["Fecha", "Tipo_Movimiento", "Documento_Ref", "Material", "Cantidad", "Unidad", "Costo_Unitario", "Costo_Total", "Subfase", "Partida", "Proveedor", "Subcontratista", "Descontar_SC", "Responsable", "Conformidad", "Observacion", "Estado_Validacion", "Comentario_Validacion", "Codigo"]
+                cols_m = ["Fecha", "Tipo_Movimiento", "Estado_Validacion", "Documento_Ref", "Material", "Cantidad", "Unidad", "Costo_Unitario", "Costo_Total", "Subfase", "Partida", "Proveedor", "Subcontratista", "Descontar_SC", "Responsable", "Conformidad", "Observacion", "Comentario_Validacion", "Codigo"]
                 vm = D.con_subfase(vm, t_kx, proy_op)
                 if vm.empty: st.info("Ningún movimiento con ese filtro.")
                 else:
@@ -2944,6 +3029,22 @@ try:
                     mostrar_alm(v_m.assign(**{c_: [D.num(x) if str(x).strip() not in ("", "nan", "None") else float("nan") for x in v_m[c_]] for c_ in ("Cantidad", "Costo_Unitario", "Costo_Total") if c_ in v_m}), NOMBRES_KX)
                     if len(vm) > 200: st.caption(f"Se ven los últimos 200 de {len(vm)}. La descarga los trae todos.")
                     st.download_button("⬇️ Descargar kardex (CSV)", data=vm[[c_ for c_ in cols_m if c_ in vm.columns]].rename(columns=NOMBRES_KX).to_csv(index=False).encode("utf-8-sig"), file_name=f"kardex_{proy_op.replace(' ', '_')}.csv", mime="text/csv", key="dl_kx")
+                mios = {n: r for n, r in df_mov.to_dict(orient="index").items() if (es_pmo or str(r.get("Registrado_Por") or "").strip().lower() == usuario_reg) and D.norm(r.get("Estado_Validacion")) not in ("rechazado", "anulado") and str(r.get("Id_Registro") or "").strip()}
+                if mios:
+                    with st.expander("✏️ Anular un movimiento mal registrado"):
+                        tipo_an = {"Entrada": "Ingreso", "Ajuste": "Conteo"}
+                        def nombre_an(n): r = mios[n]; return f"{str(r.get('Fecha'))[:10]} · {tipo_an.get(str(r.get('Tipo_Movimiento')), r.get('Tipo_Movimiento'))} {r.get('Documento_Ref') or ''} · {r.get('Material')}, {D.cant(r.get('Cantidad'))} {r.get('Unidad')}"
+                        a1, a2 = st.columns([2.2, 1.5])
+                        n_an = a1.selectbox("Movimiento", sorted(mios, key=lambda n: (str(mios[n].get("Fecha"))[:10], n), reverse=True)[:200], index=None, placeholder="Busca por guía, vale o material", format_func=nombre_an, key=f"an_m_{proy_op}_{n_reg}")
+                        por_an = a2.text_input("Motivo", placeholder="Ej. el vale decía 12 y se puso 120", key=f"an_p_{proy_op}_{n_reg}")
+                        st.caption("Deja de contar en el stock y en el RO, y queda en su historial. Después regístralo de nuevo, bien escrito." + ("" if es_pmo else " Solo aparecen los que registraste tú."))
+                        if st.button("Anular movimiento", key="btn_anular_kx"):
+                            no_va = "Elige el movimiento." if n_an is None else ("Escribe el motivo." if not por_an.strip() else D.impide_anular(t_kx, proy_op, n_an))
+                            if no_va: st.error(no_va)
+                            else:
+                                try: cambiar_registros(libro, "CS_Movimientos", [({**mios[n_an], "_Fila": n_an}, {"Estado_Validacion": "Anulado", "Comentario_Validacion": por_an.strip(), "Historial": D.sumar_historial(mios[n_an], "Anulado", usuario_reg, por_an.strip())})])
+                                except ValueError as e: st.error(str(e))
+                                else: terminar("✅ Movimiento anulado. Si corresponde, regístralo de nuevo.")
 
         if sin_costo:
             with tabs_k[5]:
@@ -3005,7 +3106,7 @@ try:
         st.markdown("### 💼 Valorizaciones de SC")
         if not (es_ot or es_residencia or rol_norm == "administracion"): st.error("⛔ Esta pantalla es de Oficina Técnica, el Residente, Administración y la PMO."); st.stop()
         proy_op = resolver_proyecto()
-        t_ot = leer_tablas(libro, tuple(D.HOJAS_TABLERO))
+        t_ot, regla_o = leer_tablas(libro, tuple(D.HOJAS_TABLERO)), D.quien_valida(D.usuarios(leer_tablas(libro, ("Usuarios_Roles",))["Usuarios_Roles"]))
         cts, nom_ct = D.contratos_sc(t_ot, proy_op), lambda k: f"{cts[k]['SC'] or 'Sin nombre'} · {cts[k]['Contrato']}" + (f" · {cts[k]['Alcance']}" if cts[k]["Alcance"] else "")
         nombres_t = ["📋 Resumen por SC"] + (["🧮 Valorizar"] if es_ot else []) + ["🗂️ Valorizaciones hechas"] + (["📑 Contratos y precios"] if es_ot else [])
         tb = dict(zip(nombres_t, st.tabs(nombres_t)))
@@ -3077,7 +3178,7 @@ try:
                             reg_v, err_v, _ = D.armar_valorizacion(leer_tablas(libro, tuple(D.HOJAS_TABLERO)), proy_op, k_v, corte_v, filas_v, mat_v, otr_v, mot_v, com_v)
                             if not err_v:
                                 agregar_registro(libro, "SC_Valorizaciones", registro_nuevo(reg_v, usuario_reg))
-                                terminar(f"✅ Valorización N° {reg_v['Numero']} de {reg_v['Subcontratista']} enviada: S/ {reg_v['Bruto']:,.2f}, neto a pagar S/ {reg_v['Neto']:,.2f}. La aprueba la PMO.")
+                                terminar(f"✅ Valorización N° {reg_v['Numero']} de {reg_v['Subcontratista']} enviada: S/ {reg_v['Bruto']:,.2f}, neto a pagar S/ {reg_v['Neto']:,.2f}. {'Primero le da conformidad el Residente y después la aprueba la PMO' if regla_o('SC_Valorizaciones', usuario_reg, proy_op) == 'residencia' else 'La aprueba la PMO'}.")
                         for e in err_v: (st.info if e.startswith("No hay nada") else st.error)(e)
 
             with tb["📑 Contratos y precios"]:
@@ -3149,7 +3250,10 @@ try:
             hechas = sorted(D.valorizaciones(t_ot, proy_op), key=lambda v: (str(v["Corte"] or ""), v["_Fila"]), reverse=True)
             if not hechas: st.info("Todavía no hay valorizaciones en esta obra.")
             else:
-                mostrar_alm(pd.DataFrame([{"Estado": f"{ICONO_VAL.get(v['_Estado'].lower(), '⚪')} {v['_Estado']}", "SC": v.get("Subcontratista"), "Contrato": v.get("Contrato"), "N_Val": v["Numero"], "Corte": f"{v['Corte']:%d/%m/%Y}" if v["Corte"] else "", **{c: v[c] for c in ("Bruto", "Amortizacion", "Materiales", "Otros", "IGV", "Fondo", "Neto")}, "Comentario_Validacion": v.get("Comentario_Validacion")} for v in hechas]), {**NOMBRES_VAL, "N_Val": "N°"})
+                def paso_v(v):  # en qué va: conformidad del Residente, aprobación de la PMO o ya cerrada
+                    if v["_Estado"].lower() != "pendiente": return v["_Estado"]
+                    return "Falta la conformidad del Residente" if regla_o("SC_Valorizaciones", v.get("Registrado_Por"), proy_op, D.conforme(v)) == "residencia" else "Falta que la PMO la apruebe"
+                mostrar_alm(pd.DataFrame([{"Estado": f"{ICONO_VAL.get(v['_Estado'].lower(), '⚪')} {paso_v(v)}", "SC": v.get("Subcontratista"), "Contrato": v.get("Contrato"), "N_Val": v["Numero"], "Corte": f"{v['Corte']:%d/%m/%Y}" if v["Corte"] else "", **{c: v[c] for c in ("Bruto", "Amortizacion", "Materiales", "Otros", "IGV", "Fondo", "Neto")}, "Conforme": f"✅ {str(v.get('Fecha_Conforme'))[:10]} · {v['Conforme_Por']}" if D.conforme(v) else "", "Comentario_Validacion": v.get("Comentario_Validacion")} for v in hechas]), {**NOMBRES_VAL, "N_Val": "N°"})
                 por_h = {v["_Fila"]: v for v in hechas}
                 v_h = por_h[st.selectbox("Ver el detalle de", list(por_h), format_func=lambda n: f"{por_h[n].get('Subcontratista')} · {por_h[n].get('Contrato')} · N° {por_h[n]['Numero']} ({por_h[n]['_Estado'].lower()})", key=f"vh_{proy_op}_{n_reg}")]
                 mostrar_alm(detalle_valorizacion(v_h), NOMBRES_VAL)
