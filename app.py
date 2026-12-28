@@ -2010,7 +2010,9 @@ try:
                     g1, g2 = st.columns(2)
                     hasta = g1.radio("Mostrar", ["Hasta hoy", "Toda la obra"], horizontal=True, key="av_hasta")
                     en_soles = ve_montos and g2.radio("En", ["% de avance", "Soles"], horizontal=True, key="av_unid") == "Soles"
-                    grafico_avance(df_vg if hasta == "Toda la obra" else df_vg[df_vg["Fecha"] <= D.hoy()], en_soles)
+                    df_cur = df_vg if hasta == "Toda la obra" else df_vg[df_vg["Fecha"] <= D.hoy()]
+                    if df_cur.empty: st.info("Hasta hoy no hay plan ni avance que graficar. Elige «Toda la obra» para ver la curva planificada.")  # obra o subfase que todavía no empieza
+                    else: grafico_avance(df_cur, en_soles)
                     df_spi = df_vg[df_vg["SPI"].notna()]
                     if not df_spi.empty:
                         st.markdown("#### SPI por semana")
