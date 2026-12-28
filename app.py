@@ -646,9 +646,10 @@ def calcular_ro_fases(libro, proyecto):
     out = pd.DataFrame(filas)
     out["Saldo_Meta"] = out["Meta"] - out["Costo_Real"]
     out["Consumo_Pct"] = [round(c / m * 100, 1) if m > 0 else None for c, m in zip(out["Costo_Real"], out["Meta"])]
-    # Sin venta cargada no hay resultado operativo que calcular: se deja vacío.
-    out["RO_S/"] = [v - c if v > 0 else None for v, c in zip(out["Venta"], out["Costo_Real"])]
-    out["RO_Pct"] = [round((v - c) / v * 100, 1) if v > 0 else None for v, c in zip(out["Venta"], out["Costo_Real"])]
+    # El margen de cada fase es su meta menos su costo proyectado. Restar el costo de hoy a la venta completa daría una ganancia falsa.
+    kp = next((x for x in datos_tablero(libro, D.hoy())["datos"]["kpis"] if x["nombre"].strip().lower() == str(proyecto).strip().lower()), {})
+    var = {(f"{x['fase']}. {x['descripcion']}" if x["fase"] != "—" else x["descripcion"]): (x["eac"], x["variacion"]) for x in datos_tablero(libro, D.hoy())["datos"]["fases"] if x["proyecto"] == kp.get("proyecto")}
+    out["Costo_Proyectado"], out["Margen_Meta"] = ([var.get(str(f), (None, None))[n] for f in out["Fase"]] for n in (0, 1))
     out["Semaforo"] = ["Sin costo" if c <= 0 else ("Rojo" if m <= 0 or c > m * 1.05 else ("Ámbar" if c > m else "Verde")) for c, m in zip(out["Costo_Real"], out["Meta"])]
     return out
 
@@ -660,6 +661,31 @@ def preparar_tablero(_libro, proyecto, corte):
     tablero = datos_tablero(_libro, corte)
     with open("Tablero_plantilla.html", encoding="utf-8") as f: plantilla = f.read().replace("max-width:1280px", "max-width:100%")
     return D.html_tablero(plantilla, tablero, proyecto), tablero["avisos"]
+
+@st.cache_data(ttl=180, max_entries=8, show_spinner="Armando los gráficos…")
+def preparar_vista(_libro, proyecto, corte, vista):
+    with open("Tablero_plantilla.html", encoding="utf-8") as f: return D.html_tablero(f.read(), datos_tablero(_libro, corte), proyecto, vista)
+
+def mostrar_vista(libro, proyecto, corte, vista, alto):
+    """Una sección del tablero dentro de su pantalla, con los mismos gráficos. El marco se ajusta solo a su contenido; «alto» es con lo que empieza."""
+    components.html(preparar_vista(libro, proyecto, corte, vista), height=alto, scrolling=True)
+
+ICONO_FALTA = {"Falta": "🔴", "Revisar": "🟠", "Todavía no": "⚪", "Listo": "🟢"}
+
+def mostrar_faltantes(t, proyecto, tablero, corte, sirve):
+    """Lo que falta para que la caja o el RO de la obra sean reales, quién lo da y dónde."""
+    df = D.que_falta(t, proyecto, tablero, corte)
+    df = df[df["Sirve_Para"].str.contains(sirve)]
+    n = df["Estado"].value_counts().to_dict(); faltan, revisar = n.get("Falta", 0), n.get("Revisar", 0)
+    que = "esta caja" if sirve == "Caja" else "este RO"
+    titulo = f"🟢 {que.capitalize()} tiene todos sus datos" if not faltan + revisar else f"{'🔴' if faltan else '🟠'} Para que {que} sea real: " + " y ".join(x for x in ((f"faltan {faltan} datos" if faltan > 1 else "falta 1 dato") if faltan else "", f"hay {revisar} por revisar" if revisar else "") if x)
+    with st.expander(titulo):
+        listos, df = df[df["Estado"] == "Listo"], df[df["Estado"] != "Listo"]
+        df, e_ = df.assign(_o=df["Estado"].map({e: i for i, e in enumerate(ICONO_FALTA)})).sort_values("_o", kind="stable"), lambda v: html.escape(str(v))
+        celda = "padding:7px 10px;border:0;border-bottom:1px solid #dde3e5;vertical-align:top;text-align:left"
+        filas = "".join(f"<tr><td style='{celda};white-space:nowrap'>{ICONO_FALTA[x['Estado']]} {e_(x['Estado'])}</td><td style='{celda};font-weight:600'>{e_(x['Dato'])}</td><td style='{celda}'>{e_(x['Detalle'])}</td><td style='{celda}'>{e_(x['Quien'])}</td><td style='{celda}'>{e_(x['Donde'])}</td></tr>" for x in df.to_dict("records"))
+        if filas: st.markdown("<div style='overflow-x:auto'><table style='width:100%;border-collapse:collapse;font-size:13.5px'><tr>" + "".join(f"<th style='{celda};color:#5f6b72;font-weight:600'>{c_}</th>" for c_ in ("Estado", "Dato", "Cómo está hoy", "Quién lo da", "Dónde se registra")) + f"</tr>{filas}</table></div>", unsafe_allow_html=True)
+        if len(listos): st.caption("🟢 Ya está: " + "; ".join(f"{a_[0].lower()}{a_[1:]}" if not a_[:2].isupper() else a_ for a_ in listos["Dato"]) + ".")
 
 def guardar_cierre(libro, fin_mes, usuario):
     nuevas = D.filas_cierre(D.construir_tablero(leer_tablas(libro, tuple(D.HOJAS_TABLERO)), fin_mes), fin_mes, usuario)
@@ -2599,12 +2625,11 @@ try:
         else:
             fase_analisis = st.selectbox("Filtrar por Fase del plan vigente", ["Todas las fases (Consolidado)"] + df_ro["Fase"].astype(str).tolist(), key="panel_fase_sel")
             df_ro_v = df_ro if fase_analisis == "Todas las fases (Consolidado)" else df_ro[df_ro["Fase"].astype(str) == fase_analisis]
-            meta_tot, venta_tot, costo_tot = df_ro_v["Meta"].sum(), df_ro_v["Venta"].sum(), df_ro_v["Costo_Real"].sum()
+            meta_tot, costo_tot, ro_tot = df_ro_v["Meta"].sum(), df_ro_v["Costo_Real"].sum(), pd.to_numeric(df_ro_v["Margen_Meta"], errors="coerce").sum()
             t_log = leer_tablas(libro, tuple(D.HOJAS_TABLERO + ["Insumos_Proyecto", "Inventario_Stock"]))
             df_stock = D.tabla_stock(t_log, proy_analisis)
             stock_val, criticos = (df_stock["Valorizado"].sum(), int((df_stock["Estado"] != "OK").sum())) if not df_stock.empty else (0.0, 0)
-            ro_tot = venta_tot - costo_tot
-            st.markdown(f'<div class="alm-kpi-grid"><div class="alm-kpi"><div class="alm-kpi-label">Costo Real Aprobado</div><div class="alm-kpi-val">S/ {costo_tot:,.2f}</div><div class="alm-kpi-sub">{f"{costo_tot / meta_tot * 100:.1f}% de la meta" if meta_tot > 0 else "Sin meta cargada"}</div></div><div class="alm-kpi"><div class="alm-kpi-label">Presupuesto Meta</div><div class="alm-kpi-val">S/ {meta_tot:,.2f}</div><div class="alm-kpi-sub">Sin IGV</div></div><div class="alm-kpi"><div class="alm-kpi-label">Resultado Operativo</div><div class="alm-kpi-val">{f"{ro_tot / venta_tot * 100:.1f}%" if venta_tot > 0 else "—"}</div><div class="alm-kpi-sub">{f"S/ {ro_tot:,.2f}" if venta_tot > 0 else "Falta cargar el presupuesto de venta"}</div></div><div class="alm-kpi"><div class="alm-kpi-label">Stock Valorizado</div><div class="alm-kpi-val">S/ {stock_val:,.2f}</div><div class="alm-kpi-sub">{criticos} materiales por revisar</div></div></div>', unsafe_allow_html=True)
+            st.markdown(f'<div class="alm-kpi-grid"><div class="alm-kpi"><div class="alm-kpi-label">Costo Real Aprobado</div><div class="alm-kpi-val">S/ {costo_tot:,.2f}</div><div class="alm-kpi-sub">{f"{costo_tot / meta_tot * 100:.1f}% de la meta" if meta_tot > 0 else "Sin meta cargada"}</div></div><div class="alm-kpi"><div class="alm-kpi-label">Presupuesto Meta</div><div class="alm-kpi-val">S/ {meta_tot:,.2f}</div><div class="alm-kpi-sub">Sin IGV</div></div><div class="alm-kpi"><div class="alm-kpi-label">Margen al término, respecto a la meta</div><div class="alm-kpi-val">{"-" if ro_tot < 0 else ""}S/ {abs(ro_tot):,.2f}</div><div class="alm-kpi-sub">{f"{ro_tot / meta_tot * 100:.1f}% de la meta" if meta_tot > 0 else "Sin meta cargada"}</div></div><div class="alm-kpi"><div class="alm-kpi-label">Stock Valorizado</div><div class="alm-kpi-val">S/ {stock_val:,.2f}</div><div class="alm-kpi-sub">{criticos} materiales por revisar</div></div></div>', unsafe_allow_html=True)
             cg1, cg2 = st.columns(2)
             with cg1: render_barras_svg("🎯 Meta por Fase (S/)", [(str(r["Fase"]), float(r["Meta"])) for _, r in df_ro_v.sort_values("Meta", ascending=False).head(10).iterrows()], color=COLORES["verde"])
             with cg2: render_barras_svg("💸 Costo Real por Fase (S/)", [(str(r["Fase"]), float(r["Costo_Real"])) for _, r in df_ro_v.sort_values("Costo_Real", ascending=False).iterrows() if r["Costo_Real"] > 0], color=COLORES["azul"])
@@ -2613,7 +2638,7 @@ try:
             with cg4:
                 df_cs_p = D.del_proyecto(t_log["CS_Compras"], proy_analisis)
                 render_barras_svg("📌 Requerimientos por Estado", list(df_cs_p["Estado"].astype(str).value_counts().to_dict().items()) if not df_cs_p.empty else [], color=COLORES["ambar"])
-            st.dataframe(df_ro.drop(columns=["Orden"]), use_container_width=True, hide_index=True)
+            st.dataframe(df_ro.drop(columns=["Orden"]).rename(columns={"Costo_Real": "Costo real", "Costo_Proyectado": "Costo proyectado", "Margen_Meta": "Margen respecto a la meta"}), use_container_width=True, hide_index=True)
             df_plan = D.del_proyecto(t_log["Plan_Compras"], proy_analisis)
             if not df_plan.empty:
                 df_plan["_f"] = df_plan["Fecha_Limite"].map(D.a_fecha)
@@ -2943,26 +2968,38 @@ try:
         if not ro: st.warning(f"`{proy_op}` no tiene presupuesto meta cargado.")
         else:
             k, s_ = ro["kpi"], lambda v: "—" if v is None else f"S/ {v:,.0f}"
-            r1, r2, r3, r4 = st.columns(4)
-            r1.metric("Meta vigente", s_(k["meta_vigente"])); r2.metric(f"Costo real aprobado ({k.get('costo_real', 0.0) / k['meta_vigente'] * 100:.1f} % de la meta)", s_(k.get("costo_real", 0.0)))
-            r3.metric("Costo proyectado", s_(k["eac"])); r4.metric("Variación contra la meta", s_(k["meta_vigente"] - k["eac"]), "ahorro" if k["meta_vigente"] >= k["eac"] else "-sobrecosto")
+            mostrar_faltantes(t_ro, proy_op, tb_ro, f_ro, "RO")
             num_ro = lambda df, pct=(): df.style.format({c_: (lambda v, q=c_: "" if pd.isna(v) else (f"{v:,.2f}" if q == "CPI" else (f"{v:.1f}" if q in pct else f"{v:,.0f}"))) for c_ in df.columns if pd.api.types.is_numeric_dtype(df[c_])})
-            st.markdown("#### De dónde viene el costo"); st.dataframe(num_ro(ro["origen"].rename(columns={"Mes_Actual": "Este mes (S/)", "Acumulado": "Acumulado (S/)", "Por_Validar": "Por validar (S/)"})), use_container_width=True, hide_index=True)
+            reg_ = k.get("por_registrar") or 0.0
             if ro["origen"]["Por_Validar"].abs().sum() > 1: st.warning(f"⏳ Hay S/ {ro['origen']['Por_Validar'].sum():,.0f} registrados que todavía no se validan y no están en el resultado.")
+            bajo_ = tb_ro.get("costo_bajo", {}).get(k["nombre"], [])
+            if reg_ > 1: st.info(f"🧾 Hay S/ {reg_:,.0f} de trabajo ejecutado sin ningún costo registrado. Se cuentan a precio meta para no mostrar un ahorro que no existe: cuando registres su costo, el margen se corrige solo.")
+            if bajo_: st.warning(f"🔎 Parte de este margen puede no ser ahorro: en {cuantos(len(bajo_), 'recurso')} el costo registrado no llega ni a la mitad de lo ejecutado (S/ {sum(x[2] for x in bajo_):,.0f} de S/ {sum(x[3] for x in bajo_):,.0f}). Están en la lista de arriba, en «Costo de todo lo ejecutado».")
+            mostrar_vista(libro, proy_op, f_ro, "costos", 1900)
+            if not ro["mensual"].empty:
+                st.markdown("#### Margen mes a mes")
+                df_m, corta_m = ro["mensual"], set(zip(ro["mensual"]["Mes"], ro["mensual"]["Tipo"]))
+                partido = [(m_, "Real") in corta_m and (m_, "Proyectado") in corta_m for m_ in df_m["Mes"]]
+                df_m = df_m.assign(Mes=[mes_corto(m_) + ((f" (al {f_ro.day})" if tp_ == "Real" else " (por hacer)") if pa_ else "") for m_, tp_, pa_ in zip(df_m["Mes"], df_m["Tipo"], partido)])
+                NOMBRES_RO = {"Tipo": "Estado", "Ganado": "Ejecutado a precio meta", "Costo": "Costo", "Por_Registrar": "Costo por registrar", "Margen": "Margen del mes", "Margen_Pct": "Margen (%)", "Margen_Acum": "Margen acumulado", "Venta": "Venta del mes", "Utilidad": "Margen sobre la venta", "Utilidad_Pct": "Sobre la venta (%)", "Utilidad_Acum": "Sobre la venta, acumulado"}
+                rojo = lambda v: "color:#b8322a;font-weight:600" if isinstance(v, (int, float)) and v < -0.5 else ""
+                df_v = df_m.drop(columns=["Por_Registrar"] if reg_ <= 1 else []).rename(columns=NOMBRES_RO)
+                st.dataframe(num_ro(df_v, ("Margen (%)", "Sobre la venta (%)")).map(rojo, subset=[c_ for c_ in ("Margen del mes", "Margen (%)", "Margen acumulado", "Margen sobre la venta", "Sobre la venta (%)", "Sobre la venta, acumulado") if c_ in df_v]), use_container_width=True, hide_index=True, column_config={"Mes": st.column_config.TextColumn("Mes", pinned=True)}, height=min(600, 38 + 35 * len(df_v)))
+                st.caption("El margen del mes es lo ejecutado a precio meta menos lo que costó: positivo es ahorro. Los meses proyectados suponen que lo que falta cuesta lo previsto en la meta.")
+            st.markdown("#### De dónde viene el costo"); st.dataframe(num_ro(ro["origen"].rename(columns={"Mes_Actual": "Este mes (S/)", "Acumulado": "Acumulado (S/)", "Por_Validar": "Por validar (S/)"})), use_container_width=True, hide_index=True)
             df_vm = D.stock_mensual(t_ro, proy_op, f_ro)
             if not df_vm.empty:
                 ult_m = df_vm.iloc[-1]
                 st.info(f"📦 **Gasto previsto en almacén al {f_ro:%d/%m/%Y}: S/ {ult_m['Previsto']:,.0f}.** Es material ya comprado y sin usar: entra al costo real cuando sale a obra. " + (f"Además hay S/ {q_sc:,.0f} entregados a SC que falta descontar en su valorización." if (q_sc := D.descuento_pendiente(t_ro, proy_op, f_ro)) > 1 else ""))
                 with st.expander("Ver el almacén mes a mes"): mostrar_alm(df_vm.assign(Mes=[mes_corto(x) for x in df_vm["Mes"]], Cierre=[f"{x:%d/%m/%Y}" for x in df_vm["Cierre"]]), {**NOMBRES_ALM, "A_Descontar": NOMBRES_ALM["A_Descontar_S"]})
-            st.markdown("#### Por recurso"); st.dataframe(num_ro(ro["resumen"]), use_container_width=True, hide_index=True, height=38 + 35 * len(ro["resumen"]))
+            st.markdown("#### Por recurso"); st.dataframe(num_ro(ro["resumen"].rename(columns={c_: c_.replace("_", " ") for c_ in ro["resumen"].columns})), use_container_width=True, hide_index=True, height=38 + 35 * len(ro["resumen"]))
             notas = ["Variación positiva es ahorro. Las valorizaciones de SC aprobadas en la app entran con su fecha de corte y su valor antes de adelanto y fondo de garantía; las del formato SC no traen fecha y se muestran en el acumulado anterior."]
-            if not k.get("venta"): notas.append("Falta el presupuesto de venta: por eso no hay margen ni resultado pendiente.")
+            if not k.get("venta"): notas.append("Falta la venta de la obra: por eso solo se mide el margen respecto a la meta. La PMO la pone en Flujo de caja, «Venta y plazos».")
+            elif k.get("venta_de") != "Presupuesto de venta": notas.append("La venta es un total repartido igual que la meta: sirve para el margen de la obra, no para comparar el margen entre fases.")
             if ro["traslado"] > 1: notas.append(f"S/ {ro['traslado']:,.0f} de la meta de subcontratos se muestran como mano de obra propia, por la parte que el avance aprobado marca in house.")
             st.caption(" ".join(notas))
-            st.markdown("#### Por fase"); st.dataframe(num_ro(ro["fases"], ("Avance_Pct",)), use_container_width=True, hide_index=True)
-            st.download_button("⬇️ Descargar RO (CSV)", data=(ro["resumen"].to_csv(index=False) + "\n" + ro["fases"].to_csv(index=False) + "\n" + ro["origen"].to_csv(index=False)).encode("utf-8-sig"), file_name=f"RO_{proy_op.replace(' ', '_')}_{f_ro}.csv", mime="text/csv", key="dl_ro")
+            st.download_button("⬇️ Descargar RO (CSV)", data=(ro["mensual"].to_csv(index=False) + "\n" + ro["resumen"].to_csv(index=False) + "\n" + ro["fases"].to_csv(index=False) + "\n" + ro["origen"].to_csv(index=False)).encode("utf-8-sig"), file_name=f"RO_{proy_op.replace(' ', '_')}_{f_ro}.csv", mime="text/csv", key="dl_ro")
             for a in [x for x in tb_ro["avisos"] if x.startswith(k["nombre"] + ":")]: st.caption("⚠️ " + a)
-
     # ---------------- OFICINA TÉCNICA: VALORIZACIONES DE SC ----------------
     elif pagina == "ot_valorizaciones":
         st.markdown("### 💼 Valorizaciones de SC")
@@ -3216,26 +3253,25 @@ try:
         fl, dt = ([x for x in tb_fc["datos"][q] if x["proyecto"] == k.get("proyecto")] for q in ("flujo", "flujo_detalle"))
         fin_f = next((n for n in range(len(fl) - 1, -1, -1) if abs(fl[n]["entra"]) >= 1 or abs(fl[n]["sale"]) >= 1), -1)
         fl = fl[:fin_f + 1]
-        f1_, f2_, f3_ = st.tabs(["📊 Flujo mensual", "💰 Registrar caja", "⚙️ Condiciones"])
+        mostrar_faltantes(t_fc, proy_op, tb_fc, D.hoy(), "Caja")
+        f1_, f3_, f2_ = st.tabs(["📊 Cobros contra gastos", "⚙️ Venta y plazos", "💰 Registrar caja"])
         MES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "set", "oct", "nov", "dic"]
         nm = lambda m_: f"{MES[int(m_[5:7]) - 1]}-{m_[2:4]}"
         with f1_:
             if not fl: st.info("Esta obra no tiene meta ni línea base cargadas: no se puede proyectar su caja.")
             else:
-                c1, c2, c3, c4 = st.columns(4)
-                c1.metric("Entra en total", f"S/ {sum(x['entra'] for x in fl):,.0f}"); c2.metric("Sale en total", f"S/ {sum(x['sale'] for x in fl):,.0f}")
-                c3.metric("Saldo al mes actual", f"S/ {k.get('caja_corte', 0.0):,.0f}"); c4.metric("Mayor necesidad de caja" + (f" ({nm(k['mes_exposicion'])})" if k.get("mes_exposicion") else ""), f"S/ {-k.get('exposicion_max', 0.0) or 0:,.0f}")
-                for a in [x for x in tb_fc["avisos"] if x.startswith(k["nombre"] + ":") and ("flujo" in x or "avance" in x)]: st.warning(a)
-                g1, g2 = st.columns(2)
-                with g1: render_barras_svg("💸 Lo que hay que pagar cada mes (S/)", [(nm(x["mes"]) + ("" if x["tipo"] == "Real" else " · proyectado"), x["sale"]) for x in fl if x["sale"] >= 1], color=COLORES["rojo"], dec=0)
-                with g2: render_barras_svg("🕳️ Dinero que falta acumulado (S/)", [(nm(x["mes"]), -x["saldo"]) for x in fl if x["saldo"] < 0], color=COLORES["ambar"], dec=0)
+                if k.get("venta"): st.markdown(f"Venta de S/ {k['venta']:,.0f} sin IGV, que se cobra **{D.texto_cobro(p_obra)}**. Se cambia en «Venta y plazos».")
+                else: st.warning("Esta obra todavía no tiene venta: por eso solo se ve lo que sale. Ponla en «Venta y plazos», con su plazo de cobro, y aquí se contrasta con el gasto.")
+                for a in [x for x in tb_fc["avisos"] if x.startswith(k["nombre"] + ":") and "flujo de caja" in x]: st.caption("⚠️ " + a)
+                mostrar_vista(libro, proy_op, D.hoy(), "caja", 1500)
                 orden = [c_ for c_ in D.CONCEPTOS_CAJA if any(x["concepto"] == c_ for x in dt)]
                 val = {(x["concepto"], x["mes"]): x["monto"] for x in dt}
                 tabla_f = [{"Concepto": c_, **{nm(x["mes"]): val.get((c_, x["mes"]), 0.0) for x in fl}, "Total": sum(val.get((c_, x["mes"]), 0.0) for x in fl)} for c_ in orden]
                 for etq, q in (("FLUJO DEL MES", "flujo"), ("SALDO ACUMULADO", "saldo")): tabla_f.append({"Concepto": etq, **{nm(x["mes"]): x[q] for x in fl}, "Total": sum(x["flujo"] for x in fl) if q == "flujo" else fl[-1]["saldo"]})
                 df_fl = pd.DataFrame(tabla_f)
+                st.markdown("#### Mes a mes, por concepto (S/)")
                 st.dataframe(df_fl.style.format({c_: lambda v: f"{round(v):,}" for c_ in df_fl.columns if c_ != "Concepto"}), use_container_width=True, hide_index=True, column_config={"Concepto": st.column_config.TextColumn("Concepto", pinned=True)}, height=52 + 35 * len(df_fl))
-                st.caption("Hasta el mes actual se usa la caja registrada o, si no hay, el costo aprobado en su fecha de pago. Después, lo que falta gastar de la meta según la línea base y los plazos de pago. Compras, subcontratos y gastos generales llevan IGV; la planilla no.")
+                st.caption("Hasta el mes actual se usa la caja registrada o, si no hay, el costo aprobado en su fecha de pago. Después, lo que falta gastar de la meta según la línea base y los plazos de pago. El almacén se paga al comprar, no al usar. A los SC se les paga su adelanto al firmar, se les descuenta en cada valorización y el fondo de garantía se les devuelve al final. Compras, subcontratos y gastos generales llevan IGV; la planilla no.")
                 st.download_button("⬇️ Descargar flujo de caja (CSV)", data=df_fl.to_csv(index=False).encode("utf-8-sig"), file_name=f"flujo_caja_{proy_op.replace(' ', '_')}.csv", mime="text/csv", key="dl_fc")
         with f2_:
             tp_c = st.radio("Tipo", ["Sale", "Entra"], horizontal=True, key="fc_tipo", format_func=lambda x: "Pago (sale)" if x == "Sale" else "Ingreso (entra)")
@@ -3255,23 +3291,46 @@ try:
             if df_mc.empty: st.info("Sin movimientos de caja registrados: los meses pasados se estiman con el costo aprobado.")
             else: st.dataframe(tabla_visible(df_mc[::-1].head(100), ["Fecha", "Tipo", "Concepto", "Monto", "Documento", "Comentario", "Registrado_Por"]), use_container_width=True, hide_index=True)
         with f3_:
-            with st.form(f"form_cond_{proy_op}_{n_reg}"):
-                pn, nv = lambda q: D.num(p_obra[q]), {}
-                st.markdown("**Plazos de pago (días)**")
-                a = st.columns(4)
-                nv["DIAS_MAT"], nv["DIAS_SC"], nv["DIAS_GG"], nv["CAJA_INICIAL"] = a[0].number_input("Materiales", 0, 180, int(pn("DIAS_MAT")), 5), a[1].number_input("Subcontratos y equipos", 0, 180, int(pn("DIAS_SC")), 5), a[2].number_input("Gastos generales", 0, 180, int(pn("DIAS_GG")), 5), a[3].number_input("Caja inicial (S/)", value=pn("CAJA_INICIAL"), step=1000.0)
-                st.markdown("**Cobro de la venta** (se usa cuando la obra tenga su presupuesto de venta)")
-                a = st.columns(4)
-                nv["ADELANTO_PCT"], f_adel, nv["TRAMO1_PCT"], nv["TRAMO1_DIAS"] = a[0].number_input("Adelanto (%)", 0.0, 50.0, pn("ADELANTO_PCT"), 1.0), a[1].date_input("Fecha del adelanto", value=D.a_fecha(p_obra["FECHA_ADELANTO"])), a[2].number_input("Primer tramo (%)", 0.0, 100.0, pn("TRAMO1_PCT"), 5.0), a[3].number_input("Primer tramo (días)", 0, 180, int(pn("TRAMO1_DIAS")), 5)
-                a = st.columns(4)
-                nv["TRAMO2_DIAS"], nv["GARANTIA_PCT"], nv["GARANTIA_MESES"], nv["DETRACCION_PCT"] = a[0].number_input("Segundo tramo (días)", 0, 180, int(pn("TRAMO2_DIAS")), 5), a[1].number_input("Fondo de garantía (%)", 0.0, 20.0, pn("GARANTIA_PCT"), 1.0), a[2].number_input("Meses para devolverlo", 0, 24, int(pn("GARANTIA_MESES")), 1), a[3].number_input("Detracción (%)", 0.0, 15.0, pn("DETRACCION_PCT"), 1.0)
-                a = st.columns(4)
-                nv["FACTORING"], nv["FACTORING_COSTO"] = "SÍ" if a[0].checkbox("Cobrar con factoring", value=D.es_si(p_obra["FACTORING"])) else "NO", a[1].number_input("Factoring (% al mes)", 0.0, 10.0, pn("FACTORING_COSTO"), 0.1)
-                nv["GARANTIA_FIANZA"], nv["FIEL_PCT"] = "SÍ" if a[2].checkbox("Fondo de garantía con carta fianza", value=D.es_si(p_obra["GARANTIA_FIANZA"])) else "NO", a[3].number_input("Carta de fiel cumplimiento (%)", 0.0, 30.0, pn("FIEL_PCT"), 1.0)
-                if st.form_submit_button("Guardar condiciones"):
-                    guardar_parametros(libro, proy_op, {**nv, "FECHA_ADELANTO": str(f_adel) if f_adel else ""}, usuario_reg)
-                    terminar("✅ Condiciones del flujo de caja guardadas.")
-
+            pn, nv, kk = lambda q: D.num(p_obra[q]), {}, lambda q: f"cj_{q}_{proy_op}_{n_reg}"
+            venta_v, _, _, venta_de = D.venta_obra(t_fc, proy_op); meta_v = D.num(k.get("meta_original"))
+            st.markdown("#### 1. Cuánto es la venta")
+            if not meta_v: st.info("Primero carga el presupuesto meta de esta obra.")
+            elif venta_de == "Presupuesto de venta": st.success(f"S/ {venta_v:,.2f} sin IGV. Sale del presupuesto de venta por subfase que cargaste; aquí no se cambia.")
+            else:
+                a = st.columns([1.5, 1.2, 1.2, 1.2])
+                como = a[0].radio("Cómo la defines", ["Monto", "Margen esperado"], index=1 if venta_de == "Margen esperado" else 0, key=kk("como"), help="Sirve mientras no haya presupuesto de venta por subfase. Cuando lo cargues, ese manda.")
+                if como == "Monto": nv["VENTA_TOTAL"], nv["VENTA_MARGEN_PCT"] = a[1].number_input("Venta sin IGV (S/)", min_value=0.0, value=pn("VENTA_TOTAL"), step=10000.0, key=kk("vt")), ""
+                else: nv["VENTA_TOTAL"], nv["VENTA_MARGEN_PCT"] = "", a[1].number_input("Margen esperado (% de la venta)", 0.0, 80.0, pn("VENTA_MARGEN_PCT"), 1.0, key=kk("vm"))
+                v_n = nv["VENTA_TOTAL"] or (meta_v / (1 - nv["VENTA_MARGEN_PCT"] / 100) if nv["VENTA_MARGEN_PCT"] else 0.0)
+                a[2].metric("Venta sin IGV", f"S/ {v_n:,.0f}" if v_n else "—"); a[3].metric("Margen contra la meta", f"{(v_n - meta_v) / v_n * 100:.1f} %" if v_n else "—", f"S/ {v_n - meta_v:,.0f}" if v_n else None, delta_color="normal")
+                if v_n and v_n < meta_v: st.warning(f"Esa venta es menor que la meta (S/ {meta_v:,.0f}): la obra saldría con pérdida.")
+            st.markdown("#### 2. A qué plazo se cobra")
+            formas = ["Todo en un plazo", "En dos partes", "Con factoring"]
+            fo = st.radio("Forma de cobro de cada valorización mensual", formas, index=2 if D.es_si(p_obra["FACTORING"]) else (1 if 0 < pn("TRAMO1_PCT") < 100 else 0), horizontal=True, key=kk("forma"))
+            nv["FACTORING"], a = "SÍ" if fo == formas[2] else "NO", st.columns(4)
+            if fo == formas[1]:
+                nv["TRAMO1_PCT"] = a[0].number_input("Primera parte (%)", 1.0, 99.0, pn("TRAMO1_PCT") if 0 < pn("TRAMO1_PCT") < 100 else 50.0, 5.0, key=kk("t1p"))
+                nv["TRAMO1_DIAS"], nv["TRAMO2_DIAS"] = a[1].number_input("Se cobra a (días)", 0, 180, int(pn("TRAMO1_DIAS")), 5, key=kk("t1d")), a[2].number_input("El resto, a (días)", 0, 180, int(pn("TRAMO2_DIAS")), 5, key=kk("t2d"))
+            else:
+                nv["TRAMO1_PCT"] = 100
+                nv["TRAMO1_DIAS"] = a[0].number_input("Se cobra a (días)" if fo == formas[0] else "Plazo que asume el factoring (días)", 0, 180, int(pn("TRAMO1_DIAS")), 5, key=kk("t1d"), help="Días desde el fin de mes de la valorización hasta que el dinero entra. 0 es al contado.")
+                if fo == formas[2]: nv["FACTORING_COSTO"] = a[1].number_input("Costo del factoring (% al mes)", 0.0, 10.0, pn("FACTORING_COSTO"), 0.1, key=kk("fac"))
+            a = st.columns(4)
+            nv["ADELANTO_PCT"], f_adel = a[0].number_input("Adelanto (% de la venta)", 0.0, 50.0, pn("ADELANTO_PCT"), 1.0, key=kk("ad")), a[1].date_input("Fecha del adelanto", value=D.a_fecha(p_obra["FECHA_ADELANTO"]), key=kk("fad"), help="Vacío: al inicio de la obra.")
+            st.caption(f"Cada valorización mensual se cobra **{D.texto_cobro({**p_obra, **nv})}**" + (f", después de descontar el adelanto de {nv['ADELANTO_PCT']:g} %." if nv["ADELANTO_PCT"] else ". Sin adelanto."))
+            st.markdown("#### 3. A qué plazo se paga")
+            a = st.columns(4)
+            nv["DIAS_MAT"], nv["DIAS_SC"], nv["DIAS_GG"], nv["CAJA_INICIAL"] = a[0].number_input("Materiales (días)", 0, 180, int(pn("DIAS_MAT")), 5, key=kk("dm")), a[1].number_input("Subcontratos y equipos (días)", 0, 180, int(pn("DIAS_SC")), 5, key=kk("ds")), a[2].number_input("Gastos generales (días)", 0, 180, int(pn("DIAS_GG")), 5, key=kk("dg")), a[3].number_input("Caja inicial (S/)", value=pn("CAJA_INICIAL"), step=1000.0, key=kk("ci"))
+            st.caption("La planilla se paga el mismo mes. El adelanto y el fondo de garantía de cada SC salen de su contrato.")
+            with st.expander(f"Garantía {pn('GARANTIA_PCT'):g} %, detracción {pn('DETRACCION_PCT'):g} % y carta de fiel cumplimiento {pn('FIEL_PCT'):g} %"):
+                st.caption("Son los valores del formato FC-001. Si en esta obra no aplican, ponlos en 0.")
+                a = st.columns(3)
+                nv["GARANTIA_PCT"], nv["GARANTIA_MESES"], nv["DETRACCION_PCT"] = a[0].number_input("Fondo de garantía que nos retienen (%)", 0.0, 20.0, pn("GARANTIA_PCT"), 1.0, key=kk("gp")), a[1].number_input("Meses para devolver los fondos", 0, 24, int(pn("GARANTIA_MESES")), 1, key=kk("gm"), help="Vale para el fondo que nos retienen y para el que les retenemos a los SC."), a[2].number_input("Detracción (%)", 0.0, 15.0, pn("DETRACCION_PCT"), 1.0, key=kk("det"))
+                a = st.columns(3)
+                nv["FIEL_PCT"], nv["GARANTIA_FIANZA"] = a[0].number_input("Carta de fiel cumplimiento (%)", 0.0, 30.0, pn("FIEL_PCT"), 1.0, key=kk("fie")), "SÍ" if a[1].checkbox("Cambiar el fondo de garantía por carta fianza", value=D.es_si(p_obra["GARANTIA_FIANZA"]), key=kk("gf")) else "NO"
+            if st.button("Guardar venta y plazos", type="primary", key="btn_venta_plazos"):
+                guardar_parametros(libro, proy_op, {**nv, "FECHA_ADELANTO": str(f_adel) if f_adel else ""}, usuario_reg)
+                terminar("✅ Venta y plazos guardados. La caja y el RO ya los usan.")
     # ---------------- LOGÍSTICA: REPORTES ----------------
     elif pagina == "log_reportes":
         st.markdown("### 📑 Reportes y Exportación (CSV / Excel)")

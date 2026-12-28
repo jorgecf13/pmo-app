@@ -3,6 +3,7 @@
 import io, json, math, re, unicodedata
 from calendar import monthrange
 from datetime import date, datetime, timedelta, timezone
+from functools import lru_cache
 
 import pandas as pd
 
@@ -80,9 +81,10 @@ def ahora():
 
 def hoy(): return ahora().date()
 
-def norm(txt):
-    s = unicodedata.normalize("NFKD", str(txt if txt is not None else "").strip().lower())
-    return s.encode("ascii", "ignore").decode("ascii").replace(" ", "_").replace("-", "_")
+@lru_cache(maxsize=50000)
+def _norm(s): return unicodedata.normalize("NFKD", s.strip().lower()).encode("ascii", "ignore").decode("ascii").replace(" ", "_").replace("-", "_")
+
+def norm(txt): return _norm(str(txt if txt is not None else ""))
 
 def num(v, defecto=0.0):
     if v is None: return defecto
@@ -97,7 +99,10 @@ def a_fecha(v):
     if isinstance(v, datetime): return v.date()
     if isinstance(v, date): return v
     if isinstance(v, (int, float)): return (date(1899, 12, 30) + timedelta(days=int(v))) if v > 1 else None
-    t = str(v).strip()
+    return _fecha_texto(str(v).strip())
+
+@lru_cache(maxsize=50000)
+def _fecha_texto(t):
     for largo, f in ((10, "%Y-%m-%d"), (10, "%d/%m/%Y"), (10, "%d-%m-%Y")):
         try: return datetime.strptime(t[:largo], f).date()
         except ValueError: pass
@@ -798,6 +803,7 @@ DIAS_SEMANA = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"]
 PARAM_DEFECTO = {
     "JORNADA_LV": 8.5, "JORNADA_SAB": 5.5, "COSTO_HH_OPERARIO": 28.0, "COSTO_HH_OFICIAL": 22.0, "COSTO_HH_PEON": 19.6,
     "IGV_PCT": 18.0, "CAJA_INICIAL": 0.0, "DIAS_MAT": 30, "DIAS_SC": 30, "DIAS_GG": 15,
+    "VENTA_TOTAL": 0.0, "VENTA_MARGEN_PCT": 0.0,
     "ADELANTO_PCT": 0.0, "FECHA_ADELANTO": "", "TRAMO1_PCT": 100.0, "TRAMO1_DIAS": 30, "TRAMO2_DIAS": 60, "FACTORING": "NO", "FACTORING_COSTO": 1.5,
     "GARANTIA_PCT": 5.0, "GARANTIA_FIANZA": "NO", "GARANTIA_MESES": 3, "DETRACCION_PCT": 4.0, "FIEL_PCT": 10.0, "FIANZA_COMISION": 3.5, "FIANZA_ENCAJE": 5.0,
 }
@@ -1780,20 +1786,28 @@ def flujo_motor(venta, egresos, igv_compras, c):
     out["Cartas fianza"], out["IGV a SUNAT"] = fianzas, sunat
     return out, cuenta
 
-def flujo_obra(t, nombre, corte, part, g_meta, tipo_fase, costos, av_de, avance_item, avance, venta, venta_mes, ficha):
-    """Flujo de caja mensual de una obra: lo gastado hasta el corte y lo que falta gastar según la línea base, cada uno en su mes de pago.
-    Devuelve (meses, {concepto: montos}, real hasta, avisos)."""
-    p, avisos = parametros(t, nombre), []
+def venta_obra(t, proyecto, meta=None):
+    """Venta de la obra sin IGV. Manda el presupuesto de venta por subfase; mientras no exista, vale el monto o el margen esperado que la PMO pone en la configuración de la caja, repartido como la meta.
+    Devuelve (venta vigente, venta aprobada por cambios, {fase: venta}, de dónde sale)."""
+    meta = del_proyecto(t.get("Meta_Subfase"), proyecto) if meta is None else meta
+    if meta.empty: return 0.0, 0.0, {}, ""
+    v, ap, de = cnum(meta, "Venta"), cnum(meta, "Venta_Aprobada"), "Presupuesto de venta"
+    if v.sum() <= 0:
+        p, costo = parametros(t, proyecto), sum(cnum(meta, f"Meta_{k}") for k, _ in RECURSOS)
+        tot, pct = float(costo.sum()), num(p["VENTA_MARGEN_PCT"]) / 100
+        base, de = (num(p["VENTA_TOTAL"]), "Monto de venta") if num(p["VENTA_TOTAL"]) > 0 else (tot / (1 - pct) if 0 < pct < 1 else 0.0, "Margen esperado")
+        if base <= 0 or tot <= 0: return 0.0, 0.0, {}, ""
+        v = costo * base / tot
+    return float(v.sum() + ap.sum()), float(ap.sum()), (v + ap).groupby(meta["Fase"].astype(str)).sum().to_dict(), de
+
+def calendario_obra(part, ficha, corte, sin_datos, avance_item):
+    """Fechas de la obra y peso de cada mes en lo que falta producir de cada fase, según las fechas de sus partidas. Lo atrasado se recupera en los dos meses siguientes al corte."""
     ini, fin = ([a_fecha(x) for x in columna(part, c)] if not part.empty else [] for c in ("Inicio_LB", "Fin_LB"))
     ini, fin = min([x for x in ini if x], default=None) or a_fecha(ficha.get("inicio")), max([x for x in fin if x], default=None) or a_fecha(ficha.get("fin"))
-    if not ini or not fin: return [], {}, None, [f"{nombre}: sin fechas de línea base no se puede proyectar el flujo de caja."]
-    sin_datos = avance is None and not costos
-    if sin_datos: avisos.append(f"{nombre}: todavía no hay avance ni costos aprobados; su flujo de caja es el de la línea base.")
+    if not ini or not fin: return None
     desde = ini if sin_datos else max(ini, corte + timedelta(days=1))
     hasta = max(fin, desde + timedelta(days=59)) if fin < desde else fin
-
-    # Producción que falta, por fase y mes, según las fechas de cada partida. Lo atrasado se recupera en los dos meses siguientes al corte.
-    pesos, igv = {}, num(p["IGV_PCT"]) / 100
+    pesos = {}
     if not part.empty:
         for i, f, tot, a, b in zip(part["Item"].astype(str).str.strip(), part["Fase"].astype(str), cnum(part, "Total_Meta"), part["Inicio_LB"].map(a_fecha), part["Fin_LB"].map(a_fecha)):
             falta = tot * (1 - (0.0 if sin_datos else min(1.0, avance_item.get(i, 0.0))))
@@ -1802,45 +1816,85 @@ def flujo_obra(t, nombre, corte, part, g_meta, tipo_fase, costos, av_de, avance_
             a, b = (a, b) if sin_datos else ((desde, desde + timedelta(days=59)) if b < desde else (max(a, desde), b))
             w = pesos.setdefault(f, {})
             for m, x in reparto_meses(a, max(a, b)).items(): w[m] = w.get(m, 0.0) + falta * x
-    grupo = lambda f, k: ("Gastos generales" if k != "MO" else "Planilla de staff") if str(tipo_fase.get(f, "CD")).upper() == "CI" else {"MO": "Planilla de obreros", "MAT": "Materiales"}.get(k, "Subcontratos y equipos")
-    dev, gastado = {k: {} for k in CAJA_SALE[:5]}, {}
-    for f, k, v, x, *_ in costos:
-        if x and x > corte: continue
-        g, m = grupo(f, k), _im(x or corte); dev[g][m] = dev[g].get(m, 0.0) + v; gastado[(f, k)] = gastado.get((f, k), 0.0) + v
-    lineal = reparto_meses(desde, hasta)
-    for (f, k), meta in g_meta.items():
-        a = None if sin_datos else av_de(f)
-        falta = meta if sin_datos else (meta * (1 - min(1.0, a)) if a is not None else max(0.0, meta - gastado.get((f, k), 0.0)))
-        if falta <= 0.005: continue
-        w = lineal if str(tipo_fase.get(f, "CD")).upper() == "CI" or not pesos.get(f) else pesos[f]
-        s, g = sum(w.values()), grupo(f, k)
-        for m, x in w.items(): dev[g][m] = dev[g].get(m, 0.0) + falta * x / s
+    return {"ini": ini, "fin": fin, "desde": desde, "hasta": hasta, "pesos": pesos, "lineal": reparto_meses(desde, hasta)}
 
-    dias = {"Planilla de staff": 0, "Planilla de obreros": 0, "Materiales": num(p["DIAS_MAT"]), "Subcontratos y equipos": num(p["DIAS_SC"]), "Gastos generales": num(p["DIAS_GG"])}
-    cola = max([math.ceil(x / 30) for x in dias.values()] + ([math.ceil(max(num(p["TRAMO1_DIAS"]), num(p["TRAMO2_DIAS"])) / 30), int(num(p["GARANTIA_MESES"]))] if venta > 0 else [0]))
+def por_gastar(cal, tipo_fase, g_meta, costo, eac, av_de):
+    """Lo que falta gastar de cada (fase, recurso) hasta llegar a su costo proyectado, repartido en los meses que quedan, y aparte lo ya ejecutado que no tiene ningún costo registrado.
+    Devuelve ({(fase, recurso): {mes: S/}}, {(fase, recurso): S/ por registrar})."""
+    falta, sin_reg = {}, {}
+    for q, e in eac.items():
+        f, resto, a = q[0], e - costo.get(q, 0.0), av_de(q[0]) or 0.0
+        if resto <= 0.005: continue
+        if abs(costo.get(q, 0.0)) < 0.005 and a > 0:
+            sin_reg[q] = min(resto, g_meta.get(q, 0.0) * min(1.0, a)); resto -= sin_reg[q]
+        w = cal["lineal"] if str(tipo_fase.get(f, "CD")).upper() == "CI" or not cal["pesos"].get(f) else cal["pesos"][f]
+        s = sum(w.values())
+        if resto > 0.005: falta[q] = {m: resto * x / s for m, x in w.items()}
+    return falta, sin_reg
+
+def pagos_obra(t, nombre, corte, cal, mes_previo, tipo_fase, costos, falta, sin_reg):
+    """Lo que hay que pagar por concepto y por mes en que se devenga, sin IGV. Parte del costo del RO y lo corrige con lo que solo cambia la fecha de pago: el almacén se paga al comprar, no al usar; y a los SC se les adelanta al firmar, se les descuenta en cada valorización y el fondo se les devuelve al final."""
+    grupo = lambda f, k: ("Gastos generales" if k != "MO" else "Planilla de staff") if str(tipo_fase.get(f, "CD")).upper() == "CI" else {"MO": "Planilla de obreros", "MAT": "Materiales"}.get(k, "Subcontratos y equipos")
+    dev, fut, MAT, SC = {k: {} for k in CAJA_SALE[:5]}, {k: {} for k in CAJA_SALE[:5]}, "Materiales", "Subcontratos y equipos"
+    def suma(d, m, v):
+        if v: d[m] = d.get(m, 0.0) + v
+    for f, k, v, x, *_ in costos:
+        if not x or x <= corte: suma(dev[grupo(f, k)], _im(x) if x else mes_previo, v)
+    for (f, k), w in falta.items():
+        for m, x in w.items(): suma(fut[grupo(f, k)], m, x)
+    for (f, k), v in sin_reg.items(): suma(fut[grupo(f, k)], _im(cal["desde"]), v)
+    def rebajar(g, monto):  # baja lo que falta pagar de un concepto, sin pasar de lo que queda
+        tot = sum(fut[g].values()); r = min(max(0.0, monto), tot)
+        if r > 0: fut[g] = {m: x * (1 - r / tot) for m, x in fut[g].items()}
+        return r
+    alm = stock_mensual(t, nombre, corte)
+    if not alm.empty:
+        for r in alm.to_dict(orient="records"): suma(dev[MAT], _im(r["Mes"]), r["Ingresos"] - r["Consumido"])
+        rebajar(MAT, alm.iloc[-1]["Previsto"])
+    adelanto, fondo, rebaja, devolver, sin_fecha = {}, {}, descuento_pendiente(t, nombre, corte) if por_descontar(t, nombre) else 0.0, 0.0, 0
+    aprob = [v for v in valorizaciones(t, nombre) if v["_Estado"].lower() in APROBADOS and v["Corte"] and v["Corte"] <= corte]
+    for k, c in contratos_sc(t, nombre).items():
+        if not c["En_App"]: continue
+        suyas, am, fo = [v for v in aprob if norm(v.get("Contrato")) == k], min(c["Previo"], c["Monto"]) * c["Adelanto_Pct"] / 100, c["Previo"] * c["Fondo_Pct"] / 100
+        if c["Adelanto"] > 0:
+            suma(adelanto, _im(c["Fecha_Contrato"] or cal["ini"]), c["Adelanto"]); sin_fecha += not c["Fecha_Contrato"]
+        suma(dev[SC], mes_previo, -am); suma(fondo, mes_previo, fo)
+        for v in suyas: suma(dev[SC], _im(v["Corte"]), -v["Amortizacion"] - v["Materiales"]); suma(fondo, _im(v["Corte"]), v["Fondo"])
+        ret = fo + sum(v["Fondo"] for v in suyas); por_ret = max(0.0, c["Saldo"]) * c["Fondo_Pct"] / 100 if fut[SC] else 0.0
+        rebaja += max(0.0, c["Adelanto"] - am - sum(v["Amortizacion"] for v in suyas)); devolver += ret + por_ret
+        for m, x in fut[SC].items(): suma(fondo, m, por_ret * x / sum(fut[SC].values()))
+    rebajar(SC, rebaja)
+    for g in dev:
+        for m, x in fut[g].items(): suma(dev[g], m, x)
+    return {"dev": dev, "adelanto": adelanto, "fondo": fondo, "devolver": devolver, "sin_fecha": sin_fecha}
+
+def flujo_obra(t, nombre, corte, cal, pagos, sin_datos, venta, venta_mes, cambios=None):
+    """Flujo de caja mensual de una obra: cada pago y cada cobro en su mes, según los plazos configurados. «cambios» prueba otras condiciones sin guardarlas.
+    Devuelve (meses, {concepto: montos}, real hasta, avisos)."""
+    p, avisos, dev, SC = {**parametros(t, nombre), **(cambios or {})}, [], pagos["dev"], "Subcontratos y equipos"
+    if sin_datos: avisos.append(f"{nombre}: todavía no hay avance ni costos aprobados; su flujo de caja es el de la línea base.")
+    if pagos["sin_fecha"]: avisos.append(f"{nombre}: {pagos['sin_fecha']} contratos de SC con adelanto no tienen fecha de firma; en el flujo de caja su adelanto va al inicio de la obra.")
+    ini, hasta, igv = cal["ini"], cal["hasta"], num(p["IGV_PCT"]) / 100
+    dias = {"Planilla de staff": 0, "Planilla de obreros": 0, "Materiales": num(p["DIAS_MAT"]), SC: num(p["DIAS_SC"]), "Gastos generales": num(p["DIAS_GG"])}
+    cola = max([math.ceil(x / 30) for x in dias.values()] + ([math.ceil(max(num(p["TRAMO1_DIAS"]), num(p["TRAMO2_DIAS"])) / 30)] if venta > 0 else []) + ([int(num(p["GARANTIA_MESES"]))] if venta > 0 or pagos["devolver"] > 0 else []))
+    f_ad, pc = a_fecha(p["FECHA_ADELANTO"]) or ini, lambda k: num(p[k]) / 100
     mv = solo_aprobados(del_proyecto(t.get("Flujo_Movimientos"), nombre))
     movs = [] if mv.empty else [(_im(f), tp, str(c).strip(), m) for f, tp, c, m in zip(columna(mv, "Fecha").map(a_fecha), columna(mv, "Tipo").map(norm), columna(mv, "Concepto"), cnum(mv, "Monto")) if f and m]
-    usados = [m for d in dev.values() for m in d] + [m for m, *_ in movs]
+    usados = [m for d in (*dev.values(), pagos["adelanto"], venta_mes) for m in d] + [m for m, *_ in movs] + ([_im(f_ad)] if venta > 0 and pc("ADELANTO_PCT") > 0 else [])
     i0, i1, ic = min(usados + [_im(ini)] + ([] if sin_datos else [_im(corte)])), max(usados + [_im(hasta)]) + cola, _im(corte)
     n = i1 - i0 + 1
     lista = lambda d: [d.get(i0 + j, 0.0) for j in range(n)]
     egresos = {k: desplazar([x * (1 + igv if k in CAJA_SALE[2:5] else 1) for x in lista(d)], dias[k]) for k, d in dev.items()}
-    compras = [sum(dev[k].get(i0 + j, 0.0) for k in CAJA_SALE[2:5]) * igv for j in range(n)]
-    v_mes = [0.0] * n
-    if venta > 0:
-        for m, x in venta_mes.items(): v_mes[max(0, m - i0)] += x
-        tot_w = sum(sum(w.values()) for w in pesos.values())
-        falta_v = venta - sum(venta_mes.values())
-        for w in pesos.values():
-            for m, x in w.items(): v_mes[m - i0] += falta_v * x / tot_w
-    else: avisos.append(f"{nombre}: sin presupuesto de venta, el flujo muestra solo lo que hay que pagar y los aportes registrados.")
-    f_ad, pc = a_fecha(p["FECHA_ADELANTO"]) or ini, lambda k: num(p[k]) / 100
+    fin_g = min(n - 1, _im(hasta) + int(num(p["GARANTIA_MESES"])) - i0)
+    egresos[SC] = [a + b * (1 + igv) - c + (pagos["devolver"] if j == fin_g else 0.0) for j, (a, b, c) in enumerate(zip(egresos[SC], lista(pagos["adelanto"]), desplazar(lista(pagos["fondo"]), dias[SC])))]
+    compras = [(sum(dev[k].get(i0 + j, 0.0) for k in CAJA_SALE[2:5]) + pagos["adelanto"].get(i0 + j, 0.0)) * igv for j in range(n)]
+    if venta <= 0: avisos.append(f"{nombre}: sin venta configurada, el flujo muestra solo lo que hay que pagar y los aportes registrados.")
     c = {"igv": igv, "contrato": venta, "adelanto": pc("ADELANTO_PCT"), "m_adelanto": _im(f_ad) - i0, "tramo1": pc("TRAMO1_PCT"), "dias1": num(p["TRAMO1_DIAS"]), "dias2": num(p["TRAMO2_DIAS"]), "factoring": es_si(p["FACTORING"]), "factoring_costo": pc("FACTORING_COSTO"),
-         "garantia": pc("GARANTIA_PCT"), "fianza_garantia": es_si(p["GARANTIA_FIANZA"]), "m_devolucion": _im(fin) + int(num(p["GARANTIA_MESES"])) - i0, "detraccion": pc("DETRACCION_PCT"), "comision": pc("FIANZA_COMISION"), "encaje": pc("FIANZA_ENCAJE"), "cartas": []}
+         "garantia": pc("GARANTIA_PCT"), "fianza_garantia": es_si(p["GARANTIA_FIANZA"]), "m_devolucion": fin_g, "detraccion": pc("DETRACCION_PCT"), "comision": pc("FIANZA_COMISION"), "encaje": pc("FIANZA_ENCAJE"), "cartas": []}
     if venta > 0:
         bruto = venta * (1 + igv)
-        c["cartas"] = [(bruto * c["adelanto"], c["m_adelanto"], _im(fin) - i0), (bruto * pc("FIEL_PCT"), _im(ini) - i0, _im(fin) + 1 - i0), (bruto * c["garantia"] if c["fianza_garantia"] else 0.0, _im(ini) - i0, c["m_devolucion"])]
-    conc, _ = flujo_motor(v_mes, egresos, compras, c)
+        c["cartas"] = [(bruto * c["adelanto"], c["m_adelanto"], _im(hasta) - i0), (bruto * pc("FIEL_PCT"), _im(ini) - i0, _im(hasta) + 1 - i0), (bruto * c["garantia"] if c["fianza_garantia"] else 0.0, _im(ini) - i0, c["m_devolucion"])]
+    conc, _ = flujo_motor(lista(venta_mes) if venta > 0 else [0.0] * n, egresos, compras, c)
 
     # La caja registrada manda sobre lo estimado; lo que falte pagar de ese concepto pasa al mes siguiente al corte.
     real = {}
@@ -1857,6 +1911,64 @@ def flujo_obra(t, nombre, corte, part, g_meta, tipo_fase, costos, av_de, avance_
         if 0 <= hasta_c < n and (debe < 0 if k in CAJA_SALE else debe > 0): conc[k][hasta_c] += debe
     return [i0 + j for j in range(n)], conc, (None if sin_datos and not movs else ic), avisos
 
+PLAZOS_COBRO = (15, 30, 45, 60, 90)
+
+def resumen_caja(caja):
+    """Lo que se compara entre plazos: cuánto dinero falta como máximo, cuándo y cuántos meses pasa la obra en rojo."""
+    fin = max((j for j, x in enumerate(caja) if abs(x["entra"]) >= 1 or abs(x["sale"]) >= 1), default=-1)
+    x = caja[:fin + 1]; peor = min(x, key=lambda q: q["saldo"], default=None)
+    return {"exposicion": min(0.0, peor["saldo"]) if peor else 0.0, "mes_exposicion": peor["mes"] if peor and peor["saldo"] < 0 else None, "meses_rojo": sum(q["saldo"] < -1 for q in x), "saldo_final": x[-1]["saldo"] if x else 0.0}
+
+def texto_cobro(p):
+    """El plazo de cobro en una frase, como se lee en la configuración."""
+    a, d1, d2 = num(p["TRAMO1_PCT"]), int(num(p["TRAMO1_DIAS"])), int(num(p["TRAMO2_DIAS"]))
+    dd = lambda n: "al contado" if n == 0 else f"a {n} días"
+    if es_si(p["FACTORING"]): return "con factoring, el mismo mes"
+    return dd(d1) if a >= 100 or d1 == d2 else (dd(d2) if a <= 0 else f"{a:g} % {dd(d1)} y {100 - a:g} % {dd(d2)}")
+
+def margen_mensual(corte, mes_previo, g_meta, venta_f, costos, tipo_fase, gan_mes, tot_fase, total_part, avance, falta):
+    """El RO mes a mes. Compara lo ejecutado a precio meta con lo que costó; la diferencia es el margen respecto a la meta. Con venta, también el margen sobre la venta.
+    Dos ajustes evitan ganancias o pérdidas falsas: lo ejecutado sin ningún costo registrado se carga a precio meta («por registrar») y lo gastado en una fase sin avance aprobado se reconoce hasta su meta. Así el acumulado siempre es igual a meta menos costo proyectado.
+    Devuelve {mes: {ganado, costo, por_registrar, venta, venta_avance, tipo}}: lo real hasta el corte y después lo que falta."""
+    out, meta_f, gen = {}, {}, {}
+    for (f, _), v in g_meta.items(): meta_f[f] = meta_f.get(f, 0.0) + max(0.0, v)
+    for (f, m), g in gan_mes.items(): gen[m] = gen.get(m, 0.0) + g / total_part
+    def suma(m, f, tipo, ganado=0.0, costo=0.0, reg=0.0, con_avance=True):
+        x = out.setdefault((m, tipo), {"ganado": 0.0, "costo": 0.0, "por_registrar": 0.0, "venta": 0.0, "venta_avance": 0.0})
+        v = ganado * venta_f.get(f, 0.0) / meta_f[f] if meta_f.get(f) else 0.0
+        x["ganado"] += ganado; x["costo"] += costo; x["por_registrar"] += reg; x["venta"] += v; x["venta_avance"] += v if con_avance else 0.0
+    def fraccion(f):
+        if tot_fase.get(f, 0) > 0 and avance is not None: return {m: g / tot_fase[f] for (q, m), g in gan_mes.items() if q == f}
+        return gen if avance is not None and str(tipo_fase.get(f, "")).upper() == "CI" else {}
+    cos = {}
+    for f, r, v, x, *_ in costos:
+        if x and x > corte: continue
+        f = f if f in tipo_fase else (f or "Sin fase"); d = cos.setdefault((f, r), {}); m = _im(x) if x else mes_previo; d[m] = d.get(m, 0.0) + v
+    for q in set(g_meta) | set(cos):
+        f, m0, d, fr = q[0], max(0.0, g_meta.get(q, 0.0)), cos.get(q, {}), fraccion(q[0])
+        if abs(sum(d.values())) < 0.005:
+            for m, x in fr.items(): suma(m, f, "Real", ganado=m0 * x, reg=m0 * x)
+            continue
+        for m, v in d.items(): suma(m, f, "Real", costo=v)
+        if sum(fr.values()) > 0:
+            for m, x in fr.items(): suma(m, f, "Real", ganado=m0 * x)
+        else:
+            usado = ac = 0.0
+            for m in sorted(d): ac += d[m]; g = min(m0, max(0.0, ac)) - usado; usado += g; suma(m, f, "Real", ganado=g, con_avance=False)
+    for (f, _), w in falta.items():
+        for m, x in w.items(): suma(m, f, "Proyectado", ganado=x, costo=x)
+    return out
+
+def tabla_margen(serie, cpi=None):
+    """La serie del RO en filas por mes con sus acumulados. Si el mes del corte tiene parte real y parte por hacer, salen dos filas. «tend_ac» es el margen si lo que falta se gasta con el mismo rendimiento que hasta hoy."""
+    filas, ac = [], dict.fromkeys(("ganado", "costo", "venta", "margen"), 0.0); tend = 0.0
+    for (m, tipo) in sorted(serie, key=lambda q: (q[1] != "Real", q[0])):
+        x = serie[(m, tipo)]; costo = x["costo"] + x["por_registrar"]; mg = x["ganado"] - costo
+        for c, v in (("ganado", x["ganado"]), ("costo", costo), ("venta", x["venta"]), ("margen", mg)): ac[c] += v
+        tend += mg if tipo == "Real" else (x["ganado"] - costo / cpi if cpi else 0.0)
+        filas.append({"mes": _fin_mes(m).isoformat(), "tipo": tipo, "ganado": round(x["ganado"], 2), "costo": round(costo, 2), "por_registrar": round(x["por_registrar"], 2), "margen": round(mg, 2), "venta": round(x["venta"], 2), "utilidad": round(x["venta"] - costo, 2),
+                      "ganado_ac": round(ac["ganado"], 2), "costo_ac": round(ac["costo"], 2), "margen_ac": round(ac["margen"], 2), "venta_ac": round(ac["venta"], 2), "utilidad_ac": round(ac["venta"] - ac["costo"], 2), "tend_ac": round(tend, 2) if cpi else None})
+    return filas
 def tabla_flujo(meses, conc, real_hasta, caja_inicial=0.0):
     filas, saldo = [], caja_inicial
     for j, m in enumerate(meses):
@@ -1900,7 +2012,67 @@ def resultado_operativo(t, proyecto, tablero, corte):
     for f, r, v, x, de in costos_detalle(tp, proyecto, fase_sub):
         if not x or x <= corte: total2[de] = total2.get(de, 0.0) + v
     origen = pd.DataFrame([{"Origen": o, "Mes_Actual": round(fte.get(o, [0, 0])[1], 2), "Acumulado": round(fte.get(o, [0, 0])[0], 2), "Por_Validar": round(total2.get(o, 0.0) - fte.get(o, [0, 0])[0], 2)} for o in FUENTES])
-    return {"resumen": df, "fases": fases, "origen": origen, "kpi": k, "traslado": sum(traslado_casa(t, proyecto).values())}
+    mensual = pd.DataFrame([{"Mes": a_fecha(x["mes"]), "Tipo": x["tipo"], "Ganado": x["ganado"], "Costo": x["costo"], "Por_Registrar": x["por_registrar"], "Margen": x["margen"], "Margen_Pct": round(x["margen"] / x["ganado"] * 100, 1) if x["ganado"] > 1 else None, "Margen_Acum": x["margen_ac"],
+                             **({"Venta": x["venta"], "Utilidad": x["utilidad"], "Utilidad_Pct": round(x["utilidad"] / x["venta"] * 100, 1) if x["venta"] > 1 else None, "Utilidad_Acum": x["utilidad_ac"]} if k.get("venta") else {})} for x in d.get("ro_mes", []) if x["proyecto"] == cod])
+    return {"resumen": df, "fases": fases, "origen": origen, "mensual": mensual, "kpi": k, "traslado": sum(traslado_casa(t, proyecto).values())}
+
+def que_falta(t, proyecto, tablero, corte=None):
+    """Lo que una obra necesita para que su caja y su RO sean reales: qué hay, qué falta, quién lo da y dónde se registra.
+    Estado: Listo, Revisar (se está usando un supuesto), Falta o Todavía no (la obra no empieza)."""
+    corte, out = corte or hoy(), []
+    def pon(sirve, dato, estado, detalle, quien, donde): out.append({"Dato": dato, "Estado": estado, "Detalle": detalle, "Sirve_Para": sirve, "Quien": quien, "Donde": donde})
+    k = next((x for x in tablero["datos"]["kpis"] if x["nombre"].strip().lower() == str(proyecto).strip().lower()), {})
+    if k.get("tiene_datos") != "Sí":
+        pon("Caja y RO", "Presupuesto meta por subfase", "Falta", "Sin meta no hay con qué comparar el costo.", "PMO", "Cargar formatos SEM-PMO")
+        return pd.DataFrame(out)
+    s_, part, p = lambda v: f"S/ {v:,.0f}", del_proyecto(t.get("Partidas_Proyecto"), proyecto), parametros(t, proyecto)
+    meta, prm = del_proyecto(t.get("Meta_Subfase"), proyecto), del_proyecto(t.get("Parametros_Obra"), proyecto)
+    puestos = set(columna(prm, "Clave").astype(str).str.strip().str.upper()) if not prm.empty else set()
+    ini, fin = ([x for x in (a_fecha(z) for z in columna(part, c)) if x] if not part.empty else [] for c in ("Inicio_LB", "Fin_LB"))
+    ini, fin, avance = min(ini, default=None), max(fin, default=None), k.get("avance_real")
+    tipo_fase, det, vio = dict(zip(meta["Fase"].astype(str), meta["Tipo"].astype(str).str.upper())), {}, [x for x in costos_detalle(t, proyecto, mapa_fases(t, proyecto)) if not x[3] or x[3] <= corte]
+    for f, r, v, x, o in vio: det[o] = det.get(o, 0.0) + v
+    empezo = avance is not None or bool(vio) or (ini is not None and ini <= corte)
+    sin = "Falta" if empezo else "Todavía no"
+    pon("Caja y RO", "Presupuesto meta por subfase", "Listo", f"{s_(k['meta_vigente'])} sin IGV.", "PMO", "Cargar formatos SEM-PMO")
+    venta, _, _, de = venta_obra(t, proyecto, meta)
+    if venta <= 0: pon("Caja y RO", "Venta de la obra", "Falta", "Sin venta no hay cobros en la caja; el RO solo mide el margen respecto a la meta.", "PMO", "Flujo de caja, Venta y plazos")
+    elif de == "Presupuesto de venta": pon("Caja y RO", "Venta de la obra", "Listo", f"{s_(venta)} sin IGV, por subfase.", "PMO", "Cargar formatos SEM-PMO")
+    else: pon("Caja y RO", "Venta de la obra", "Revisar", f"{s_(venta)} sin IGV, " + ("por el monto que configuraste" if de == "Monto de venta" else f"con {num(p['VENTA_MARGEN_PCT']):g} % de margen esperado") + ". Se reparte igual que la meta hasta tener la venta por subfase.", "PMO", "Flujo de caja, Venta y plazos")
+    pon("Caja", "Plazo de cobro de la venta", "Listo" if "TRAMO1_DIAS" in puestos else "Revisar", f"Se cobra {texto_cobro(p)}." + ("" if "TRAMO1_DIAS" in puestos else " Es el valor inicial: confírmalo."), "PMO", "Flujo de caja, Venta y plazos")
+    pon("Caja", "Plazos de pago", "Listo" if "DIAS_SC" in puestos else "Revisar", f"Materiales a {num(p['DIAS_MAT']):g} días, SC a {num(p['DIAS_SC']):g} y gastos generales a {num(p['DIAS_GG']):g}." + ("" if "DIAS_SC" in puestos else " Son los valores iniciales: confírmalos."), "PMO", "Flujo de caja, Venta y plazos")
+    if not ini or not fin: pon("Caja y RO", "Fechas de la obra", "Falta", "Sin línea base no se puede proyectar.", "PMO", "Cargar formatos SEM-PMO")
+    else:
+        tarde = avance is None and (corte - ini).days > 14
+        pon("Caja y RO", "Fechas de la obra", "Revisar" if tarde else "Listo", f"Línea base del {ini:%d/%m/%Y} al {fin:%d/%m/%Y}." + (" Ya debió empezar y no tiene avance: confirma la fecha real de inicio." if tarde else ""), "PMO", "Cargar formatos SEM-PMO")
+    if avance is not None: pon("Caja y RO", "Avance ejecutado", "Listo", f"{avance * 100:.1f} % aprobado.", "Producción y Residencia", "Reporte de avance")
+    else: pon("Caja y RO", "Avance ejecutado", sin, "Sin avance aprobado no hay margen del mes ni valorización por cobrar. Si la obra ya venía trabajando, se carga su avance acumulado." if empezo else f"La línea base empieza el {ini:%d/%m/%Y}.", "Producción y Residencia", "Reporte de avance")
+    casa, pl = det.get(FUENTES[0], 0.0) + det.get(FUENTES[1], 0.0), solo_aprobados(del_proyecto(t.get("Planilla_Semanal"), proyecto))
+    con_pl = not pl.empty and (columna(pl, "Tipo").map(norm) != "staff").any()
+    pon("Caja y RO", "Mano de obra de casa", ("Listo" if con_pl else "Revisar") if casa > 0 else sin, f"{s_(casa)} aprobados" + ("." if con_pl else ", estimados con el costo por HH. Falta la planilla de la semana.") if casa > 0 else "Tareo faseado y planilla de cada semana. Si todo lo hacen los SC, no aplica.", "Producción y Administración", "Tareo faseado, Personal y planilla")
+    cts = contratos_sc(t, proyecto); vig, m_sc = sum(c["Vigente"] for c in cts.values()), float((cnum(meta, "Meta_SC") + cnum(meta, "Cambio_SC")).sum())
+    pon("Caja y RO", "Contratos de SC con precios", ("Listo" if vig >= m_sc * 0.5 else "Revisar") if vig > 0 else sin, (f"{len(cts)} {'contrato' if len(cts) == 1 else 'contratos'} por {s_(vig)}" if vig > 0 else "Ningún contrato registrado") + f". La meta de subcontratos es {s_(m_sc)}.", "Oficina Técnica", "Valorizaciones de SC, Contratos y precios")
+    if vig > 0:
+        q = sum(ejecutado_sin_valorizar(t, proyecto, corte).values())
+        pon("Caja y RO", "Valorizaciones de SC", "Revisar" if q > 1 else "Listo", f"{s_(q)} ejecutados que todavía no se valorizan: no están en el costo." if q > 1 else f"{s_(det.get(FUENTES[6], 0.0))} aprobados; nada pendiente.", "Oficina Técnica", "Valorizaciones de SC, Valorizar")
+    mat, alm = sum(det.get(FUENTES[i], 0.0) for i in (3, 4, 5)), stock_mensual(t, proyecto, corte)
+    pon("Caja y RO", "Materiales", "Listo" if mat > 0 else sin, f"{s_(mat)} usados en obra" + (f" y {s_(alm.iloc[-1]['Previsto'])} en almacén." if not alm.empty else ".") if mat > 0 else "Conteo inicial, ingresos con su costo, vales de salida y vaciados de concreto.", "Almacén", "Ingresos y salidas, Control de concreto")
+    ci, m_ci = sum(v for f, _, v, *_ in vio if tipo_fase.get(f) == "CI"), float(sum((cnum(meta, f"Meta_{r}") + cnum(meta, f"Cambio_{r}"))[meta["Tipo"].astype(str).str.upper() == "CI"].sum() for r, _ in RECURSOS))
+    pon("Caja y RO", "Gastos generales", "Listo" if ci > 0 else sin, f"{s_(ci)} registrados de {s_(m_ci)} de meta." if ci > 0 else f"La meta tiene {s_(m_ci)}: staff cada mes y, como compras directas, vigilancia, servicios, alquileres y seguros.", "Administración", "Planilla de staff, Requerimientos y Compras")
+    suelto = sum(v for f, _, v, *_ in vio if f not in tipo_fase)
+    if abs(suelto) > 1: pon("RO", "Costos sin fase", "Revisar", f"{s_(suelto)} no tienen fase del presupuesto: suman al total, pero no se comparan con ninguna meta.", "Oficina Técnica", "Resultado Operativo, Por fase")
+    bajo, reg = tablero.get("costo_bajo", {}).get(k["nombre"], []), k.get("por_registrar") or 0.0
+    if avance is not None:
+        txt = ([f"{s_(reg)} ejecutados sin ningún costo; se cuentan a precio meta."] if reg > 1 else []) + (["Con costo muy por debajo de lo ejecutado: " + "; ".join(f"{r.lower()} de {f} ({s_(c)} de {s_(v)})" for f, r, c, v in bajo[:4]) + (f" y {len(bajo) - 4} más" if len(bajo) > 4 else "") + ". Confirma si es ahorro o falta registrar."] if bajo else [])
+        pon("RO", "Costo de todo lo ejecutado", "Revisar" if txt else "Listo", " ".join(txt) or "Todo lo ejecutado tiene su costo.", "Residencia y Oficina Técnica", "Tareo, almacén, concreto y valorizaciones de SC")
+    espera = sum(v for *_, v, x, _ in costos_detalle(con_pendientes(t), proyecto, mapa_fases(t, proyecto)) if not x or x <= corte) - sum(det.values())
+    if abs(espera) > 1: pon("Caja y RO", "Costos por validar", "Revisar", f"{s_(espera)} registrados que nadie aprobó todavía.", "Residencia y PMO", "Validación")
+    mv = solo_aprobados(del_proyecto(t.get("Flujo_Movimientos"), proyecto)); ult = max((f for f in (columna(mv, "Fecha").map(a_fecha) if not mv.empty else []) if f and f <= corte), default=None)
+    pon("Caja", "Pagos y cobros reales", ("Listo" if (corte - ult).days <= 45 else "Revisar") if ult else sin, f"Último movimiento: {ult:%d/%m/%Y}." if ult else "Los meses que pasaron se estiman con el costo aprobado y los plazos.", "PMO", "Flujo de caja, Registrar caja")
+    ci_m = [a_fecha(x) for x in columna(del_proyecto(t.get("Cierres_Mensuales"), proyecto), "Cierre")] if not del_proyecto(t.get("Cierres_Mensuales"), proyecto).empty else []
+    ult_c, toca = max((x for x in ci_m if x), default=None), _fin_mes(_im(corte) - 1)
+    pon("RO", "Cierre mensual", "Listo" if ult_c and ult_c >= toca else sin, f"Último cierre: {ult_c:%d/%m/%Y}." if ult_c else "Guarda la foto de cada mes para ver cómo se mueve la proyección.", "PMO", "Inicio / Tablero")
+    return pd.DataFrame(out)
 
 
 # ---------------------------------------------------------------- oficina técnica: contratos y valorizaciones de SC, log de cambios y RFI
@@ -2399,8 +2571,8 @@ def _limpio(d): return {k: v for k, v in d.items() if v is not None and not (isi
 
 def construir_tablero(t, corte=None, actualizado=None):
     corte = corte or hoy()
-    d = {k: [] for k in ("proyectos", "kpis", "evolucion", "curva_s", "flujo", "flujo_detalle", "recursos", "fases", "puente", "desviaciones", "isp", "subcontratos", "cambios", "sc_estado", "sc_curva", "log_estado", "sc_incidencia", "rfi_espera", "rfi_curva")}
-    avisos = []
+    d = {k: [] for k in ("proyectos", "kpis", "evolucion", "curva_s", "flujo", "flujo_detalle", "recursos", "fases", "puente", "desviaciones", "isp", "subcontratos", "cambios", "sc_estado", "sc_curva", "log_estado", "sc_incidencia", "rfi_espera", "rfi_curva", "ro_mes", "flujo_plazos")}
+    avisos, bajos = [], {}
     for p in lista_proyectos(t.get("Maestro_Proyectos")):
         cod, nombre = p["proyecto"], p["nombre"]
         meta, part = del_proyecto(t.get("Meta_Subfase"), nombre), del_proyecto(t.get("Partidas_Proyecto"), nombre)
@@ -2415,12 +2587,12 @@ def construir_tablero(t, corte=None, actualizado=None):
         for k, _ in RECURSOS: meta[k] = cnum(meta, f"Meta_{k}"); meta["C" + k] = cnum(meta, f"Cambio_{k}")
         fase_sub = mapa_fases(t, nombre)
         tipo_fase = dict(zip(meta["Fase"], meta["Tipo"]))
-        venta = float(cnum(meta, "Venta").sum() + cnum(meta, "Venta_Aprobada").sum())
+        venta, aprob, venta_f, venta_de = venta_obra(t, nombre, meta)
         meta_orig = float(sum(meta[k].sum() for k, _ in RECURSOS))
         meta_vig = meta_orig + float(sum(meta["C" + k].sum() for k, _ in RECURSOS))
 
         # Avance: metrado aprobado de cada partida por su precio meta.
-        av_fase, avance, ganado_dia, total_part, hecho_item = {}, None, {}, 0.0, {}
+        av_fase, avance, ganado_dia, total_part, hecho_item, gan_mes, tot_fase = {}, None, {}, 0.0, {}, {}, {}
         rs = solo_aprobados(del_proyecto(t.get("RS_Campo"), nombre))
         if not part.empty:
             part["Met"], part["Tot"] = cnum(part, "Metrado"), cnum(part, "Total_Meta")
@@ -2436,7 +2608,7 @@ def construir_tablero(t, corte=None, actualizado=None):
                     if met <= 0: continue
                     h = hecho.setdefault(i, {}); antes = hecho_partida(et.get(i), met, h); h[k] = h.get(k, 0.0) + m
                     g = (hecho_partida(et.get(i), met, h) - antes) * tot
-                    gan_fase[fase] = gan_fase.get(fase, 0.0) + g; ganado_dia[f] = ganado_dia.get(f, 0.0) + g
+                    gan_fase[fase] = gan_fase.get(fase, 0.0) + g; ganado_dia[f] = ganado_dia.get(f, 0.0) + g; gan_mes[(fase, _im(f))] = gan_mes.get((fase, _im(f)), 0.0) + g
                 if len(rv):
                     avance = sum(gan_fase.values()) / total_part
                     hecho_item = {i: hecho_partida(et.get(i), info[i][1], h) for i, h in hecho.items()}
@@ -2465,13 +2637,12 @@ def construir_tablero(t, corte=None, actualizado=None):
         g_orig = {(f, k): float(v) for k, _ in RECURSOS for f, v in meta[k].groupby(meta["Fase"]).sum().items()}
         for f, x in traslado_casa(t, nombre).items():  # la meta de lo que hace personal de casa se compara con su planilla, no con subcontratos
             for g in (g_meta, g_orig): g[(f, "MO")] = g.get((f, "MO"), 0.0) + x; g[(f, "SC")] = g.get((f, "SC"), 0.0) - x
-        venta_f = (cnum(meta, "Venta") + cnum(meta, "Venta_Aprobada")).groupby(meta["Fase"]).sum().to_dict()
         def av_de(f): return av_fase.get(f, avance if str(tipo_fase.get(f, "")).upper() == "CI" else None)
         eac = {}
         for f, k in set(g_meta) | set(costo):
             m, c, a = g_meta.get((f, k), 0.0), costo.get((f, k), 0.0), av_de(f)
-            # Sin costo cargado se mantiene la meta: suponer costo cero daría un ahorro falso.
-            eac[(f, k)] = m if c == 0 else (max(m, c) if a is None else c + m * (1 - a))
+            # Sin costo cargado se mantiene la meta: suponer costo cero daría un ahorro falso. Con costo y sin avance aprobado, también, hasta que el costo pase de la meta.
+            eac[(f, k)] = m if abs(c) < 0.005 else (c + m * (1 - a) if a else max(m, c))
         cruzadas = sorted({f[:2] for (f, k), c in costo.items() if c > g_meta.get((f, k), 0.0) + 0.5 and any(m > 0.5 and x == f and costo.get((x, q), 0.0) == 0 for (x, q), m in g_meta.items())})
         if cruzadas: avisos.append(f"{nombre}: en las fases {', '.join(cruzadas)} hay un recurso que ya gastó más que su meta y otro sin ningún costo. Revisa si alguna compra quedó en el recurso equivocado, porque infla el costo proyectado.")
         eac_tot = sum(eac.values())
@@ -2480,11 +2651,11 @@ def construir_tablero(t, corte=None, actualizado=None):
         for i, f in enumerate(sorted(set(tipo_fase) | {f for f, _ in costo})):
             mf, cf, ef, a = sum(g_meta.get((f, k), 0) for k, _ in RECURSOS), sum(costo.get((f, k), 0) for k, _ in RECURSOS), sum(eac.get((f, k), 0) for k, _ in RECURSOS), av_de(f)
             if a and cf <= 0 and str(tipo_fase.get(f, "")).upper() != "CI": sin_costo.append(f[:2])
-            if a is not None and cf > 0: ganado_c += mf * a; costo_c += cf
+            if a and cf > 0: ganado_c += mf * a; costo_c += cf
             vf = venta_f.get(f, 0.0)
             d["fases"].append(_limpio({"proyecto": cod, "fase": f[:2] if f[:2].isdigit() else "—", "descripcion": f[4:] if f[:2].isdigit() else f, "venta": vf if venta > 0 else None, "venta_ganada": vf * a if venta > 0 and a is not None else None, "avance": a,
                                        "meta_vigente": round(mf, 2), "costo_real": round(cf, 2) if costo else None, "costo_mes": round(costo_mes.get(f, 0), 2) if costo else None, "eac": round(ef, 2), "variacion": round(mf - ef, 2),
-                                       "margen": round(vf - ef, 2) if venta > 0 else None, "cpi": round(mf * a / cf, 3) if a is not None and cf > 0 else None}))
+                                       "margen": round(vf - ef, 2) if venta > 0 else None, "cpi": round(mf * a / cf, 3) if a and cf > 0 else None}))
             if ef - mf > 0.5: d["desviaciones"].append({"proyecto": cod, "subfase": f[:2], "descripcion": f[4:], "variacion": round(mf - ef, 2), "eac": round(ef, 2), "meta_vigente": round(mf, 2)})
         if sin_costo: avisos.append(f"{nombre}: las fases {', '.join(sin_costo)} tienen avance pero ningún costo aprobado; su proyección se mantiene igual a la meta.")
         for tipo, etq in (("CD", "Directo"), ("CI", "Indirecto")):
@@ -2553,13 +2724,38 @@ def construir_tablero(t, corte=None, actualizado=None):
         if avance is not None and avance_plan and avance_plan > 0.05 and avance < avance_plan * 0.3:
             avisos.append(f"{nombre}: el avance aprobado es {avance:.1%} y la línea base va en {avance_plan:.1%}. Si la obra ya venía trabajando, carga su avance acumulado en «Cargar formatos SEM-PMO»; mientras tanto su SPI no es real.")
         spi = avance / avance_plan if avance is not None and avance_plan and avance_plan > 0.0005 else None
-        # Flujo de caja mensual.
-        v_mes = {}
-        if venta > 0 and total_part > 0:
-            for f, g in ganado_dia.items(): v_mes[_im(f)] = v_mes.get(_im(f), 0.0) + g / total_part * venta
-        meses, conc, real_h, av_f = flujo_obra(t, nombre, corte, part, g_meta, tipo_fase, costos, av_de, hecho_item, avance, venta, v_mes, p)
-        avisos += av_f
-        caja = tabla_flujo(meses, conc, real_h, num(parametros(t, nombre)["CAJA_INICIAL"]))
+        # Margen mes a mes (RO) y flujo de caja, los dos sobre el mismo calendario.
+        sin_datos, p_obra, ritmo = avance is None and not costos, parametros(t, nombre), None
+        cal, conc, caja, tab_ro = calendario_obra(part, p, corte, sin_datos, hecho_item), {}, [], []
+        if not cal: avisos.append(f"{nombre}: sin fechas de línea base no se puede proyectar el flujo de caja.")
+        else:
+            falta, sin_reg = por_gastar(cal, tipo_fase, g_meta, costo, eac, av_de)
+            previo = min([_im(f) for f in ganado_dia] or [_im(x) for *_, x, _ in costos if x and x <= corte] or [_im(min(cal["ini"], corte))])
+            serie = margen_mensual(corte, previo, g_meta, venta_f, costos, tipo_fase, gan_mes, tot_fase, total_part, avance, falta)
+            # Recursos con costo registrado que no llega ni a la mitad de lo ejecutado: casi siempre es costo que falta registrar, no ahorro.
+            bajos[nombre] = sorted(((f, dict(RECURSOS).get(r, r), costo[f, r], v * min(1.0, av_de(f))) for (f, r), v in g_meta.items() if av_de(f) and costo.get((f, r), 0.0) >= 0.005 and v * min(1.0, av_de(f)) - 2 * costo[f, r] > 0.001 * meta_vig), key=lambda x: x[2] - x[3])
+            # La tendencia usa el rendimiento de hoy. No se calcula con menos de 5 % de avance ni si más del 20 % de lo ejecutado está sin su costo: daría un ahorro que no existe.
+            gan_h, cos_h, reg_h = (sum(x[c] for (_, tipo), x in serie.items() if tipo == "Real") for c in ("ganado", "costo", "por_registrar"))
+            hueco = reg_h + sum(v - c for *_, c, v in bajos[nombre])
+            ritmo = gan_h / (cos_h + reg_h) if avance is not None and avance >= 0.05 and cos_h + reg_h > 0 and gan_h > 0 and hueco <= 0.2 * gan_h else None
+            tab_ro = tabla_margen(serie, ritmo)
+            v_mes = {}
+            for (m, tipo), x in serie.items():  # al propietario solo se le cobra lo que tiene avance aprobado; lo demás, desde el mes siguiente al corte
+                v_mes[m] = v_mes.get(m, 0.0) + x["venta_avance"]
+                if x["venta"] - x["venta_avance"] > 0.005 and tipo == "Real": z = _im(cal["desde"]); v_mes[z] = v_mes.get(z, 0.0) + x["venta"] - x["venta_avance"]
+            pagos = pagos_obra(t, nombre, corte, cal, previo, tipo_fase, costos, falta, sin_reg)
+            meses, conc, real_h, av_f = flujo_obra(t, nombre, corte, cal, pagos, sin_datos, venta, v_mes)
+            avisos += av_f
+            caja = tabla_flujo(meses, conc, real_h, num(p_obra["CAJA_INICIAL"]))
+            if venta > 0:
+                r_c, tx_c = resumen_caja(caja), texto_cobro(p_obra)
+                un_plazo = next((n_d for n_d in PLAZOS_COBRO if tx_c == f"a {n_d} días"), None)  # el plazo configurado no se repite entre las alternativas
+                d["flujo_plazos"].append({"proyecto": cod, "plazo": "Configurado: " + tx_c, "dias": un_plazo, "actual": "Sí", **r_c})
+                for n_d in PLAZOS_COBRO:
+                    if n_d == un_plazo: continue
+                    ms, cc, rh, _ = flujo_obra(t, nombre, corte, cal, pagos, sin_datos, venta, v_mes, {"TRAMO1_PCT": 100, "TRAMO1_DIAS": n_d, "TRAMO2_DIAS": n_d, "FACTORING": "NO"})
+                    d["flujo_plazos"].append({"proyecto": cod, "plazo": f"A {n_d} días", "dias": n_d, "actual": "No", **resumen_caja(tabla_flujo(ms, cc, rh, num(p_obra["CAJA_INICIAL"])))})
+        d["ro_mes"] += [{"proyecto": cod, **x} for x in tab_ro]
         d["flujo"] += [{"proyecto": cod, **x} for x in caja]
         d["flujo_detalle"] += [{"proyecto": cod, "mes": x["mes"], "orden": o, "concepto": c, "monto": round(conc[c][j], 2), "tipo": x["tipo"]} for j, x in enumerate(caja) for o, c in enumerate(CONCEPTOS_CAJA, 1) if any(abs(v) >= 1 for v in conc[c])]
         peor = min(caja, key=lambda x: x["saldo"], default=None)
@@ -2567,8 +2763,13 @@ def construir_tablero(t, corte=None, actualizado=None):
              "cpi": round(ganado_c / costo_c, 3) if costo_c > 0 else None, "spi": round(spi, 3) if spi is not None else None, "ip": round(hhp / hhr, 3) if hhr > 0 else None, "hh_gp_acum": round(hhp - hhr, 1) if hhr > 0 else None, "ppc": ppc,
              "fin_vigente": p["fin"] or (curva[-1][0].isoformat() if curva else None), "cambios_alcance": round(meta_vig - meta_orig, 2), "tiene_datos": "Sí",
              "caja_corte": next((x["saldo"] for x in caja if x["mes"][:7] == corte.isoformat()[:7]), None), "exposicion_max": min(0.0, peor["saldo"]) if peor else None, "mes_exposicion": peor["mes"] if peor and peor["saldo"] < 0 else None}
+        hechos, mes_c = [x for x in tab_ro if x["tipo"] == "Real"], corte.isoformat()[:7]
+        este = next((x for x in hechos if x["mes"][:7] == mes_c), {}) if hechos else {}
+        k.update(_limpio({"margen_meta": round(meta_vig - eac_tot, 2), "margen_meta_pct": (meta_vig - eac_tot) / meta_vig if meta_vig else None, "ro_mes": este.get("margen", 0.0) if hechos else None, "ro_mes_pct": este["margen"] / este["ganado"] if este.get("ganado", 0) > 1 else None,
+                          "ro_ac": hechos[-1]["margen_ac"] if hechos else None, "ro_ac_pct": hechos[-1]["margen_ac"] / hechos[-1]["ganado_ac"] if hechos and hechos[-1]["ganado_ac"] > 1 else None, "ro_tend": tab_ro[-1]["tend_ac"] if tab_ro else None, "ritmo": ritmo, "por_registrar": sum(x["por_registrar"] for x in hechos) if hechos else None}))
         if venta > 0:
-            aprob = float(cnum(meta, "Venta_Aprobada").sum()); base = venta - aprob
+            base = venta - aprob
+            k.update(_limpio({"venta_de": venta_de, "ut_mes": este.get("utilidad") if hechos else None, "ut_mes_pct": este["utilidad"] / este["venta"] if este.get("venta", 0) > 1 else None, "ut_ac": hechos[-1]["utilidad_ac"] if hechos else None, "ut_ac_pct": hechos[-1]["utilidad_ac"] / hechos[-1]["venta_ac"] if hechos and hechos[-1]["venta_ac"] > 1 else None}))
             mg, mb = venta - eac_tot, base - meta_orig
             k.update({"venta": round(venta, 2), "venta_ganada": venta * avance if avance is not None else None, "eac_vs_base": eac_tot / venta - 1, "margen_proyectado": round(mg, 2), "pct_margen": mg / venta, "pct_margen_base": mb / base if base else None,
                       "margen_vs_base_pt": round((mg / venta - (mb / base if base else 0)) * 100, 2), "venta_aprobada_cambios": aprob})
@@ -2581,15 +2782,22 @@ def construir_tablero(t, corte=None, actualizado=None):
         z = max((x for x in d["flujo"] if x["proyecto"] == cod), key=lambda x: x["mes"])
         i = _im(a_fecha(z["mes"])) + 1
         while ultimo and _fin_mes(i).isoformat() <= ultimo: d["flujo"].append({**z, "mes": _fin_mes(i).isoformat(), "entra": 0.0, "sale": 0.0, "flujo": 0.0, "tipo": "Proyectado"}); i += 1
-    return {"actualizado": actualizado or ahora().strftime("%d/%m/%Y %H:%M"), "datos": d, "avisos": avisos}
+    return {"actualizado": actualizado or ahora().strftime("%d/%m/%Y %H:%M"), "datos": d, "avisos": avisos, "costo_bajo": bajos}
 
-def html_tablero(plantilla, tablero, proyecto_nombre=None):
-    """Pone los datos en la plantilla del panel, sin tocar su diseño."""
+# Lo que lleva cada sección cuando se muestra suelta en su pantalla: solo su obra y, en el RO, nada de la caja.
+VISTAS = {"costos": ("proyectos", "kpis", "ro_mes", "puente", "recursos", "fases", "desviaciones", "evolucion"), "caja": ("proyectos", "kpis", "flujo", "flujo_detalle", "flujo_plazos")}
+
+def html_tablero(plantilla, tablero, proyecto_nombre=None, vista=None):
+    """Pone los datos en la plantilla del panel, sin tocar su diseño. Con «vista» deja una sola sección de esa obra, sin encabezado ni pestañas."""
     datos = {"actualizado": tablero["actualizado"], "datos": tablero["datos"]}
     pr = tablero["datos"]["proyectos"]
     elegido = next((p for p in pr if p["nombre"].strip().lower() == str(proyecto_nombre or "").strip().lower()), None)
     datos["proyecto"] = (elegido or next((p for p in pr if p["con_datos"] == "Sí"), pr[0] if pr else {"proyecto": "01"}))["proyecto"]
     datos["pestana"] = "proyecto" if elegido else "cartera"
+    if vista:
+        caja = {"caja_corte", "exposicion_max", "mes_exposicion"} if vista != "caja" else set()
+        suyo = lambda q: [{c: v for c, v in x.items() if not (q == "kpis" and c in caja)} for x in tablero["datos"].get(q, []) if x["proyecto"] == datos["proyecto"]]
+        datos.update(datos={q: suyo(q) if q in VISTAS[vista] else [] for q in tablero["datos"]}, vista=vista, pestana=vista)
     js = json.dumps(datos, ensure_ascii=False, default=str).replace("</", "<\\/").replace("\u2028", "").replace("\u2029", "")
     if '"__DATOS_TABLERO__"' not in plantilla: raise ValueError("Tablero_plantilla.html no tiene el lugar de los datos.")
     return plantilla.replace('"__DATOS_TABLERO__"', js, 1)
