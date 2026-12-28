@@ -44,18 +44,62 @@ HOJAS_REQUERIDAS = {
 HOJAS_CANDIDATAS_FASES = ["Fases_Proyecto", "Maestro_Fases", "Plan_Fases", "Fases", "Planificacion_Fases", "EDT_Fases", "Cronograma_Fases"]
 COLUMNAS_FASES = ["Proyecto", "Fase", "Orden", "Peso_Pct", "Presupuesto_Fase", "Ingreso_Fase", "Avance_Plan", "Avance_Real", "Responsable", "Estado"]
 ROLES_CAMPO = ["produccion", "capataz"]
-# Pantallas de cada función sin menú propio. La primera es la de inicio.
-P_CAMPO, P_ALMACEN, P_OT = "CAMPO Y PRODUCCION", "ALMACEN Y LOGISTICA", "OFICINA TECNICA"
-MENU_ROL = {
-    "proyectos": {P_CAMPO: [("📊 Panel de Producción (Inicio)", "prod_panel"), ("📈 Avance y SPI", "prod_avance"), ("⚠️ Restricciones", "prod_restricciones")], P_OT: [("📒 Cambios y RFI", "ot_log")]},
-    "ssoma": {P_CAMPO: [("📊 Panel de Producción (Inicio)", "prod_panel"), ("⚠️ Restricciones", "prod_restricciones")]},
-    "oficina_tecnica": {P_OT: [("💼 Valorizaciones de SC (Inicio)", "ot_valorizaciones"), ("📒 Cambios y RFI", "ot_log")],
-                        P_CAMPO: [("📊 Panel de Producción", "prod_panel"), ("📈 Avance y SPI", "prod_avance"), ("⚠️ Restricciones", "prod_restricciones"), ("📐 Productividad (ISP)", "prod_isp"), ("🧱 Control de concreto", "prod_concreto"), ("👷 Personal y planilla", "plan_personal"), ("📑 Reportes de Campo", "prod_reportes")],
-                        "COSTO": [("📈 Resultado Operativo (RO)", "ro_obra")],
-                        P_ALMACEN: [("📊 Panel Logística", "log_panel"), ("📦 Inventario y Stock", "log_stock"), ("📑 Reportes y Exportación", "log_reportes")]},
-    "administracion": {"PERSONAL Y COMPRAS": [("👷 Personal y planilla (Inicio)", "plan_personal"), ("⏱️ Tareo faseado (TH)", "plan_th"), ("🧺 Pedidos de material", "log_pedidos"), ("📝 Requerimientos y Compras", "log_compras"), ("🔄 Ingresos y salidas", "log_kardex"), ("📦 Inventario y Stock", "log_stock"), ("💼 Valorizaciones de SC", "ot_valorizaciones")]},
-    "almacen": {P_ALMACEN: [("🔄 Ingresos y salidas (Inicio)", "log_kardex"), ("🧺 Pedidos de material", "log_pedidos"), ("📦 Inventario y Stock", "log_stock")]},
+# Los módulos de la app: el mismo orden y los mismos nombres para todos. De aquí salen el menú de cada persona, lo que puede abrir y la pantalla «Módulos y accesos».
+# Cada pantalla: (clave, nombre, quiénes registran o aprueban ahí, quiénes solo la ven). La PMO y Gerencia entran a todo.
+MODULOS = {
+    "INICIO": [
+        ("Home", "🏠 Tablero ejecutivo", "", ""),
+        ("mi_obra", "🏗️ Mi obra", "", "residencia"),
+        ("mis_tareas", "📌 Mis tareas", "*", ""),
+        ("prod_validacion", "✅ Validar registros", "produccion residencia", "")],
+    "CAMPO": [
+        ("plan_th", "⏱️ Tareo faseado (TH)", "capataz produccion residencia administracion", ""),
+        ("plan_rs", "📝 Reporte diario de avance", "capataz produccion residencia", ""),
+        ("prod_concreto", "🧱 Control de concreto", "capataz produccion residencia oficina_tecnica", ""),
+        ("prod_restricciones", "⚠️ Restricciones", "capataz produccion residencia oficina_tecnica proyectos ssoma", "")],
+    "AVANCE Y PRODUCTIVIDAD": [
+        ("prod_panel", "📊 Panel de Producción", "", "capataz produccion residencia oficina_tecnica proyectos ssoma"),
+        ("prod_avance", "📈 Avance y SPI", "oficina_tecnica", "capataz produccion residencia proyectos"),
+        ("prod_isp", "📐 Productividad (ISP)", "oficina_tecnica", "produccion residencia"),
+        ("prod_reportes", "📑 Reportes de Campo", "", "capataz produccion residencia oficina_tecnica")],
+    "OFICINA TÉCNICA": [
+        ("ot_contratos", "📑 Contratos de SC", "oficina_tecnica", ""),
+        ("ot_valorizaciones", "💼 Valorizaciones de SC", "oficina_tecnica", "residencia administracion"),
+        ("ot_log", "📒 Cambios y RFI", "oficina_tecnica residencia proyectos", "")],
+    "ALMACÉN Y COMPRAS": [
+        ("log_panel", "📊 Panel Logística", "", "logistica oficina_tecnica"),
+        ("log_pedidos", "🧺 Pedidos de material", "capataz produccion residencia", "logistica almacen administracion"),
+        ("log_compras", "📝 Requerimientos y Compras", "logistica administracion", ""),
+        ("log_kardex", "🔄 Ingresos y salidas", "almacen logistica administracion", ""),
+        ("log_stock", "📦 Inventario y Stock", "", "almacen logistica residencia oficina_tecnica administracion"),
+        ("log_reportes", "📑 Reportes y Exportación", "", "logistica oficina_tecnica")],
+    "ADMINISTRACIÓN": [
+        ("plan_personal", "👷 Personal y planilla", "administracion residencia oficina_tecnica", "")],
+    "COSTO Y CAJA": [
+        ("ro_obra", "📈 Resultado Operativo (RO)", "", "residencia oficina_tecnica"),
+        ("flujo_caja", "💵 Flujo de Caja", "", "")],
+    "CONFIGURACIÓN": [
+        ("accesos", "👥 Módulos y accesos", "", ""),
+        ("carga_formatos", "📂 Cargar formatos SEM-PMO", "", ""),
+        ("recordatorios", "🔔 Recordatorios", "", ""),
+        ("carga_insumos", "📥 Carga de Insumos y Fases", "logistica", ""),
+        ("admin_carga", "🗄️ Carga de Excel (ETL)", "", "")],
 }
+# Con qué pantalla abre cada función, y cómo se llama.
+INICIO_ROL = {"pmo": "Home", "gerencia": "Home", "residencia": "mi_obra", "produccion": "prod_panel", "capataz": "prod_panel", "oficina_tecnica": "ot_valorizaciones", "administracion": "plan_personal", "logistica": "log_panel", "almacen": "log_kardex", "proyectos": "prod_panel", "ssoma": "prod_panel"}
+NOMBRE_ROL = {"pmo": "PMO y Gerencia", "residencia": "Residente", "produccion": "Producción", "capataz": "Capataz", "oficina_tecnica": "Oficina Técnica", "administracion": "Administración", "logistica": "Logística", "almacen": "Almacén", "proyectos": "Proyectos", "ssoma": "SSOMA"}
+SOLO_VE = ("Home", "mi_obra", "prod_panel", "prod_reportes", "log_panel", "log_stock", "log_reportes", "ro_obra", "accesos")  # aquí nadie registra, tampoco la PMO
+
+def accesos_rol(rol_norm):
+    """{pantalla: «registra», «aprueba» o «ve»} de esa función, en el orden del menú."""
+    out = {}
+    for pantallas in MODULOS.values() if rol_norm in INICIO_ROL else ():
+        for clave, _, registra, ve in pantallas:
+            if rol_norm in ("pmo", "gerencia"): out[clave] = "ve" if clave in SOLO_VE else "registra"
+            elif registra == "*" or rol_norm in registra.split(): out[clave] = "registra"
+            elif rol_norm in ve.split(): out[clave] = "ve"
+            if clave == "prod_validacion" and clave in out: out[clave] = "aprueba"
+    return out
 # Funciones que no ven los montos del presupuesto meta.
 SIN_MONTOS = ROLES_CAMPO + ["proyectos", "ssoma", "almacen"]
 UNIDADES = ["m2", "m3", "ml", "und", "kg", "tn", "bol", "gln", "glb", "pto", "mes"]
@@ -119,7 +163,7 @@ def mostrar_alm(df, nombres, **opciones):
     return st.dataframe(v.style.format({c: (lambda x, q=c: "" if pd.isna(x) else (f"{x:,.2f}" if q.endswith("(S/)") else D.cant(x))) for c in es_n}), use_container_width=True, hide_index=True, placeholder="", **opciones)
 
 def detalle_valorizacion(v):
-    return pd.DataFrame([{"Item": d.get("i"), "Partida": d.get("p"), "Etapa": d.get("e"), "Unidad": d.get("u"), "A_Valorizar": D.num(d.get("m")), "PU": D.num(d.get("pu")), "Peso_Pct": D.num(d.get("w")), "Monto": D.num(d.get("t"))} for d in v["Detalle"]], columns=["Item", "Partida", "Etapa", "Unidad", "A_Valorizar", "PU", "Peso_Pct", "Monto"])
+    return pd.DataFrame([{"Item": str(d.get("i")).removeprefix(D.PROPIA), "Partida": d.get("p"), "Etapa": d.get("e"), "Unidad": d.get("u"), "A_Valorizar": D.num(d.get("m")), "PU": D.num(d.get("pu")), "Peso_Pct": D.num(d.get("w")), "Monto": D.num(d.get("t"))} for d in v["Detalle"]], columns=["Item", "Partida", "Etapa", "Unidad", "A_Valorizar", "PU", "Peso_Pct", "Monto"])
 
 def tabla_visible(df, columnas=None):
     # Google devuelve números y textos mezclados en una misma columna, y así st.dataframe no puede mostrarla.
@@ -554,12 +598,11 @@ def reemplazar_hoja(_libro, nombre_hoja, df_nuevo):
 
 def pagina_inicial_por_rol(rol_norm):
     # None = rol sin pantallas asignadas: no debe entrar a la plataforma.
-    if rol_norm in ["gerencia", "pmo"]: return "Home"
-    if rol_norm == "residencia": return "mi_obra"
-    if rol_norm in ROLES_CAMPO: return "prod_panel"
-    if rol_norm == "logistica": return "log_panel"
-    if rol_norm in MENU_ROL: return next(iter(MENU_ROL[rol_norm].values()))[0][1]
-    return None
+    return INICIO_ROL.get(rol_norm)
+
+@st.cache_data(ttl=900, max_entries=20, show_spinner="Leyendo el Excel…")
+def leer_contrato_sc(contenido, partidas, detalle, hojas=None, mapa=None):
+    return D.leer_contrato(contenido, partidas, detalle, hojas, mapa)
 
 def verificar_password(pass_guardado, pass_ingresado):
     # Sin contraseña registrada no se entra (antes se aceptaba cualquiera).
@@ -1165,6 +1208,8 @@ try:
 
     if "pagina_actual" not in st.session_state:
         st.session_state.pagina_actual = pagina_inicial_por_rol(rol_norm) or "mis_tareas"
+    mis_paginas = accesos_rol(rol_norm)
+    if st.session_state.pagina_actual not in mis_paginas: st.session_state.pagina_actual = pagina_inicial_por_rol(rol_norm) or "mis_tareas"  # nadie abre una pantalla que no es de su función
 
     # ---------------- SIDEBAR ----------------
     st.sidebar.markdown(f'<div class="sb-logo-wrap"><img src="data:image/png;base64,{logo_b64}" class="sb-logo" alt="Sembra"></div>' if logo_b64 else '<div class="sb-logo-wrap"><span style="font-size:20px;font-weight:800;color:#fff;">SEMBRA</span></div>', unsafe_allow_html=True)
@@ -1191,86 +1236,12 @@ try:
             st.session_state.pagina_actual = target_page
             st.rerun()
 
-    if es_pmo: menu_boton("🏠 Inicio / Tablero", "btn_home_pmo", "Home")
-    menu_boton("📌 Mis tareas", "btn_tareas", "mis_tareas")
-    if es_pmo:
-        with st.sidebar.expander("ADMINISTRACION", expanded=False):
-            menu_boton("📂 Cargar formatos SEM-PMO", "btn_formatos_pmo", "carga_formatos")
-            menu_boton("🔔 Recordatorios", "btn_recordatorios", "recordatorios")
-            menu_boton("Carga de Excel (ETL)", "btn_carga", "admin_carga")
-            menu_boton("Carga de Insumos y Fases", "btn_carga_ins", "carga_insumos")
-        with st.sidebar.expander("CAMPO Y PRODUCCION", expanded=False):
-            menu_boton("🏗️ Mi obra (Residencia)", "btn_mi_obra_pmo", "mi_obra")
-            menu_boton("📊 Panel de Producción", "btn_prod_panel_pmo", "prod_panel")
-            menu_boton("✅ Validar registros", "btn_prod_val_pmo", "prod_validacion")
-            menu_boton("📝 Reporte diario de avance", "btn_rs_pmo", "plan_rs")
-            menu_boton("📈 Avance y SPI", "btn_prod_av_pmo", "prod_avance")
-            menu_boton("⚠️ Restricciones", "btn_prod_rest_pmo", "prod_restricciones")
-            menu_boton("⏱️ Tareo faseado (TH)", "btn_th_pmo", "plan_th")
-            menu_boton("📐 Productividad (ISP)", "btn_isp_pmo", "prod_isp")
-            menu_boton("🧱 Control de concreto", "btn_vc_pmo", "prod_concreto")
-            menu_boton("👷 Personal y planilla", "btn_per_pmo", "plan_personal")
-            menu_boton("📑 Reportes de Campo", "btn_prod_rep_pmo", "prod_reportes")
-        with st.sidebar.expander("OFICINA TECNICA", expanded=False):
-            menu_boton("💼 Valorizaciones de SC", "btn_val_pmo", "ot_valorizaciones")
-            menu_boton("📒 Cambios y RFI", "btn_log_pmo", "ot_log")
-        with st.sidebar.expander("COSTO Y CAJA", expanded=False):
-            menu_boton("📈 Resultado Operativo (RO)", "btn_ro_pmo", "ro_obra")
-            menu_boton("💵 Flujo de Caja", "btn_fc_pmo", "flujo_caja")
-        with st.sidebar.expander("ALMACEN Y LOGISTICA", expanded=False):
-            menu_boton("📊 Panel Logística", "btn_log_panel", "log_panel")
-            menu_boton("🧺 Pedidos de material", "btn_log_pedidos", "log_pedidos")
-            menu_boton("📝 Requerimientos y Compras", "btn_log_compras", "log_compras")
-            menu_boton("🔄 Ingresos y salidas", "btn_log_kardex", "log_kardex")
-            menu_boton("📦 Inventario y Stock", "btn_log_stock", "log_stock")
-            menu_boton("📑 Reportes y Exportación", "btn_log_reportes", "log_reportes")
-    elif es_campo:
-        with st.sidebar.expander("CAMPO Y PRODUCCION", expanded=True):
-            menu_boton("📊 Panel de Producción (Inicio)", "btn_prod_panel_c", "prod_panel")
-            menu_boton("⏱️ Tareo faseado (TH)", "btn_th_campo", "plan_th")
-            if rol_norm == "produccion": menu_boton("✅ Validar tareo", "btn_prod_val_c", "prod_validacion")
-            menu_boton("🧱 Control de concreto", "btn_vc_c", "prod_concreto")
-            menu_boton("📝 Reporte diario de avance", "btn_rs_campo", "plan_rs")
-            menu_boton("⚠️ Restricciones", "btn_prod_rest_c", "prod_restricciones")
-            menu_boton("🧺 Pedidos de material", "btn_ped_c", "log_pedidos")
-            menu_boton("📈 Avance y SPI", "btn_prod_av_c", "prod_avance")
-            if rol_norm == "produccion": menu_boton("📐 Productividad (ISP)", "btn_isp_c", "prod_isp")
-            menu_boton("📑 Reportes de Campo", "btn_prod_rep_c", "prod_reportes")
-    elif es_residencia:
-        menu_boton("🏗️ Mi obra (Inicio)", "btn_mi_obra_pr", "mi_obra")
-        menu_boton("✅ Validar registros", "btn_prod_val_pr", "prod_validacion")
-        with st.sidebar.expander("CAMPO Y PRODUCCION", expanded=True):
-            menu_boton("📊 Panel de Producción", "btn_prod_panel_pr", "prod_panel")
-            menu_boton("📝 Reporte diario de avance", "btn_rs_pr", "plan_rs")
-            menu_boton("📈 Avance y SPI", "btn_prod_av_pr", "prod_avance")
-            menu_boton("⚠️ Restricciones", "btn_prod_rest_pr", "prod_restricciones")
-            menu_boton("⏱️ Tareo faseado (TH)", "btn_th_pr", "plan_th")
-            menu_boton("📐 Productividad (ISP)", "btn_isp_pr", "prod_isp")
-            menu_boton("🧱 Control de concreto", "btn_vc_pr", "prod_concreto")
-            menu_boton("👷 Personal y planilla", "btn_per_pr", "plan_personal")
-            menu_boton("📑 Reportes de Campo", "btn_prod_rep_pr", "prod_reportes")
-        with st.sidebar.expander("ALMACEN", expanded=True):
-            menu_boton("🧺 Pedidos de material", "btn_ped_pr", "log_pedidos")
-            menu_boton("📦 Inventario y Stock", "btn_stock_pr", "log_stock")
-        with st.sidebar.expander("OFICINA TECNICA", expanded=True):
-            menu_boton("💼 Valorizaciones de SC", "btn_val_pr", "ot_valorizaciones")
-            menu_boton("📒 Cambios y RFI", "btn_log_pr", "ot_log")
-        with st.sidebar.expander("COSTO", expanded=True):
-            menu_boton("📈 Resultado Operativo (RO)", "btn_ro_pr", "ro_obra")
-    elif es_logistica:
-        with st.sidebar.expander("ALMACEN Y LOGISTICA", expanded=True):
-            menu_boton("📊 Panel Logística (Inicio)", "btn_log_panel", "log_panel")
-            menu_boton("📥 Carga de Insumos y Fases", "btn_carga_ins_log", "carga_insumos")
-            menu_boton("🧺 Pedidos de material", "btn_log_pedidos", "log_pedidos")
-            menu_boton("📝 Requerimientos y Compras", "btn_log_compras", "log_compras")
-            menu_boton("🔄 Ingresos y salidas", "btn_log_kardex", "log_kardex")
-            menu_boton("📦 Inventario y Stock", "btn_log_stock", "log_stock")
-            menu_boton("📑 Reportes y Exportación", "btn_log_reportes", "log_reportes")
-    else:
-        for seccion, pantallas in MENU_ROL.get(rol_norm, {}).items():
-            with st.sidebar.expander(seccion, expanded=True):
-                for texto_m, destino_m in pantallas: menu_boton(texto_m, f"btn_{rol_norm}_{destino_m}", destino_m)
-
+    # El menú sale de MODULOS: cada quien ve solo los módulos y opciones de su función, siempre en el mismo orden.
+    for modulo, pantallas in MODULOS.items():
+        suyas_m = [(c, n) for c, n, *_ in pantallas if c in mis_paginas]
+        if not suyas_m: continue
+        with st.sidebar if modulo == "INICIO" else st.sidebar.expander(modulo, expanded=not es_pmo or any(c == st.session_state.pagina_actual for c, _ in suyas_m)):
+            for clave_m, nombre_m in suyas_m: menu_boton(nombre_m, f"btn_{clave_m}", clave_m)
     if st.sidebar.button("Cerrar Sesión", use_container_width=True):
         del st.session_state.usuario
         st.session_state.pagina_actual = "Home"
@@ -1298,6 +1269,8 @@ try:
         "prod_isp": ("Productividad (ISP)", "HH ganadas del avance in house contra HH invertidas, por subfase"),
         "prod_concreto": ("Control de concreto", "Volumen del plano contra mixers, por etapa"),
         "plan_personal": ("Personal y planilla", "Obreros en planilla propia, costo semanal pagado y staff de la obra"),
+        "ot_contratos": ("Contratos de SC", "Las partidas, el metrado y el precio que se acordó con cada subcontratista"),
+        "accesos": ("Módulos y accesos", "Qué opciones tiene cada función y qué ve cada persona"),
         "ot_valorizaciones": ("Valorizaciones de SC", "Lo aprobado en el avance, al precio del contrato, menos lo que ya se valorizó"),
         "ot_log": ("Cambios y RFI", "Log de adicionales, deductivos, órdenes de cambio y consultas"),
         "ro_obra": ("Resultado Operativo (RO)", "Costo real de tareo, almacén, concreto, compras y subcontratos contra la meta"),
@@ -1355,7 +1328,7 @@ try:
     def rejilla_lista(key, filas, listas, numeros, textos, orden, minimo=5):
         """Tabla para llenar con listas en cada fila. listas = {columna: {código: etiqueta}}; numeros, como en rejilla(); textos = {columna: (título, ancho)}.
         Si una lista cambia a mitad del llenado, lo escrito se conserva. Devuelve las filas con los códigos elegidos."""
-        firma = hash(tuple((c, tuple(v.items())) for c, v in listas.items()))
+        firma = hash((tuple(orden), tuple((c, tuple(v.items())) for c, v in listas.items())))
         s = st.session_state.setdefault("rejillas", {}).setdefault(key, {"firma": firma, "base": filas, "n": 0, "ult": filas})
         if s["firma"] != firma: s.update(firma=firma, base=s["ult"], n=s["n"] + 1)
         b = s["base"] + [{}] * max(0, minimo - len(s["base"]))
@@ -1388,6 +1361,8 @@ try:
         st.session_state.n_reg = st.session_state.get("n_reg", 0) + 1
         st.session_state.rejillas = {}
         st.rerun()
+
+    def nombre_contrato(c): return f"{c['SC'] or 'Sin nombre'} · {c['Contrato']}" + (f" · {c['Alcance']}" if c["Alcance"] else "")
 
     n_reg = st.session_state.get("n_reg", 0)  # cambia al guardar, para que los formularios vuelvan en blanco
 
@@ -1482,7 +1457,7 @@ try:
             c1, c2, c3 = st.columns([4, 1.3, 1.5])
             falta = "" if x["Estado"] == "Cumplido" else (f" · venció hace {-x['Minutos'] // 60} h {-x['Minutos'] % 60} min" if x["Minutos"] < 0 else f" · faltan {x['Minutos'] // 60} h {x['Minutos'] % 60} min")
             c1.markdown(f"{ICONO[x['Estado']]} **{x['Reporte']}**: {x['Estado'].lower()}{' · ' + x['Detalle'] if x['Detalle'] else ''}  \nHora límite {x['Hora_Limite']}{falta}")
-            if x["Estado"] != "Cumplido" and x["Codigo"] in PAGINA_TAREA and c2.button("Ir a registrar" if x["Codigo"] in D.HOJA_REPORTE else "Ir", key=f"ir_{x['Codigo']}", use_container_width=True):
+            if x["Estado"] != "Cumplido" and PAGINA_TAREA.get(x["Codigo"]) in mis_paginas and c2.button("Ir a registrar" if x["Codigo"] in D.HOJA_REPORTE else "Ir", key=f"ir_{x['Codigo']}", use_container_width=True):
                 st.session_state.pagina_actual = PAGINA_TAREA[x["Codigo"]]
                 st.rerun()
             if x["Estado"] != "Cumplido" and x["Codigo"] in D.HOJA_REPORTE:
@@ -3101,19 +3076,168 @@ try:
             st.caption(" ".join(notas))
             st.download_button("⬇️ Descargar RO (CSV)", data=(ro["mensual"].to_csv(index=False) + "\n" + ro["resumen"].to_csv(index=False) + "\n" + ro["fases"].to_csv(index=False) + "\n" + ro["origen"].to_csv(index=False)).encode("utf-8-sig"), file_name=f"RO_{proy_op.replace(' ', '_')}_{f_ro}.csv", mime="text/csv", key="dl_ro")
             for a in [x for x in tb_ro["avisos"] if x.startswith(k["nombre"] + ":")]: st.caption("⚠️ " + a)
+    # ---------------- OFICINA TECNICA: CONTRATOS DE SC ----------------
+    elif pagina == "ot_contratos":
+        st.markdown("### 📑 Contratos de SC")
+        proy_op = resolver_proyecto()
+        t_ot = leer_tablas(libro, tuple(D.HOJAS_TABLERO)); cts, (av_sc, _) = D.contratos_sc(t_ot, proy_op), D.resumen_sc(t_ot, proy_op)
+        if cts:
+            mostrar_alm(pd.DataFrame([{"SC": x["SC"], "Contrato": x["Contrato"], "Alcance": x["Alcance"], "N_Part": len(x["Partidas"]), "Vigente": x["Vigente"], "Avance_Pct": x["Avance_Pct"], "Origen": "App" if x["En_App"] else "Formato SC"} for x in cts.values()]), {**NOMBRES_VAL, "N_Part": "Partidas", "Avance_Pct": "Valorizado (%)"})
+        k_c = st.selectbox("Contrato", [""] + list(cts), format_func=lambda k: nombre_contrato(cts[k]) + ("" if cts[k]["En_App"] else " (del formato SC)") if k else "➕ Nuevo contrato", key=f"ct_sel_{proy_op}_{n_reg}")
+        c0 = cts.get(k_c) or {"Contrato": D.siguiente_contrato(t_ot, proy_op), "SC": "", "Alcance": "", "Paquete": "", "Fecha_Contrato": None, "Monto": 0.0, "Suma_Partidas": 0.0, "Adelanto_Pct": 0.0, "Fondo_Pct": 5.0, "Previo": 0.0, "Previo_Partidas": 0.0, "Estado": "Vigente", "Partidas": {}, "En_App": False}
+        kk = f"{proy_op}_{k_c}_{n_reg}"
+        if k_c and not c0["En_App"]: st.info("Este contrato viene del formato SC. Complétalo y guárdalo aquí para valorizarlo desde la app; lo que ya tenía valorizado se conserva.")
+        dat_x = st.session_state.pop(f"ct_dat_{kk}", {})  # lo que decía el Excel del SC, para no escribirlo otra vez
+        if dat_x.get("SC"): st.session_state[f"ct_scx_{kk}"] = st.session_state[f"ct_sc_{kk}"] = dat_x["SC"]
+        for c, w in (("Adelanto_Pct", "ade"), ("Fondo_Pct", "fon")):
+            if dat_x.get(c): st.session_state[f"ct_{w}_{kk}"] = min(100.0, float(dat_x[c]))
+            st.session_state.setdefault(f"ct_{w}_{kk}", float(c0[c]))
+        scs, paq = D.subcontratistas(t_ot, proy_op, [x for x in (c0["SC"], st.session_state.get(f"ct_scx_{kk}")) if x]), {str(r["Paquete"]): f"{r['Paquete']} · {r['Nombre']}" for r in D.del_proyecto(t_ot["Paquetes_SC"], proy_op).to_dict(orient="records")}
+        f1, f2, f3 = st.columns([1, 2, 2])
+        cod_c = f1.text_input("Código", value=c0["Contrato"], disabled=bool(k_c), key=f"ct_cod_{kk}")
+        sc_c = f2.selectbox("Subcontratista", scs, index=scs.index(c0["SC"]) if c0["SC"] in scs else None, placeholder="Elige o escribe uno nuevo", accept_new_options=True, key=f"ct_sc_{kk}")
+        if (par_c := D.sc_parecido(sc_c, D.subcontratistas(t_ot, proy_op))): st.warning(f"⚠️ «{sc_c}» se parece a **{par_c}**, que ya está registrado. Si es el mismo, elígelo de la lista: con otro nombre no se junta con su avance.")
+        alc_c = f3.text_input("Alcance", value=c0["Alcance"], key=f"ct_alc_{kk}", placeholder="Ej. tarrajeo de muros interiores")
+        g1, g2, g3, g4 = st.columns(4)
+        paq_c = g1.selectbox("Paquete (opcional)", list(paq), index=list(paq).index(c0["Paquete"]) if c0["Paquete"] in paq else None, format_func=paq.get, placeholder="Elige", key=f"ct_paq_{kk}")
+        fec_c = g2.date_input("Fecha del contrato (opcional)", value=c0["Fecha_Contrato"], key=f"ct_fec_{kk}")
+        ade_c, fon_c = g3.number_input("Adelanto (%)", min_value=0.0, max_value=100.0, key=f"ct_ade_{kk}"), g4.number_input("Fondo de garantía (%)", min_value=0.0, max_value=100.0, key=f"ct_fon_{kk}")
+        h1, h2, h3 = st.columns([1, 1, 2])
+        mon_c = h1.number_input("Monto sin IGV (S/)", min_value=0.0, value=float(c0["Monto"] if abs(c0["Monto"] - c0["Suma_Partidas"]) > 0.01 else 0.0), key=f"ct_mon_{kk}", help="Déjalo en 0 para usar la suma de las partidas.")
+        pre_c = h2.number_input("Valorizado antes de usar la app (S/)", min_value=0.0, value=float(c0["Previo"] if abs(c0["Previo"] - c0["Previo_Partidas"]) > 0.01 else 0.0), key=f"ct_pre_{kk}", help="Déjalo en 0 para calcularlo con la columna «Ya valorizado antes».")
+        h3.caption("Si el contrato ya tenía valorizaciones antes de llevarlo en la app, pon en la tabla el metrado que ya se valorizó de cada partida. Suma en lo valorizado y en el RO, y no se vuelve a valorizar.")
+
+        st.markdown("#### Partidas y precio del contrato")
+        part_c = {r["Item"]: r for r in D.avance_partidas(t_ot, proy_op).to_dict(orient="records")}
+        et_c, key_c, subs_c = {i: f"{i} · {r['Nombre']} ({r['Unidad']})" for i, r in part_c.items()}, f"ct_{kk}", D.subfases(t_ot, proy_op)
+        if not part_c: st.warning(f"{proy_op} todavía no tiene su presupuesto en la app. Puedes guardar el contrato con las partidas del SC; cuando la PMO cargue el presupuesto, elige a qué partida corresponde cada una para que su costo entre al RO en su fase.")
+        ya_c = [{"Cod": i.removeprefix(D.PROPIA), "Desc": p["Partida"], "Unidad": p["Unidad"], "Metrado": p["Metrado"], "PU": p["PU"], "Previo": p["Previo"] or None, "Item": p["Ppto"] or None} if p["Propia"] else {"Item": i, "Metrado": p["Metrado"], "PU": p["PU"], "Previo": p["Previo"] or None} for i, p in sorted(c0["Partidas"].items(), key=lambda x: (x[1]["Propia"], D.orden_item(x[0])))]
+        en_tabla = st.session_state.get("rejillas", {}).get(key_c, {}).get("ult", ya_c)
+
+        def con_clave(filas):
+            """Cada fila con lo que la identifica: la partida del presupuesto, o el ítem y la descripción si es propia del SC."""
+            x = {}
+            for n, r in enumerate(filas):
+                c = ("SC", D.norm(r.get("Cod")), D.norm(r.get("Desc"))) if r.get("Desc") else (r.get("Item") or f"_{n}",)
+                while c in x: c = (*c, "otra")
+                x[c] = dict(r)
+            return x
+        def poner_filas(nuevas, manda=("PU",), quitar=False):
+            """Suma partidas a la tabla sin borrar lo escrito: si ya estaba, completa lo que falta y cambia solo las columnas de «manda»."""
+            s = st.session_state["rejillas"][key_c]; x, y = con_clave(s["ult"]), con_clave(nuevas)
+            if quitar: x = {c: r for c, r in x.items() if c in y}
+            for c, r in y.items(): a = x.setdefault(c, {}); a.update({k: v for k, v in r.items() if v is not None and (k in manda or a.get(k) in (None, ""))})
+            s.update(base=list(x.values()), ult=list(x.values()), n=s["n"] + 1); st.rerun()
+
+        with st.expander("📥 Traer las partidas del Excel del SC", expanded=not en_tabla):
+            st.caption("Su cotización, su contrato o la licitación LC-001 que devolvió lleno. La app busca sola la descripción, la unidad, el metrado y el precio, aunque los títulos vengan en dos filas.")
+            arch_c = st.file_uploader("Archivo", type=["xlsx", "xlsm", "xls"], key=f"ct_up_{kk}", label_visibility="collapsed")
+            leido, kx = None, f"{kk}_{arch_c.file_id}" if arch_c else ""
+            if arch_c:
+                cont_x, det_c = arch_c.getvalue(), D.del_proyecto(leer_tablas(libro, ("Partidas_Detalle",))["Partidas_Detalle"], proy_op).to_dict(orient="records")
+                hojas_x, mapa_x, a_mano = st.session_state.get(f"ct_hj_{kx}"), None, st.session_state.get(f"ct_mano_{kx}", False)
+                try: leido = None if a_mano else leer_contrato_sc(cont_x, part_c, det_c, hojas_x or None)
+                except D.SinTitulos as e: st.warning(str(e)); a_mano = True
+                except ValueError as e: st.error(str(e))
+                if a_mano:
+                    try: vis_x = D.vista_excel(cont_x)
+                    except Exception: vis_x = {}
+                    if vis_x:
+                        hoja_x = st.selectbox("Hoja", list(vis_x), key=f"ct_mh_{kx}"); f_x = vis_x[hoja_x]; n_x = max((j + 1 for r in f_x for j, c in enumerate(r) if c), default=1); letra = lambda j: chr(65 + j)
+                        st.dataframe(pd.DataFrame([r[:n_x] for r in f_x], columns=[letra(j) for j in range(n_x)], index=range(1, len(f_x) + 1)), use_container_width=True, height=240)
+                        m_ini, *m_col = st.columns(6)
+                        ini_x = m_ini.number_input("Primera partida, fila", min_value=1, max_value=max(1, len(f_x)), value=1, key=f"ct_mi_{kx}_{hoja_x}")
+                        mapa_x = {"Fila": int(ini_x) - 1, **{k: col.selectbox(n, list(range(n_x)), index=None, format_func=letra, placeholder="Columna", key=f"ct_m{k}_{kx}_{hoja_x}") for col, (k, n) in zip(m_col, (("Cod", "Ítem"), ("Desc", "Descripción"), ("Unidad", "Unidad"), ("Metrado", "Metrado"), ("PU", "Precio unitario")))}}
+                        if mapa_x["Desc"] is None or mapa_x["PU"] is None: st.caption("Elige por lo menos la descripción y el precio unitario.")
+                        else:
+                            try: leido = leer_contrato_sc(cont_x, part_c, det_c, [hoja_x], mapa_x)
+                            except ValueError as e: st.error(str(e))
+            if leido:
+                con_h = {h["Hoja"]: h for h in leido["Hojas"] if h["N"]}
+                if not a_mano and len(con_h) > 1:
+                    st.session_state.setdefault(f"ct_hj_{kx}", leido["Usadas"])
+                    st.multiselect("Hojas que entran", list(con_h), format_func=lambda h: f"{h} ({cuantos(con_h[h]['N'], 'partida')}, S/ {con_h[h]['Monto']:,.0f})", key=f"ct_hj_{kx}", placeholder="Elige al menos una")
+                o1, o2, o3 = st.columns([1.2, 1.2, 1.6], vertical_alignment="center")
+                st.session_state.setdefault(f"ct_igv_{kx}", leido["Con_IGV"])
+                con_igv = o1.checkbox("Los precios incluyen IGV", key=f"ct_igv_{kx}")
+                cambio = o2.number_input("Está en dólares: tipo de cambio (S/)", min_value=0.0, value=None, placeholder="Escríbelo", key=f"ct_tc_{kx}") if leido["Dolares"] else 1.0
+                igv_c = D.num(D.parametros(t_ot, proy_op)["IGV_PCT"]); fx = (cambio or 0.0) / (1 + igv_c / 100 if con_igv else 1)
+                leidas = [{**f, "PU": round(f["PU"] * fx, 4)} for f in leido["Filas"]]
+                n_pro, n_pu, n_inc = sum(bool(f.get("Desc")) for f in leidas), sum(f["Metrado"] == 0 for f in leidas), sum(f["PU"] == 0 for f in leido["Filas"])
+                if leidas and cambio:
+                    st.success(f"**{cuantos(len(leidas), 'partida')} por S/ {sum(f['Metrado'] * f['PU'] for f in leidas):,.2f} sin IGV**: " + " y ".join(x for x in (f"{len(leidas) - n_pro} del presupuesto" if len(leidas) > n_pro else "", f"{n_pro} {'propia' if n_pro == 1 else 'propias'} del SC" if n_pro else "") if x) + ".")
+                    notas = [f"{cuantos(n_pu, 'partida')} sin metrado: {'queda' if n_pu == 1 else 'quedan'} a precio unitario." if n_pu else "", f"{cuantos(n_inc, 'partida')} sin precio propio: {'va incluida' if n_inc == 1 else 'van incluidas'} en las demás." if n_inc else "", f"Los gastos generales y la utilidad ({leido['GG']:g} %) se repartieron en cada precio." if leido["GG"] else "", f"{cuantos(leido['Sin_Precio'], 'partida')} sin metrado ni precio no {'entra' if leido['Sin_Precio'] == 1 else 'entran'}." if leido["Sin_Precio"] else "", f"Cotizadas solo en parte: {', '.join(leido['En_Parte'][:6])}." if leido["En_Parte"] else ""]
+                    if any(notas): st.caption(" ".join(x for x in notas if x))
+                quitar_c = st.checkbox("Quitar de la tabla las partidas que no están en este Excel", key=f"ct_quit_{kx}") if en_tabla else False
+                if st.button("Generar las partidas del contrato", type="primary", key=f"ct_upb_{kk}", disabled=not leidas or not cambio):
+                    if not k_c: st.session_state[f"ct_dat_{kk}"] = leido["Datos"]
+                    if n_pro: st.session_state[f"ct_owx_{kk}"] = True
+                    st.session_state.aviso_carga = f"✅ {cuantos(len(leidas), 'partida')} en la tabla. Todavía no {'está guardada' if len(leidas) == 1 else 'están guardadas'}: revisa a qué partida del presupuesto {'corresponde' if len(leidas) == 1 else 'corresponde cada una'} y pulsa «Guardar contrato»."
+                    poner_filas(leidas, ("PU", "Metrado", "Unidad"), quitar_c)
+            if arch_c: st.checkbox("Señalar yo las columnas", key=f"ct_mano_{kx}", help="Úsalo si la app leyó mal el archivo.")
+
+        a1, a2, a3 = st.columns([1.3, 1, 1], vertical_alignment="center")
+        hay_p = any(r.get("Desc") for r in en_tabla)
+        if st.session_state.pop(f"ct_owx_{kk}", False) or hay_p: st.session_state[f"ct_own_{kk}"] = True
+        propias = a1.toggle("El SC tiene sus propias partidas", key=f"ct_own_{kk}", disabled=hay_p, help="Actívalo para escribir las partidas como están en el contrato del SC y decir a cuál del presupuesto corresponde cada una.")
+        hueco = st.container()  # la tabla va debajo de los botones, pero ellos necesitan que ya exista
+        nums_c = {"Metrado": ("Metrado", "El contratado." + (" Pon 0 si va a precio unitario, sin metrado fijo." if propias else ""), True, 85), "PU": ("P.U. (S/)", "El del contrato, sin IGV; no el de la meta." + (" Pon 0 si está incluida en otra." if propias else ""), True, 90), "Previo": ("Ya valorizado antes", "Metrado valorizado antes de usar la app. Déjalo vacío si el contrato es nuevo.", True, 140)}
+        with hueco:
+            if propias:
+                filas_c = rejilla_lista(key_c, ya_c, {"Item": et_c}, nums_c, {"Cod": ("Ítem", 55), "Desc": ("Partida del SC", 235), "Unidad": ("Und", 60), "Item": ("Partida del presupuesto", 235)}, ["Cod", "Desc", "Unidad", "Metrado", "PU", "Item", "Previo"])
+                st.caption("«Partida del presupuesto» dice a cuál corresponde cada una: con eso su costo entra al RO en su fase. Si las dos se miden en la misma unidad, lo que toca valorizar sale del avance; si no, lo escribe Oficina Técnica. Si la partida es la misma del presupuesto, deja vacía la del SC.")
+            else: filas_c = rejilla_lista(key_c, ya_c, {"Item": et_c}, nums_c, {"Item": ("Partida del presupuesto", 430)}, ["Item", "Metrado", "PU", "Previo"])
+        with a2.popover("➕ Agregar una subfase completa", use_container_width=True, disabled=not subs_c):
+            sub_c = st.multiselect("Subfases", list(subs_c), format_func=lambda s: f"{s} · {subs_c[s]['Nombre']}", key=f"ct_sub_{kk}", placeholder="Elige una o varias")
+            if st.button("Agregar sus partidas", key=f"ct_subb_{kk}", disabled=not sub_c): poner_filas([{"Item": i, "Metrado": r["Metrado"]} for i, r in part_c.items() if str(r["Subfase"]).strip() in sub_c])
+        suyas = [] if av_sc.empty or not sc_c else [i for i in dict.fromkeys(av_sc.loc[[D.norm(s) == D.norm(sc_c) for s in av_sc["SC"]], "Item"]) if i not in {r.get("Item") for r in filas_c}]
+        if a3.button(f"📈 Agregar las que ya ejecutó ({len(suyas)})", key=f"ct_av_{kk}", disabled=not suyas, use_container_width=True): poner_filas([{"Item": i, "Metrado": part_c[i]["Metrado"]} for i in suyas])
+        cab_c = {"Contrato": cod_c.strip().upper(), "SC": sc_c, "Monto": mon_c}
+        st.markdown(f"**Suma de las partidas: S/ {sum(D.num(f.get('Metrado')) * D.num(f.get('PU')) for f in filas_c):,.2f}** sin IGV")
+        if st.button("Guardar contrato", type="primary", key="btn_ct"):
+            st.cache_data.clear()
+            t_f = leer_tablas(libro, tuple(D.HOJAS_TABLERO)); limpias, err_c, avi_c = D.revisar_contrato(t_f, proy_op, cab_c, filas_c, cts[k_c]["Contrato"] if k_c else None)
+            if err_c:
+                for e in err_c[:6]: st.error(e)
+            else:
+                otros_de = lambda h: [r for r in D.del_proyecto(t_f[h], proy_op).to_dict(orient="records") if D.norm(r.get("Contrato")) != D.norm(cab_c["Contrato"])]
+                guardar_tabla_obra(libro, "SC_Precios", proy_op, otros_de("SC_Precios") + [{"Contrato": cab_c["Contrato"], **p} for p in limpias], usuario_reg)
+                guardar_tabla_obra(libro, "SC_Contratos", proy_op, otros_de("SC_Contratos") + [{"Contrato": cab_c["Contrato"], "Subcontratista": str(sc_c).strip(), "Alcance": alc_c.strip(), "Paquete": paq_c or "", "Fecha_Contrato": str(fec_c or ""), "Monto": mon_c or "", "Adelanto_Pct": ade_c, "Fondo_Pct": fon_c, "Valorizado_Previo": pre_c, "Estado": "Vigente"}], usuario_reg)
+                terminar(f"✅ Contrato {cab_c['Contrato']} de {sc_c} guardado con {cuantos(len(limpias), 'partida')}. " + " ".join(avi_c))
+
+    # ---------------- MODULOS Y ACCESOS ----------------
+    elif pagina == "accesos":
+        st.markdown("### 👥 Módulos y accesos")
+        st.caption("✏️ registra o configura · ✅ aprueba · 👁️ solo ve · vacío: no le aparece en su menú y no puede abrirla. Cada persona ve únicamente la obra que tiene asignada; «Portafolio» abre todas.")
+        signo, acc = {"registra": "✏️", "aprueba": "✅", "ve": "👁️"}, {r: accesos_rol(r) for r in NOMBRE_ROL}
+        n_r, cel = len(NOMBRE_ROL), 'style="text-align:center;padding:5px 4px;border-top:1px solid #e3eaea"'
+        cab_a = "".join(f'<th style="text-align:center;padding:8px 4px;font-weight:600;width:7%">{n}</th>' for n in NOMBRE_ROL.values())
+        cuerpo_a = "".join(f'<tr><td colspan="{n_r + 1}" style="background:#e3f1ee;font-weight:700;padding:6px 10px;letter-spacing:.4px">{m}</td></tr>' + "".join(f'<tr><td style="padding:5px 10px;border-top:1px solid #e3eaea">{n}</td>' + "".join(f"<td {cel}>{signo.get(acc[r].get(c), '')}</td>" for r in NOMBRE_ROL) + "</tr>" for c, n, *_ in ps) for m, ps in MODULOS.items())
+        cuerpo_a += f'<tr><td colspan="{n_r + 1}" style="background:#e3f1ee;font-weight:700;padding:6px 10px;letter-spacing:.4px">MONTOS</td></tr><tr><td style="padding:5px 10px;border-top:1px solid #e3eaea">💰 Ve la meta y los precios</td>' + "".join(f"<td {cel}>{'' if r in SIN_MONTOS else '👁️'}</td>" for r in NOMBRE_ROL) + "</tr>"
+        st.markdown(f'<div style="overflow-x:auto;background:#fff;border:1px solid #dbe4e4;border-radius:10px;margin-bottom:12px"><table style="width:100%;border-collapse:collapse;font-size:12.5px;margin:0"><thead><tr><th style="text-align:left;padding:8px 10px;font-weight:600">Opción</th>{cab_a}</tr></thead><tbody>{cuerpo_a}</tbody></table></div>', unsafe_allow_html=True)
+        st.caption("El Residente valida avance, concreto y pedidos, y da la conformidad de las valorizaciones. Producción valida el tareo. La PMO aprueba lo demás.")
+        st.markdown("#### Qué ve cada persona")
+        us_a = D.usuarios(leer_tablas(libro, ("Usuarios_Roles",))["Usuarios_Roles"])
+        filas_u = []
+        for u in us_a:
+            r_u = normalizar_rol(u["rol"]); a_u = accesos_rol(r_u); mods = [m.capitalize() for m, ps in MODULOS.items() if any(c in a_u for c, *_ in ps)]
+            filas_u.append({"Nombre": u["nombre"] or "Sin nombre", "Rol": u["rol"], "Obra": u["proyecto"], "Módulos": ", ".join(mods) if a_u else "⚠️ No entra: su rol no está en la lista", "Opciones": len(a_u), "Montos": "Sí" if a_u and r_u not in SIN_MONTOS else "No"})
+        if filas_u: st.dataframe(pd.DataFrame(filas_u).sort_values(["Obra", "Rol", "Nombre"]), use_container_width=True, hide_index=True, column_config={"Módulos": st.column_config.TextColumn(width=420)})
+        else: st.info("No hay personas en la hoja Usuarios_Roles.")
+
     # ---------------- OFICINA TÉCNICA: VALORIZACIONES DE SC ----------------
     elif pagina == "ot_valorizaciones":
         st.markdown("### 💼 Valorizaciones de SC")
         if not (es_ot or es_residencia or rol_norm == "administracion"): st.error("⛔ Esta pantalla es de Oficina Técnica, el Residente, Administración y la PMO."); st.stop()
         proy_op = resolver_proyecto()
         t_ot, regla_o = leer_tablas(libro, tuple(D.HOJAS_TABLERO)), D.quien_valida(D.usuarios(leer_tablas(libro, ("Usuarios_Roles",))["Usuarios_Roles"]))
-        cts, nom_ct = D.contratos_sc(t_ot, proy_op), lambda k: f"{cts[k]['SC'] or 'Sin nombre'} · {cts[k]['Contrato']}" + (f" · {cts[k]['Alcance']}" if cts[k]["Alcance"] else "")
-        nombres_t = ["📋 Resumen por SC"] + (["🧮 Valorizar"] if es_ot else []) + ["🗂️ Valorizaciones hechas"] + (["📑 Contratos y precios"] if es_ot else [])
+        cts, nom_ct = D.contratos_sc(t_ot, proy_op), lambda k: nombre_contrato(cts[k])
+        nombres_t = ["📋 Resumen por SC"] + (["🧮 Valorizar"] if es_ot else []) + ["🗂️ Valorizaciones hechas"]
         tb = dict(zip(nombres_t, st.tabs(nombres_t)))
         with tb["📋 Resumen por SC"]:
             av_sc, _ = D.resumen_sc(t_ot, proy_op)
             sin_ct = [] if av_sc.empty else [s for s in dict.fromkeys(av_sc["SC"]) if s != D.SIN_SC and D.norm(s) not in {D.norm(c["SC"]) for c in cts.values()}]
-            if not cts: st.info("Todavía no hay contratos de SC en esta obra." + (" Regístralos en «Contratos y precios»." if es_ot else " Los registra Oficina Técnica."))
+            if not cts: st.info("Todavía no hay contratos de SC en esta obra." + (" Regístralos en «Contratos de SC»." if es_ot else " Los registra Oficina Técnica."))
             else:
                 falta_v = D.ejecutado_sin_valorizar(t_ot, proy_op)
                 k1, k2, k3, k4 = st.columns(4); suma = lambda c: sum(x[c] for x in cts.values())
@@ -3131,7 +3255,7 @@ try:
 
         if es_ot:
             with tb["🧮 Valorizar"]:
-                if not cts: st.info("Primero registra el contrato y sus precios en «Contratos y precios».")
+                if not cts: st.info("Primero registra el contrato y sus precios en «Contratos de SC».")
                 else:
                     v1, v2, v3 = st.columns([2.6, 1, 0.8])
                     k_v = v1.selectbox("Contrato", list(cts), format_func=nom_ct, key=f"va_ct_{proy_op}")
@@ -3140,19 +3264,20 @@ try:
                     abierta_v = next((v for v in vivas if v["_Estado"].lower() in ("pendiente", "observado")), None)
                     v3.text_input("Valorización N°", value=str(abierta_v["Numero"] if abierta_v else max([v["Numero"] for v in vivas], default=0) + 1), disabled=True)
                     lin, sin_p = D.lineas_valorizar(t_ot, proy_op, k_v, corte_v)
-                    if sin_p: st.warning(f"{c_v['SC']} tiene avance en partidas sin precio en su contrato: {'; '.join(sin_p[:6])}{'…' if len(sin_p) > 6 else ''}. Agrégalas en «Contratos y precios».")
+                    if sin_p: st.warning(f"{c_v['SC']} tiene avance en partidas sin precio en su contrato: {'; '.join(sin_p[:6])}{'…' if len(sin_p) > 6 else ''}. Agrégalas en «Contratos de SC».")
                     if abierta_v:
                         st.info(f"La valorización N° {abierta_v['Numero']} de {c_v['SC']} (corte {abierta_v['Corte']:%d/%m/%Y}, S/ {abierta_v['Bruto']:,.2f}) " + (f"está observada: «{abierta_v.get('Comentario_Validacion') or 'sin comentario'}». Anúlala en «Mis tareas» y vuelve a prepararla aquí." if abierta_v["_Estado"].lower() == "observado" else "espera la aprobación de la PMO. Cuando se cierre podrás preparar la siguiente."))
-                    elif lin.empty: st.info("Este contrato no tiene avance aprobado a esa fecha." if c_v["Partidas"] else "A este contrato le faltan sus partidas y precios. Ponlos en «Contratos y precios».")
+                    elif lin.empty: st.info("Este contrato no tiene avance aprobado a esa fecha." if c_v["Partidas"] else "A este contrato le faltan sus partidas y precios. Ponlos en «Contratos de SC».")
                     else:
-                        for a in D.avisos_previo(c_v, lin)[:5]: st.warning(a)
+                        for a in D.avisos_previo(c_v, lin)[:5] + D.avisos_compartidas(c_v, lin)[:3]: st.warning(a)
                         if (lin["Por_Validar"] > 0).any(): st.info(f"⏳ {cuantos(int((lin['Por_Validar'] > 0).sum()), 'partida')} con metrado que el Residente todavía no valida. Entrará en la siguiente.")
                         cols_v = ["Item", "Partida"] + (["Etapa"] if (lin["Etapa"] != "").any() else []) + ["Unidad", "Ejecutado", "Ya_Valorizado", "A_Valorizar", "PU", "Contratado"]
-                        vis_v = lin.assign(Etapa=[f"{w:g} % · {e}" if e else "" for e, w in zip(lin["Etapa"], lin["Peso_Pct"])])
+                        vis_v = lin.assign(Item=[i.removeprefix(D.PROPIA) for i in lin["Item"]], Ejecutado=pd.to_numeric(lin["Ejecutado"]), Etapa=[f"{w:g} % · {e}" if e else "" for e, w in zip(lin["Etapa"], lin["Peso_Pct"])])
                         ed_v = rejilla(vis_v[cols_v], {"A_Valorizar": ("A valorizar ✏️", "Sale lo ejecutado que falta valorizar. Puedes bajarlo.", True, 115)}, key=f"va_ed_{proy_op}_{k_v}_{corte_v}_{n_reg}", hide_index=True, use_container_width=True, placeholder="", disabled=[c for c in cols_v if c != "A_Valorizar"],
                                        column_config={"Item": st.column_config.TextColumn("Ítem", width=70), "Partida": st.column_config.TextColumn(width=200), "Etapa": st.column_config.TextColumn("Peso y etapa", width=165), "Unidad": st.column_config.TextColumn("Und", width=45), **{c: st.column_config.NumberColumn(n, format="accounting", width=95) for c, n in (("Contratado", "Contratado"), ("Ejecutado", "Ejecutado"), ("Ya_Valorizado", "Ya valorizado"), ("PU", "P.U. (S/)"))}})
                         filas_v = [{**f, "A_Valorizar": a} for f, a in zip(lin.to_dict(orient="records"), ed_v["A_Valorizar"])]
-                        if (lin["Unidad"] == "glb").any(): st.caption("Los adicionales se valorizan por parte: 1 es todo el adicional, 0.5 la mitad.")
+                        if any(p["Propia"] and not p["Por_Avance"] and p["PU"] > 0 for p in c_v["Partidas"].values()): st.caption("Las partidas sin «Ejecutado» no se miden con el avance de obra: escribe tú lo que toca valorizar. El Residente lo confirma con su conformidad.")
+                        if any(i.startswith(f"{D.TIPOS_LOG['Adicional']}-") for i in lin["Item"]): st.caption("Los adicionales se valorizan por parte: 1 es todo el adicional, 0.5 la mitad.")
                         disp_v = D.material_por_descontar(t_ot, proy_op, c_v["SC"], corte_v)
                         d1, d2, d3 = st.columns([1, 1, 2])
                         mat_v = d1.number_input("Material por descontar (S/)", min_value=0.0, value=float(disp_v), key=f"va_mat_{k_v}_{corte_v}_{n_reg}", help="Lo que almacén le entregó con «se le descuenta» y todavía no se le descontó.")
@@ -3171,7 +3296,7 @@ try:
                             tot_v = c_v["Valorizado"] + q["Bruto"]
                             st.dataframe(pd.DataFrame([{"Concepto": a, "Monto (S/)": b} for a, b in (("Contrato vigente", c_v["Vigente"]), ("Valorizado hasta la anterior", c_v["Valorizado"]), ("Valorizado con esta", tot_v), ("Saldo", c_v["Vigente"] - tot_v))]).style.format({"Monto (S/)": "{:,.2f}"}), use_container_width=True, hide_index=True)
                             if c_v["Vigente"] > 0: st.progress(min(1.0, max(0.0, tot_v / c_v["Vigente"])), text=f"{tot_v / c_v['Vigente'] * 100:.1f} % del contrato")
-                        with st.expander("Ver el monto de cada partida"): mostrar_alm(pd.DataFrame([{**{c: f[c] for c in ("Item", "Partida", "Etapa", "Unidad", "A_Valorizar", "PU")}, "Monto": monto_f(f)} for f in filas_v if D.num(f["A_Valorizar"]) > 0], columns=["Item", "Partida", "Etapa", "Unidad", "A_Valorizar", "PU", "Monto"]), NOMBRES_VAL)
+                        with st.expander("Ver el monto de cada partida"): mostrar_alm(pd.DataFrame([{**{c: f[c] for c in ("Item", "Partida", "Etapa", "Unidad", "A_Valorizar", "PU")}, "Item": f["Item"].removeprefix(D.PROPIA), "Monto": monto_f(f)} for f in filas_v if D.num(f["A_Valorizar"]) > 0], columns=["Item", "Partida", "Etapa", "Unidad", "A_Valorizar", "PU", "Monto"]), NOMBRES_VAL)
                         for a in avi_v: st.warning(a)
                         if st.button("Enviar a aprobación", type="primary", key="btn_va"):
                             st.cache_data.clear()  # se vuelve a leer, por si algo cambió mientras se preparaba
@@ -3180,71 +3305,6 @@ try:
                                 agregar_registro(libro, "SC_Valorizaciones", registro_nuevo(reg_v, usuario_reg))
                                 terminar(f"✅ Valorización N° {reg_v['Numero']} de {reg_v['Subcontratista']} enviada: S/ {reg_v['Bruto']:,.2f}, neto a pagar S/ {reg_v['Neto']:,.2f}. {'Primero le da conformidad el Residente y después la aprueba la PMO' if regla_o('SC_Valorizaciones', usuario_reg, proy_op) == 'residencia' else 'La aprueba la PMO'}.")
                         for e in err_v: (st.info if e.startswith("No hay nada") else st.error)(e)
-
-            with tb["📑 Contratos y precios"]:
-                k_c = st.selectbox("Contrato", [""] + list(cts), format_func=lambda k: nom_ct(k) + ("" if cts[k]["En_App"] else " (del formato SC)") if k else "➕ Nuevo contrato", key=f"ct_sel_{proy_op}_{n_reg}")
-                c0 = cts.get(k_c) or {"Contrato": D.siguiente_contrato(t_ot, proy_op), "SC": "", "Alcance": "", "Paquete": "", "Fecha_Contrato": None, "Monto": 0.0, "Suma_Partidas": 0.0, "Adelanto_Pct": 0.0, "Fondo_Pct": 5.0, "Previo": 0.0, "Previo_Partidas": 0.0, "Estado": "Vigente", "Partidas": {}, "En_App": False}
-                kk = f"{proy_op}_{k_c}_{n_reg}"
-                if k_c and not c0["En_App"]: st.info("Este contrato viene del formato SC. Complétalo y guárdalo aquí para valorizarlo desde la app; lo que ya tenía valorizado se conserva.")
-                dat_x = st.session_state.pop(f"ct_dat_{kk}", {})  # lo que decía el Excel de la licitación, para no escribirlo otra vez
-                if dat_x.get("SC"): st.session_state[f"ct_scx_{kk}"] = st.session_state[f"ct_sc_{kk}"] = dat_x["SC"]
-                for c, w in (("Adelanto_Pct", "ade"), ("Fondo_Pct", "fon")):
-                    if dat_x.get(c): st.session_state[f"ct_{w}_{kk}"] = min(100.0, float(dat_x[c]))
-                scs, paq = D.subcontratistas(t_ot, proy_op, [x for x in (c0["SC"], st.session_state.get(f"ct_scx_{kk}")) if x]), {str(r["Paquete"]): f"{r['Paquete']} · {r['Nombre']}" for r in D.del_proyecto(t_ot["Paquetes_SC"], proy_op).to_dict(orient="records")}
-                f1, f2, f3 = st.columns([1, 2, 2])
-                cod_c = f1.text_input("Código", value=c0["Contrato"], disabled=bool(k_c), key=f"ct_cod_{kk}")
-                sc_c = f2.selectbox("Subcontratista", scs, index=scs.index(c0["SC"]) if c0["SC"] in scs else None, placeholder="Elige o escribe uno nuevo", accept_new_options=True, key=f"ct_sc_{kk}")
-                if (par_c := D.sc_parecido(sc_c, D.subcontratistas(t_ot, proy_op))): st.warning(f"⚠️ «{sc_c}» se parece a **{par_c}**, que ya está registrado. Si es el mismo, elígelo de la lista: con otro nombre no se junta con su avance.")
-                alc_c = f3.text_input("Alcance", value=c0["Alcance"], key=f"ct_alc_{kk}", placeholder="Ej. tarrajeo de muros interiores")
-                g1, g2, g3, g4 = st.columns(4)
-                paq_c = g1.selectbox("Paquete (opcional)", list(paq), index=list(paq).index(c0["Paquete"]) if c0["Paquete"] in paq else None, format_func=paq.get, placeholder="Elige", key=f"ct_paq_{kk}")
-                fec_c = g2.date_input("Fecha del contrato (opcional)", value=c0["Fecha_Contrato"], key=f"ct_fec_{kk}")
-                ade_c, fon_c = g3.number_input("Adelanto (%)", min_value=0.0, max_value=100.0, value=float(c0["Adelanto_Pct"]), key=f"ct_ade_{kk}"), g4.number_input("Fondo de garantía (%)", min_value=0.0, max_value=100.0, value=float(c0["Fondo_Pct"]), key=f"ct_fon_{kk}")
-                h1, h2, h3 = st.columns([1, 1, 2])
-                mon_c = h1.number_input("Monto sin IGV (S/)", min_value=0.0, value=float(c0["Monto"] if abs(c0["Monto"] - c0["Suma_Partidas"]) > 0.01 else 0.0), key=f"ct_mon_{kk}", help="Déjalo en 0 para usar la suma de las partidas.")
-                pre_c = h2.number_input("Valorizado antes de usar la app (S/)", min_value=0.0, value=float(c0["Previo"] if abs(c0["Previo"] - c0["Previo_Partidas"]) > 0.01 else 0.0), key=f"ct_pre_{kk}", help="Déjalo en 0 para calcularlo con la columna «Ya valorizado antes».")
-                h3.caption("Si el contrato ya tenía valorizaciones antes de llevarlo en la app, pon en la tabla el metrado que ya se valorizó de cada partida. Suma en lo valorizado y en el RO, y no se vuelve a valorizar.")
-
-                st.markdown("#### Partidas y precio del contrato")
-                part_c = {r["Item"]: r for r in D.avance_partidas(t_ot, proy_op).to_dict(orient="records")}
-                et_c, key_c, subs_c = {i: f"{i} · {r['Nombre']} ({r['Unidad']})" for i, r in part_c.items()}, f"ct_{kk}", D.subfases(t_ot, proy_op)
-                def poner_filas(nuevas):
-                    """Suma partidas a la tabla sin borrar lo escrito: si ya estaba, solo completa lo que falta."""
-                    s = st.session_state["rejillas"][key_c]; x = {r.get("Item") or f"_{n}": dict(r) for n, r in enumerate(s["ult"])}
-                    for r in nuevas: a = x.setdefault(r["Item"], {}); a.update({c: v for c, v in r.items() if v is not None and (c == "Item" or not a.get(c) or c == "PU")})
-                    s.update(base=list(x.values()), ult=list(x.values()), n=s["n"] + 1); st.rerun()
-                hueco = st.container()  # la tabla se dibuja abajo, pero los botones necesitan que ya exista
-                filas_c = rejilla_lista(key_c, [{"Item": i, "Metrado": p["Metrado"], "PU": p["PU"], "Previo": p["Previo"] or None} for i, p in sorted(c0["Partidas"].items(), key=lambda x: D.orden_item(x[0]))], {"Item": et_c}, {"Metrado": ("Metrado contratado", "", True, 140), "PU": ("P.U. sin IGV (S/)", "El del contrato, no el de la meta.", True, 140), "Previo": ("Ya valorizado antes", "Metrado valorizado antes de usar la app. Déjalo vacío si el contrato es nuevo.", True, 140)}, {"Item": ("Partida del presupuesto", 430)}, ["Item", "Metrado", "PU", "Previo"])
-                with hueco:
-                    a1, a2, a3 = st.columns(3)
-                    with a1.popover("📥 Traer de un Excel", use_container_width=True):
-                        st.caption("La licitación que devolvió el SC (formato LC-001) o cualquier Excel con las columnas Ítem, Metrado y Precio unitario.")
-                        arch_c = st.file_uploader("Archivo", type=["xlsx"], key=f"ct_up_{kk}", label_visibility="collapsed")
-                        if arch_c and st.button("Traer precios", key=f"ct_upb_{kk}"):
-                            det_c = D.del_proyecto(leer_tablas(libro, ("Partidas_Detalle",))["Partidas_Detalle"], proy_op)
-                            try: leidas, dat_c, no_c, parte_c = D.leer_cotizacion(arch_c.getvalue(), part_c, det_c.to_dict(orient="records"))
-                            except ValueError as e: st.error(str(e))
-                            else:
-                                st.session_state.aviso_carga = f"✅ {cuantos(len(leidas), 'partida')} con precio." + (f" Sin partida en la app ({len(no_c)}): {'; '.join(no_c[:4])}." if no_c else "") + (f" Cotizadas solo en parte: {', '.join(parte_c[:6])}." if parte_c else "") + (" Revisa el SC, el adelanto y el fondo de garantía: salieron del archivo." if dat_c and not k_c else "")
-                                if not k_c: st.session_state[f"ct_dat_{kk}"] = dat_c
-                                poner_filas(leidas)
-                    with a2.popover("➕ Agregar una subfase completa", use_container_width=True):
-                        sub_c = st.multiselect("Subfases", list(subs_c), format_func=lambda s: f"{s} · {subs_c[s]['Nombre']}", key=f"ct_sub_{kk}", placeholder="Elige una o varias")
-                        if st.button("Agregar sus partidas", key=f"ct_subb_{kk}", disabled=not sub_c): poner_filas([{"Item": i, "Metrado": r["Metrado"]} for i, r in part_c.items() if str(r["Subfase"]).strip() in sub_c])
-                    suyas = [] if av_sc.empty or not sc_c else [i for i in dict.fromkeys(av_sc.loc[[D.norm(s) == D.norm(sc_c) for s in av_sc["SC"]], "Item"]) if i not in {r.get("Item") for r in filas_c}]
-                    if a3.button(f"📈 Agregar las que ya ejecutó ({len(suyas)})", key=f"ct_av_{kk}", disabled=not suyas, use_container_width=True): poner_filas([{"Item": i, "Metrado": part_c[i]["Metrado"]} for i in suyas])
-                cab_c = {"Contrato": cod_c.strip().upper(), "SC": sc_c, "Monto": mon_c}
-                st.markdown(f"**Suma de las partidas: S/ {sum(D.num(f.get('Metrado')) * D.num(f.get('PU')) for f in filas_c):,.2f}** sin IGV")
-                if st.button("Guardar contrato", type="primary", key="btn_ct"):
-                    st.cache_data.clear()
-                    t_f = leer_tablas(libro, tuple(D.HOJAS_TABLERO)); limpias, err_c, avi_c = D.revisar_contrato(t_f, proy_op, cab_c, filas_c, cts[k_c]["Contrato"] if k_c else None)
-                    if err_c:
-                        for e in err_c[:6]: st.error(e)
-                    else:
-                        otros_de = lambda h: [r for r in D.del_proyecto(t_f[h], proy_op).to_dict(orient="records") if D.norm(r.get("Contrato")) != D.norm(cab_c["Contrato"])]
-                        guardar_tabla_obra(libro, "SC_Precios", proy_op, otros_de("SC_Precios") + [{"Contrato": cab_c["Contrato"], **p} for p in limpias], usuario_reg)
-                        guardar_tabla_obra(libro, "SC_Contratos", proy_op, otros_de("SC_Contratos") + [{"Contrato": cab_c["Contrato"], "Subcontratista": str(sc_c).strip(), "Alcance": alc_c.strip(), "Paquete": paq_c or "", "Fecha_Contrato": str(fec_c or ""), "Monto": mon_c or "", "Adelanto_Pct": ade_c, "Fondo_Pct": fon_c, "Valorizado_Previo": pre_c, "Estado": "Vigente"}], usuario_reg)
-                        terminar(f"✅ Contrato {cab_c['Contrato']} de {sc_c} guardado con {cuantos(len(limpias), 'partida')}. " + " ".join(avi_c))
 
         with tb["🗂️ Valorizaciones hechas"]:
             hechas = sorted(D.valorizaciones(t_ot, proy_op), key=lambda v: (str(v["Corte"] or ""), v["_Fila"]), reverse=True)
