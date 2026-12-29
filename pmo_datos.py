@@ -1,9 +1,9 @@
 # Datos de la app PMO SEMBRA: lee los formatos SEM-PMO, arma el tablero y calcula las tareas del día.
 # No usa Streamlit ni Google: recibe tablas y devuelve tablas, para poder probarlo por separado.
-import io, json, math, re, unicodedata
+import io, json, math, pickle, random, re, threading, time, unicodedata
 from calendar import monthrange
 from datetime import date, datetime, timedelta, timezone
-from functools import lru_cache
+from functools import lru_cache, wraps
 
 import pandas as pd
 
@@ -132,8 +132,159 @@ def estado_validacion(df):
 def solo_aprobados(df): return df if df.empty else df[estado_validacion(df).str.lower().isin(APROBADOS)].copy()
 
 def del_proyecto(df, proyecto):
-    if df is None or df.empty or "Proyecto" not in df.columns: return pd.DataFrame()
-    return df[df["Proyecto"].astype(str).str.strip().str.lower() == str(proyecto).strip().lower()].copy()
+    if df is None: return pd.DataFrame()
+    if df.attrs.get("obra") == _clave_proyecto(proyecto): x = df.copy(); x.attrs = {}; return x  # MemoriaTablero ya la separó
+    if df.empty or "Proyecto" not in df.columns: return pd.DataFrame()
+    return df[df["Proyecto"].astype(str).str.strip().str.lower() == _clave_proyecto(proyecto)].copy()
+
+def _clave_proyecto(p): return str(p).strip().lower()
+
+class TablasObra(dict):
+    """Las tablas de una sola obra. Mientras se usa, recuerda lo que calculan las funciones marcadas con una_vez."""
+    def __init__(self, *a): super().__init__(*a); self.memo = {}
+
+def una_vez(copiar=True):
+    """El tablero pide varias veces lo mismo de una obra (kardex, contratos, avance): con TablasObra se calcula una vez. Con tablas normales no cambia nada.
+    Cada quien recibe su copia, salvo con copiar=False, que es para lo que nadie modifica."""
+    def marca(f):
+        @wraps(f)
+        def g(t, *a, **k):
+            memo = getattr(t, "memo", None)
+            if memo is None: return f(t, *a, **k)
+            c = (f.__name__, a, tuple(sorted(k.items())))
+            if c not in memo: x = f(t, *a, **k); memo[c] = pickle.dumps(x, protocol=5) if copiar else x
+            return pickle.loads(memo[c]) if copiar else memo[c]
+        return g
+    return marca
+
+def _iguales(a, b):
+    """¿Las mismas filas con los mismos valores? El tipo de la columna no cuenta: cambia solo porque otra obra escribió un número donde los demás tienen texto."""
+    if a is b: return True
+    if a is None or b is None or a.shape != b.shape or list(a.columns) != list(b.columns) or not a.index.equals(b.index): return False
+    pares = ((a.iloc[:, i], b.iloc[:, i]) for i in range(a.shape[1]))
+    return all(x.equals(y) if x.dtype == y.dtype else x.astype(object).tolist() == y.astype(object).tolist() for x, y in pares)
+
+class MemoriaTablero:
+    """Lo ya calculado de cada obra. Una obra se rehace solo si cambió alguna de sus filas, su ficha o el día; las demás salen de aquí."""
+    def __init__(self, cortes=2): self.hojas, self.hecho, self.cortes, self.calculadas, self.candado = {}, {}, cortes, 0, threading.RLock()
+
+    def _separar(self, t):
+        for h, df in t.items():
+            if h in self.hojas and self.hojas[h][0] is df: continue
+            if df is None or df.empty or "Proyecto" not in df.columns: self.hojas[h] = (df, None); continue
+            clave, partes = df["Proyecto"].astype(str).str.strip().str.lower().reset_index(drop=True), {}
+            for c, pos in clave.groupby(clave, sort=False).indices.items(): partes[c] = df.take(pos); partes[c].attrs = {"obra": c}
+            self.hojas[h] = (df, partes)
+
+    def _de_obra(self, t, obra):
+        x = TablasObra()
+        for h in t:
+            df, partes = self.hojas[h]
+            if partes is not None and obra not in partes: partes[obra] = df.iloc[:0].copy(); partes[obra].attrs = {"obra": obra}
+            x[h] = df if partes is None else partes[obra]
+        return x
+
+    def obras(self, t, corte):
+        with self.candado:
+            self._separar(t); dia, out, vistas = hoy(), [], set()
+            for p in lista_proyectos(t.get("Maestro_Proyectos")):
+                k = (corte, p["proyecto"], p["nombre"]); vistas.add(k); x, v = self._de_obra(t, _clave_proyecto(p["nombre"])), self.hecho.pop(k, None)
+                # Maestro_Proyectos no se compara: de ahí solo cuenta la ficha de la obra, que va en p.
+                if v and v[0] == dia and v[1] == p and v[2].keys() == x.keys() and all(h == "Maestro_Proyectos" or _iguales(v[2][h], x[h]) for h in x): v = (dia, p, dict(x), v[3])
+                else: v = (dia, dict(p), dict(x), pickle.dumps(_tablero_obra(x, p, corte), protocol=5)); self.calculadas += 1
+                self.hecho[k] = v; out.append(pickle.loads(v[3]))
+            ultimos = list(dict.fromkeys(k[0] for k in reversed(self.hecho)))[:self.cortes]  # solo se guardan los últimos cortes vistos
+            for k in [k for k in self.hecho if k[0] not in ultimos or (k[0] == corte and k not in vistas)]: del self.hecho[k]
+            return out
+
+# ---------------------------------------------------------------- lo ya leído de Google, para no pedirlo otra vez
+_COPIA_LIGERA = int(pd.__version__.split(".")[0]) >= 3  # desde pandas 3, cambiar una copia ligera no toca la original
+
+def codigo_error(e):
+    """El código con que respondió Google, o 0 si el error es de otra cosa."""
+    c = getattr(e, "code", 0)
+    if isinstance(c, int) and c > 0: return c
+    c = getattr(getattr(e, "response", None), "status_code", 0)
+    return c if isinstance(c, int) else 0
+
+def es_pasajero(e):
+    """Google saturado, caído un momento o sin conexión: vale la pena pedirlo otra vez."""
+    return codigo_error(e) in (429, 500, 502, 503, 504) or getattr(e, "retryable", False) is True or (isinstance(e, OSError) and not isinstance(e, (PermissionError, FileNotFoundError)))
+
+def reintentar(pedir, lectura, esperas=(1.5, 4, 10, 25), dormir=time.sleep):
+    """Repite un pedido a Google que no salió. Lo que Google rechaza por exceso de consultas (429) nunca se aplicó y se repite siempre.
+    Los demás fallos se repiten solo al leer: una escritura pudo haber entrado, y repetirla la duplicaría."""
+    inicio = time.monotonic()
+    for s in (*esperas, None):
+        try: return pedir()
+        except Exception as e:
+            if s is None or time.monotonic() - inicio > 60 or not (codigo_error(e) == 429 or (lectura and es_pasajero(e))): raise
+        dormir(s * random.uniform(0.8, 1.2))
+
+class HojasLeidas:
+    """Las hojas de la base ya leídas, para todos los usuarios. Una hoja se vuelve a pedir solo si la app la escribió, si cumplió su tiempo o si alguien pulsa «Actualizar Datos».
+    «cortas» son las que alguien cambia a mano en Google: duran menos."""
+    def __init__(self, vida=600, cortas=(), vida_corta=180):
+        self.vida, self.vida_corta, self.cortas = vida, vida_corta, set(cortas)
+        self.leidas, self.marcas, self.objetos, self.titulos, self.desde, self.version = {}, {}, {}, None, 0.0, time.time_ns()
+        self.leyendo, self.anotando = threading.RLock(), threading.Lock()
+
+    def marcar(self, hoja, nueva=False):
+        """La app escribió en la hoja: lo leído antes de este momento ya no vale."""
+        with self.anotando: self.marcas[hoja] = self.marcas.get(hoja, 0) + 1
+        if nueva: self.titulos = None
+
+    def marca(self, cuales):
+        """Cambia cuando la app escribe en alguna de las hojas que cumplen la condición."""
+        with self.anotando: return tuple(sorted((h, n) for h, n in self.marcas.items() if cuales(h))) + (self.desde,)
+
+    def olvidar(self): self.desde, self.titulos, self.objetos = time.monotonic(), None, {}
+
+    def _vale(self, k, hoja):
+        x = self.leidas.get(k)
+        return x is not None and x[2] == self.marcas.get(hoja, 0) and x[1] >= self.desde and time.monotonic() - x[1] < (self.vida_corta if hoja in self.cortas else self.vida)
+
+    def _guardar(self, k, df, inicio, marca):
+        x = self.leidas.get(k)
+        if x is not None and _iguales(x[0], df): df, v = x[0], x[3]  # no cambió nada: lo calculado con ella sigue sirviendo
+        else: self.version += 1; v = self.version
+        self.leidas[k] = (df, inicio, marca, v, ahora())
+
+    def asegurar(self, hojas, titulos, leer, frescas=()):
+        """Deja listas las hojas pedidas. titulos() da los nombres que existen; leer(lista) las trae en una sola petición. Las «frescas» se piden siempre."""
+        if not frescas and all(self._vale(h, h) for h in hojas): return
+        with self.leyendo:  # si dos personas necesitan lo mismo, la segunda espera y aprovecha la lectura de la primera
+            inicio, faltan = time.monotonic(), [h for h in dict.fromkeys(hojas) if h in frescas or not self._vale(h, h)]
+            if not faltan: return
+            marca, conocidos = {h: self.marcas.get(h, 0) for h in faltan}, self.titulos
+            if conocidos is None or any(h not in conocidos for h in faltan): conocidos = None; self.titulos = set(titulos())
+            pedir = lambda: [h for h in faltan if h in self.titulos]
+            try: nuevas = leer(pedir()) if pedir() else {}
+            except Exception as e:
+                if conocidos is None or codigo_error(e) != 400: self.titulos = None; raise
+                self.titulos = set(titulos()); nuevas = leer(pedir()) if pedir() else {}  # alguien borró o renombró una hoja en Google
+            for h in faltan: self._guardar(h, nuevas[h] if h in nuevas else pd.DataFrame(), inicio, marca[h])
+
+    def tablas(self, hojas): return {h: self.leidas[h][0].copy(deep=not _COPIA_LIGERA) for h in hojas}
+
+    def foto(self, hojas):
+        """Las tablas originales (solo para leer), un número por hoja que cambia cuando cambia su contenido y la hora de la última lectura."""
+        x = {h: self.leidas[h] for h in hojas}
+        return {h: v[0] for h, v in x.items()}, tuple(v[3] for v in x.values()), max((v[4] for h, v in x.items() if h not in self.cortas), default=ahora()).strftime("%d/%m/%Y %H:%M")
+
+    def una(self, hoja, leer):
+        """Una hoja leída a su manera, con las mismas reglas. Si leer() falla no se guarda nada."""
+        k = (hoja, "registros")
+        if not self._vale(k, hoja):
+            with self.leyendo:
+                if not self._vale(k, hoja): inicio, marca = time.monotonic(), self.marcas.get(hoja, 0); self._guardar(k, leer(), inicio, marca)
+        return self.leidas[k][0].copy(deep=not _COPIA_LIGERA)
+
+    def objeto(self, hoja, traer):
+        """La hoja de Google (no sus datos), para agregarle filas o leerla sin preguntar otra vez dónde está."""
+        x = self.objetos.get(hoja)
+        if x is None or time.monotonic() - x[1] > self.vida: x = self.objetos[hoja] = (traer(), time.monotonic())
+        return x[0]
 
 def valores_a_tabla(valores):
     # Los códigos quedan como texto: get_all_records convertiría la subfase 07.10 en 7.1.
@@ -436,6 +587,7 @@ def aplicar_etapas(t, proyecto, items, lista):
     avisos = [f"Ya tenían avance sin etapa: {', '.join(sin[:8])}{' y otras' if len(sin) > 8 else ''}. Ese metrado cuenta como terminado en todas sus etapas; si no es así, corrígelo."] if sin else []
     return [{"Item": i, "Partida": nom.get(i, ""), "Etapa": e, "Peso_Pct": round(w * 100, 2)} for i in sorted(nuevo, key=orden_item) for e, w in nuevo[i]], err, avisos
 
+@una_vez()
 def avance_partidas(t, proyecto, corte=None):
     """Una fila por partida del presupuesto: metrado, lo aprobado, lo que espera validación y su avance contra la línea base.
     En las partidas con etapas, lo ejecutado es el equivalente: el metrado de cada etapa por su peso."""
@@ -539,6 +691,7 @@ def sc_parecido(nombre, conocidos):
     if not a or any(norm(x) == norm(nombre) for x in conocidos): return ""
     return next((x for x in conocidos if (b := limpio(x)) and (a <= b or b <= a)), "")
 
+@una_vez()
 def resumen_sc(t, proyecto, corte=None, anterior=None):
     """Lo que ejecutó cada SC, por partida, para valorizar: hasta el corte anterior, desde entonces hasta este corte y el acumulado. Solo suma lo aprobado; lo pendiente va aparte.
     Devuelve (resumen, detalle por fecha). El saldo es el de la partida, contando también lo que hicieron otros. Las partidas con etapas van en un renglón por etapa, porque cada una se valoriza con su peso."""
@@ -1256,6 +1409,7 @@ def traslado_casa(t, proyecto):
 # ---------------------------------------------------------------- almacén y concreto: a qué precio pasa al costo
 def _clave_mat(p, c): return (str(p).strip().upper(), str(c).strip().upper())
 
+@una_vez(copiar=False)
 def precios_ref(t):
     """Precio de referencia de cada material: el vigente que fijó la PMO u Oficina Técnica o, si no hay, el del presupuesto meta."""
     ref, ins, pa = {}, t.get("Insumos_Proyecto"), t.get("Parametros_Obra")
@@ -1275,6 +1429,7 @@ def es_concreto(material):
     n = norm(material)
     return "concreto" in n and "premez" in n
 
+@una_vez(copiar=False)
 def codigos_unicos(t):
     """Un mismo material puede tener dos códigos en el presupuesto: el que pone SEMBRA y el que pone el subcontratista. En almacén es uno solo. {(OBRA, código): código que manda}"""
     ins, g, out = t.get("Insumos_Proyecto"), {}, {}
@@ -1293,6 +1448,7 @@ def orden_kardex(mv):
     f = columna(mv, "Fecha").astype(str)
     return mv.assign(_d=f.str[:10], _n=n, _h=f).sort_values(["_d", "_n", "_h"], kind="stable").drop(columns=["_d", "_n", "_h"])
 
+@una_vez(copiar=False)
 def _recorrer_kardex(t, proyecto):
     """Los movimientos aprobados, en orden y a costo promedio. Devuelve (valor inicial, [(fila, fecha, tipo, monto, origen del precio, cuánto cambió el valor del almacén)])."""
     ref, uni, P, stock, prom, out = precios_ref(t), codigos_unicos(t), str(proyecto).strip().upper(), {}, {}, []
@@ -1678,6 +1834,7 @@ def armar_conteo(t, proyecto, fecha, filas, cat, responsable=""):
     if not regs and not err and not igual: err.append("Escribe lo contado de al menos un material.")
     return ([] if err else regs), err, igual
 
+@una_vez()
 def entregas_sc(t, proyecto, corte=None):
     """Material entregado a cada SC hasta una fecha, neto de lo que devolvió, y cuánto de eso se le descuenta. El monto sale a costo promedio y solo suma lo aprobado."""
     corte, val, cat, pp, x = corte or hoy(), valorizar_kardex(t, proyecto), catalogo_almacen(t, proyecto, con_sc=True), {}, {}
@@ -2123,6 +2280,7 @@ def precios_sc(t, proyecto):
         out.setdefault(norm(_dato(r.get("Contrato"))), {})[i] = {"Metrado": num(r.get("Metrado")), "PU": num(r.get("PU")), "Previo": num(r.get("Metrado_Previo")), "Unidad": _dato(r.get("Unidad")), "Partida": _dato(r.get("Partida")), "Propia": propia, "Ppto": ppto if propia else i, "Por_Avance": not propia or (ppto in pp and misma_unidad(r.get("Unidad"), pp[ppto]["Unidad"]))}
     return out
 
+@una_vez()
 def valorizaciones(t, proyecto):
     """Las valorizaciones registradas, con su detalle como lista."""
     x = del_proyecto(t.get("SC_Valorizaciones"), proyecto)
@@ -2134,6 +2292,7 @@ def valorizaciones(t, proyecto):
         out.append({**r, "_Fila": n, "_Estado": e, "Numero": int(num(r.get("Numero"))), "Corte": a_fecha(r.get("Corte")), "Detalle": det, **{c: num(r.get(c)) for c in ("Bruto", "Amortizacion", "Materiales", "Otros", "Fondo", "IGV", "Neto")}})
     return sorted(out, key=lambda r: (norm(r.get("Contrato")), r["Numero"], r["_Fila"]))
 
+@una_vez()
 def contratos_sc(t, proyecto):
     """Un registro por contrato: su monto vigente y lo valorizado. Los de la app mandan sobre los del formato SC con el mismo código. {contrato normalizado: {...}}"""
     out, pre = {}, precios_sc(t, proyecto)
@@ -2553,6 +2712,7 @@ def excel_valorizacion(t, proyecto, v):
     ws.freeze_panes = "A9"; ws.page_setup.orientation = "landscape"; ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0; ws.sheet_properties.pageSetUpPr.fitToPage = True
     buf = io.BytesIO(); wb.save(buf); return buf.getvalue()
 
+@una_vez()
 def log_ot(t, proyecto, corte=None):
     """Adicionales, deductivos, órdenes de cambio y RFI en una sola lista, el más nuevo primero. Incluye el control de cambios del formato PP."""
     corte, out, x = corte or hoy(), [], del_proyecto(t.get("Log_OT"), proyecto)
@@ -2776,213 +2936,221 @@ def costos_reales(t, proyecto, fase_sub):
 
 def _limpio(d): return {k: v for k, v in d.items() if v is not None and not (isinstance(v, float) and (math.isnan(v) or math.isinf(v)))}
 
-def construir_tablero(t, corte=None, actualizado=None):
-    corte = corte or hoy()
-    d = {k: [] for k in ("proyectos", "kpis", "evolucion", "curva_s", "flujo", "flujo_detalle", "recursos", "fases", "puente", "desviaciones", "isp", "subcontratos", "cambios", "sc_estado", "sc_curva", "log_estado", "sc_incidencia", "rfi_espera", "rfi_curva", "ro_mes", "flujo_plazos")}
-    avisos, bajos = [], {}
-    for p in lista_proyectos(t.get("Maestro_Proyectos")):
-        cod, nombre = p["proyecto"], p["nombre"]
-        meta, part = del_proyecto(t.get("Meta_Subfase"), nombre), del_proyecto(t.get("Partidas_Proyecto"), nombre)
-        con_datos = not meta.empty
-        d["proyectos"].append({**p, "con_datos": "Sí" if con_datos else "No"})
-        # Contratos, cambios y RFI salen también en la obra que todavía no tiene presupuesto cargado.
-        for destino, filas_g in zip(("sc_estado", "sc_curva", "log_estado", "sc_incidencia", "rfi_espera", "rfi_curva"), graficos_ot(t, nombre, corte).values()):
-            d[destino] += [{"proyecto": cod, **{c.lower(): (txt_fecha(v) if isinstance(v, date) else v) for c, v in x.items()}} for x in filas_g]
-        if not con_datos:
-            d["kpis"].append({"proyecto": cod, "nombre": nombre, "cierre": corte.isoformat(), "tiene_datos": "No"})
-            continue
-        for k, _ in RECURSOS: meta[k] = cnum(meta, f"Meta_{k}"); meta["C" + k] = cnum(meta, f"Cambio_{k}")
-        fase_sub = mapa_fases(t, nombre)
-        tipo_fase = dict(zip(meta["Fase"], meta["Tipo"]))
-        venta, aprob, venta_f, venta_de = venta_obra(t, nombre, meta)
-        meta_orig = float(sum(meta[k].sum() for k, _ in RECURSOS))
-        meta_vig = meta_orig + float(sum(meta["C" + k].sum() for k, _ in RECURSOS))
+PARTES_TABLERO = ("proyectos", "kpis", "evolucion", "curva_s", "flujo", "flujo_detalle", "recursos", "fases", "puente", "desviaciones", "isp", "subcontratos", "cambios", "sc_estado", "sc_curva", "log_estado", "sc_incidencia", "rfi_espera", "rfi_curva", "ro_mes", "flujo_plazos")
 
-        # Avance: metrado aprobado de cada partida por su precio meta.
-        av_fase, avance, ganado_dia, total_part, hecho_item, gan_mes, tot_fase = {}, None, {}, 0.0, {}, {}, {}
-        rs = solo_aprobados(del_proyecto(t.get("RS_Campo"), nombre))
-        if not part.empty:
-            part["Met"], part["Tot"] = cnum(part, "Metrado"), cnum(part, "Total_Meta")
-            total_part = float(part["Tot"].sum())
-            info = {str(i): (f, m, v) for i, f, m, v in zip(part["Item"], part["Fase"], part["Met"], part["Tot"])}
-            if not rs.empty and total_part > 0:
-                rs["_f"], rs["_m"], rs["_i"], rs["_k"], et = columna(rs, "Fecha").map(a_fecha), cnum(rs, "Metrado_Real"), columna(rs, "Codigo_Partida").astype(str).str.strip(), clave_etapas(rs), etapas_partida(t, nombre)
-                rv = rs[rs["_i"].isin(info) & rs["_f"].notna()].sort_values("_f")
-                rv = rv[rv["_f"] <= corte]
-                hecho, gan_fase = {}, {}
-                for i, f, m, k in zip(rv["_i"], rv["_f"], rv["_m"], rv["_k"]):
-                    fase, met, tot = info[i]
-                    if met <= 0: continue
-                    h = hecho.setdefault(i, {}); antes = hecho_partida(et.get(i), met, h); h[k] = h.get(k, 0.0) + m
-                    g = (hecho_partida(et.get(i), met, h) - antes) * tot
-                    gan_fase[fase] = gan_fase.get(fase, 0.0) + g; ganado_dia[f] = ganado_dia.get(f, 0.0) + g; gan_mes[(fase, _im(f))] = gan_mes.get((fase, _im(f)), 0.0) + g
-                if len(rv):
-                    avance = sum(gan_fase.values()) / total_part
-                    hecho_item = {i: hecho_partida(et.get(i), info[i][1], h) for i, h in hecho.items()}
-                    tot_fase = part.groupby("Fase")["Tot"].sum().to_dict()
-                    av_fase = {f: gan_fase.get(f, 0.0) / v for f, v in tot_fase.items() if v > 0}
-                sin_codigo = int((~rs["_i"].isin(info)).sum())
-                if sin_codigo: avisos.append(f"{nombre}: {sin_codigo} registros de avance aprobados no tienen partida del presupuesto y no suman al avance.")
+def _tablero_obra(t, p, corte):
+    """Lo que una obra aporta al tablero: (datos, avisos, recursos con costo bajo). Solo lee filas de esa obra, por eso se puede guardar y no rehacerlo cuando cambia otra."""
+    d, avisos, bajos = {k: [] for k in PARTES_TABLERO}, [], {}
+    cod, nombre = p["proyecto"], p["nombre"]
+    meta, part = del_proyecto(t.get("Meta_Subfase"), nombre), del_proyecto(t.get("Partidas_Proyecto"), nombre)
+    con_datos = not meta.empty
+    d["proyectos"].append({**p, "con_datos": "Sí" if con_datos else "No"})
+    # Contratos, cambios y RFI salen también en la obra que todavía no tiene presupuesto cargado.
+    for destino, filas_g in zip(("sc_estado", "sc_curva", "log_estado", "sc_incidencia", "rfi_espera", "rfi_curva"), graficos_ot(t, nombre, corte).values()):
+        d[destino] += [{"proyecto": cod, **{c.lower(): (txt_fecha(v) if isinstance(v, date) else v) for c, v in x.items()}} for x in filas_g]
+    if not con_datos:
+        d["kpis"].append({"proyecto": cod, "nombre": nombre, "cierre": corte.isoformat(), "tiene_datos": "No"})
+        return d, avisos, bajos
+    for k, _ in RECURSOS: meta[k] = cnum(meta, f"Meta_{k}"); meta["C" + k] = cnum(meta, f"Cambio_{k}")
+    fase_sub = mapa_fases(t, nombre)
+    tipo_fase = dict(zip(meta["Fase"], meta["Tipo"]))
+    venta, aprob, venta_f, venta_de = venta_obra(t, nombre, meta)
+    meta_orig = float(sum(meta[k].sum() for k, _ in RECURSOS))
+    meta_vig = meta_orig + float(sum(meta["C" + k].sum() for k, _ in RECURSOS))
 
-        curva = sorted((a_fecha(f), num(a), num(b), int(num(s))) for f, a, b, s in zip(*[columna(del_proyecto(t.get("Curva_S"), nombre), c) for c in ("Fecha", "Plan_LB", "Plan_Meta", "Semana")]) if a_fecha(f))
-        avance_plan = plan_a_la_fecha([(f, a) for f, a, _, _ in curva], corte) if curva else None
-        for f, a, b, s in curva:
-            real = None
-            if avance is not None and f - timedelta(days=6) <= corte and total_part > 0: real = round(sum(v for x, v in ganado_dia.items() if x <= f) / total_part, 6)
-            d["curva_s"].append(_limpio({"proyecto": cod, "semana": s, "fecha": f.isoformat(), "plan_lb": a, "plan_meta": b, "real": real}))
+    # Avance: metrado aprobado de cada partida por su precio meta.
+    av_fase, avance, ganado_dia, total_part, hecho_item, gan_mes, tot_fase = {}, None, {}, 0.0, {}, {}, {}
+    rs = solo_aprobados(del_proyecto(t.get("RS_Campo"), nombre))
+    if not part.empty:
+        part["Met"], part["Tot"] = cnum(part, "Metrado"), cnum(part, "Total_Meta")
+        total_part = float(part["Tot"].sum())
+        info = {str(i): (f, m, v) for i, f, m, v in zip(part["Item"], part["Fase"], part["Met"], part["Tot"])}
+        if not rs.empty and total_part > 0:
+            rs["_f"], rs["_m"], rs["_i"], rs["_k"], et = columna(rs, "Fecha").map(a_fecha), cnum(rs, "Metrado_Real"), columna(rs, "Codigo_Partida").astype(str).str.strip(), clave_etapas(rs), etapas_partida(t, nombre)
+            rv = rs[rs["_i"].isin(info) & rs["_f"].notna()].sort_values("_f")
+            rv = rv[rv["_f"] <= corte]
+            hecho, gan_fase = {}, {}
+            for i, f, m, k in zip(rv["_i"], rv["_f"], rv["_m"], rv["_k"]):
+                fase, met, tot = info[i]
+                if met <= 0: continue
+                h = hecho.setdefault(i, {}); antes = hecho_partida(et.get(i), met, h); h[k] = h.get(k, 0.0) + m
+                g = (hecho_partida(et.get(i), met, h) - antes) * tot
+                gan_fase[fase] = gan_fase.get(fase, 0.0) + g; ganado_dia[f] = ganado_dia.get(f, 0.0) + g; gan_mes[(fase, _im(f))] = gan_mes.get((fase, _im(f)), 0.0) + g
+            if len(rv):
+                avance = sum(gan_fase.values()) / total_part
+                hecho_item = {i: hecho_partida(et.get(i), info[i][1], h) for i, h in hecho.items()}
+                tot_fase = part.groupby("Fase")["Tot"].sum().to_dict()
+                av_fase = {f: gan_fase.get(f, 0.0) / v for f, v in tot_fase.items() if v > 0}
+            sin_codigo = int((~rs["_i"].isin(info)).sum())
+            if sin_codigo: avisos.append(f"{nombre}: {sin_codigo} registros de avance aprobados no tienen partida del presupuesto y no suman al avance.")
 
-        # Costo real y proyección por fase y recurso.
-        costo, costo_mes = {}, {}
-        costos = costos_detalle(t, nombre, fase_sub)
-        for f, r, v, x, _ in costos:
-            if x and x > corte: continue
-            f = f if f in tipo_fase else (f or "Sin fase")
-            costo[(f, r)] = costo.get((f, r), 0.0) + v
-            if x and (x.year, x.month) == (corte.year, corte.month): costo_mes[f] = costo_mes.get(f, 0.0) + v
-        costo_real = sum(costo.values()) if costo else None
-        g_meta = {(f, k): float(v) for k, _ in RECURSOS for f, v in (meta[k] + meta["C" + k]).groupby(meta["Fase"]).sum().items()}
-        g_orig = {(f, k): float(v) for k, _ in RECURSOS for f, v in meta[k].groupby(meta["Fase"]).sum().items()}
-        for f, x in traslado_casa(t, nombre).items():  # la meta de lo que hace personal de casa se compara con su planilla, no con subcontratos
-            for g in (g_meta, g_orig): g[(f, "MO")] = g.get((f, "MO"), 0.0) + x; g[(f, "SC")] = g.get((f, "SC"), 0.0) - x
-        def av_de(f): return av_fase.get(f, avance if str(tipo_fase.get(f, "")).upper() == "CI" else None)
-        eac = {}
-        for f, k in set(g_meta) | set(costo):
-            m, c, a = g_meta.get((f, k), 0.0), costo.get((f, k), 0.0), av_de(f)
-            # Sin costo cargado se mantiene la meta: suponer costo cero daría un ahorro falso. Con costo y sin avance aprobado, también, hasta que el costo pase de la meta.
-            eac[(f, k)] = m if abs(c) < 0.005 else (c + m * (1 - a) if a else max(m, c))
-        cruzadas = sorted({f[:2] for (f, k), c in costo.items() if c > g_meta.get((f, k), 0.0) + 0.5 and any(m > 0.5 and x == f and costo.get((x, q), 0.0) == 0 for (x, q), m in g_meta.items())})
-        if cruzadas: avisos.append(f"{nombre}: en las fases {', '.join(cruzadas)} hay un recurso que ya gastó más que su meta y otro sin ningún costo. Revisa si alguna compra quedó en el recurso equivocado, porque infla el costo proyectado.")
-        eac_tot = sum(eac.values())
-        ganado_c = costo_c = 0.0
-        sin_costo = []
-        for i, f in enumerate(sorted(set(tipo_fase) | {f for f, _ in costo})):
-            mf, cf, ef, a = sum(g_meta.get((f, k), 0) for k, _ in RECURSOS), sum(costo.get((f, k), 0) for k, _ in RECURSOS), sum(eac.get((f, k), 0) for k, _ in RECURSOS), av_de(f)
-            if a and cf <= 0 and str(tipo_fase.get(f, "")).upper() != "CI": sin_costo.append(f[:2])
-            if a and cf > 0: ganado_c += mf * a; costo_c += cf
-            vf = venta_f.get(f, 0.0)
-            d["fases"].append(_limpio({"proyecto": cod, "fase": f[:2] if f[:2].isdigit() else "—", "descripcion": f[4:] if f[:2].isdigit() else f, "venta": vf if venta > 0 else None, "venta_ganada": vf * a if venta > 0 and a is not None else None, "avance": a,
-                                       "meta_vigente": round(mf, 2), "costo_real": round(cf, 2) if costo else None, "costo_mes": round(costo_mes.get(f, 0), 2) if costo else None, "eac": round(ef, 2), "variacion": round(mf - ef, 2),
-                                       "margen": round(vf - ef, 2) if venta > 0 else None, "cpi": round(mf * a / cf, 3) if a and cf > 0 else None}))
-            if ef - mf > 0.5: d["desviaciones"].append({"proyecto": cod, "subfase": f[:2], "descripcion": f[4:], "variacion": round(mf - ef, 2), "eac": round(ef, 2), "meta_vigente": round(mf, 2)})
-        if sin_costo: avisos.append(f"{nombre}: las fases {', '.join(sin_costo)} tienen avance pero ningún costo aprobado; su proyección se mantiene igual a la meta.")
-        for tipo, etq in (("CD", "Directo"), ("CI", "Indirecto")):
-            for k, rec in RECURSOS:
-                fs = [f for f in set(x for x, _ in eac) if (str(tipo_fase.get(f, "CD")).upper() == "CI") == (tipo == "CI")]
-                mv_, mo_, ev_, cv_ = (sum(q.get((f, k), 0.0) for f in fs) for q in (g_meta, g_orig, eac, costo))
-                if max(abs(mv_), abs(ev_), abs(cv_)) < 0.5: continue
-                d["recursos"].append({"proyecto": cod, "clave": f"{etq}-{rec}", "tipo": etq, "recurso": rec, "costo_real": round(cv_, 2), "saldo": round(ev_ - cv_, 2), "eac": round(ev_, 2), "meta_vigente": round(mv_, 2), "meta_original": round(mo_, 2), "variacion": round(mv_ - ev_, 2)})
+    curva = sorted((a_fecha(f), num(a), num(b), int(num(s))) for f, a, b, s in zip(*[columna(del_proyecto(t.get("Curva_S"), nombre), c) for c in ("Fecha", "Plan_LB", "Plan_Meta", "Semana")]) if a_fecha(f))
+    avance_plan = plan_a_la_fecha([(f, a) for f, a, _, _ in curva], corte) if curva else None
+    for f, a, b, s in curva:
+        real = None
+        if avance is not None and f - timedelta(days=6) <= corte and total_part > 0: real = round(sum(v for x, v in ganado_dia.items() if x <= f) / total_part, 6)
+        d["curva_s"].append(_limpio({"proyecto": cod, "semana": s, "fecha": f.isoformat(), "plan_lb": a, "plan_meta": b, "real": real}))
 
-        # Productividad y PPC.
-        tab_isp, r_isp = isp_subfases(t, nombre, corte)
-        hhp, hhr = (r_isp["ganadas"], r_isp["invertidas"]) if r_isp["ganadas"] is not None else (0.0, 0.0)
-        for r in tab_isp.to_dict(orient="records"):
-            d["isp"].append(_limpio({"proyecto": cod, "partida": r["Subfase"], "descripcion": r["Nombre"] or r["Subfase"], "ip_venta": r["IP_Venta"], "ip_meta": r["IP_Meta"], "ip_acum": r["IP_Real"], "hh_acum": r["HH_Invertidas"], "hh_gp_acum": r["HH_GP"], "estado": r["Estado"]}))
-        # Los tareos de antes, sin subfase ni partida, se comparan con sus HH programadas, si las tienen.
-        th = _tareo(t, nombre)
-        if not th.empty:
-            th = th[(th["_s"] == "") & (th["_f"] <= corte)].copy()
-            th["P"] = cnum(th, "HH_Plan")
-            for f, g in th.groupby(columna(th, "Fase").astype(str)):
-                g, gp = g[g["P"] > 0], None
-                r_hh = float(th.loc[columna(th, "Fase").astype(str) == f, "_hh"].sum())
-                if len(g): gp = float(g["P"].sum() - g["_hh"].sum()); hhp += float(g["P"].sum()); hhr += float(g["_hh"].sum())
-                d["isp"].append(_limpio({"proyecto": cod, "partida": f[:2] if f[:2].isdigit() else "—", "descripcion": (f[4:] if f[:2].isdigit() else (f or "Sin fase")) + " (sin partida)", "hh_acum": round(r_hh, 1), "hh_gp_acum": round(gp, 1) if gp is not None else None, "estado": "Sin partida" if gp is None else ("En meta" if gp >= 0 else "Sobre meta")}))
-        if r_isp["hh"] and r_isp["hh_sin_avance"] > r_isp["hh"] * 0.1: avisos.append(f"{nombre}: {r_isp['hh_sin_avance']:,.0f} de {r_isp['hh']:,.0f} HH de casa están en subfases sin avance in house aprobado; suman al costo, pero no dan HH ganadas.")
-        if r_isp["sin_ratio"]: avisos.append(f"{nombre}: {len(r_isp['sin_ratio'])} partidas con avance in house no tienen ratio meta; sus HH ganadas no se pueden calcular.")
-        sin_precio = sum(o == "Sin precio" for _, o in valorizar_kardex(t, nombre).values()); con_meta = sum(o == "Precio meta" for _, o in valorizar_kardex(t, nombre).values())
-        if sin_precio: avisos.append(f'{nombre}: {sin_precio} {"salida de almacén no tiene precio y entra" if sin_precio == 1 else "salidas de almacén no tienen precio y entran"} al costo en cero. Regístralo en Ingresos y salidas, pestaña Precios.')
-        if con_meta: avisos.append(f"{nombre}: {con_meta} salidas de almacén se valorizaron con el precio meta, porque su ingreso no tiene precio.")
-        vac = tabla_vaciados(t, nombre)
-        if not vac.empty:
-            for r in resumen_concreto(vac, ["Etapa"]).to_dict(orient="records"):
-                if r["Estado"] == "Sobre lo presupuestado": avisos.append(f"{nombre}: el desperdicio de concreto en {r['Etapa'].lower()} va en {r['Desperdicio_Pct']:.1f} % ({r['Desperdicio']:,.1f} m³, S/ {r['Perdida']:,.0f}) y lo presupuestado es {r['Ppto_Pct']:g} %.")
-        ppc = None
-        if not rs.empty:
-            rs["_f"] = columna(rs, "Fecha").map(a_fecha)
-            rf = rs[rs["_f"].notna()]
-            rf = rf[rf["_f"] <= corte]
-            if len(rf):
-                lunes = max(rf["_f"]); lunes -= timedelta(days=lunes.weekday())
-                u = rf[rf["_f"].map(lambda x: lunes <= x <= lunes + timedelta(days=6))]
-                ppc = calcular_ppc(u)
+    # Costo real y proyección por fase y recurso.
+    costo, costo_mes = {}, {}
+    costos = costos_detalle(t, nombre, fase_sub)
+    for f, r, v, x, _ in costos:
+        if x and x > corte: continue
+        f = f if f in tipo_fase else (f or "Sin fase")
+        costo[(f, r)] = costo.get((f, r), 0.0) + v
+        if x and (x.year, x.month) == (corte.year, corte.month): costo_mes[f] = costo_mes.get(f, 0.0) + v
+    costo_real = sum(costo.values()) if costo else None
+    g_meta = {(f, k): float(v) for k, _ in RECURSOS for f, v in (meta[k] + meta["C" + k]).groupby(meta["Fase"]).sum().items()}
+    g_orig = {(f, k): float(v) for k, _ in RECURSOS for f, v in meta[k].groupby(meta["Fase"]).sum().items()}
+    for f, x in traslado_casa(t, nombre).items():  # la meta de lo que hace personal de casa se compara con su planilla, no con subcontratos
+        for g in (g_meta, g_orig): g[(f, "MO")] = g.get((f, "MO"), 0.0) + x; g[(f, "SC")] = g.get((f, "SC"), 0.0) - x
+    def av_de(f): return av_fase.get(f, avance if str(tipo_fase.get(f, "")).upper() == "CI" else None)
+    eac = {}
+    for f, k in set(g_meta) | set(costo):
+        m, c, a = g_meta.get((f, k), 0.0), costo.get((f, k), 0.0), av_de(f)
+        # Sin costo cargado se mantiene la meta: suponer costo cero daría un ahorro falso. Con costo y sin avance aprobado, también, hasta que el costo pase de la meta.
+        eac[(f, k)] = m if abs(c) < 0.005 else (c + m * (1 - a) if a else max(m, c))
+    cruzadas = sorted({f[:2] for (f, k), c in costo.items() if c > g_meta.get((f, k), 0.0) + 0.5 and any(m > 0.5 and x == f and costo.get((x, q), 0.0) == 0 for (x, q), m in g_meta.items())})
+    if cruzadas: avisos.append(f"{nombre}: en las fases {', '.join(cruzadas)} hay un recurso que ya gastó más que su meta y otro sin ningún costo. Revisa si alguna compra quedó en el recurso equivocado, porque infla el costo proyectado.")
+    eac_tot = sum(eac.values())
+    ganado_c = costo_c = 0.0
+    sin_costo = []
+    for i, f in enumerate(sorted(set(tipo_fase) | {f for f, _ in costo})):
+        mf, cf, ef, a = sum(g_meta.get((f, k), 0) for k, _ in RECURSOS), sum(costo.get((f, k), 0) for k, _ in RECURSOS), sum(eac.get((f, k), 0) for k, _ in RECURSOS), av_de(f)
+        if a and cf <= 0 and str(tipo_fase.get(f, "")).upper() != "CI": sin_costo.append(f[:2])
+        if a and cf > 0: ganado_c += mf * a; costo_c += cf
+        vf = venta_f.get(f, 0.0)
+        d["fases"].append(_limpio({"proyecto": cod, "fase": f[:2] if f[:2].isdigit() else "—", "descripcion": f[4:] if f[:2].isdigit() else f, "venta": vf if venta > 0 else None, "venta_ganada": vf * a if venta > 0 and a is not None else None, "avance": a,
+                                   "meta_vigente": round(mf, 2), "costo_real": round(cf, 2) if costo else None, "costo_mes": round(costo_mes.get(f, 0), 2) if costo else None, "eac": round(ef, 2), "variacion": round(mf - ef, 2),
+                                   "margen": round(vf - ef, 2) if venta > 0 else None, "cpi": round(mf * a / cf, 3) if a and cf > 0 else None}))
+        if ef - mf > 0.5: d["desviaciones"].append({"proyecto": cod, "subfase": f[:2], "descripcion": f[4:], "variacion": round(mf - ef, 2), "eac": round(ef, 2), "meta_vigente": round(mf, 2)})
+    if sin_costo: avisos.append(f"{nombre}: las fases {', '.join(sin_costo)} tienen avance pero ningún costo aprobado; su proyección se mantiene igual a la meta.")
+    for tipo, etq in (("CD", "Directo"), ("CI", "Indirecto")):
+        for k, rec in RECURSOS:
+            fs = [f for f in set(x for x, _ in eac) if (str(tipo_fase.get(f, "CD")).upper() == "CI") == (tipo == "CI")]
+            mv_, mo_, ev_, cv_ = (sum(q.get((f, k), 0.0) for f in fs) for q in (g_meta, g_orig, eac, costo))
+            if max(abs(mv_), abs(ev_), abs(cv_)) < 0.5: continue
+            d["recursos"].append({"proyecto": cod, "clave": f"{etq}-{rec}", "tipo": etq, "recurso": rec, "costo_real": round(cv_, 2), "saldo": round(ev_ - cv_, 2), "eac": round(ev_, 2), "meta_vigente": round(mv_, 2), "meta_original": round(mo_, 2), "variacion": round(mv_ - ev_, 2)})
 
-        cambios = del_proyecto(t.get("Cambios_Alcance"), nombre)
-        for _, r in cambios.iterrows():
-            d["cambios"].append({"proyecto": cod, "numero": r.get("Numero"), "fecha": txt_fecha(r.get("Fecha")), "tipo": r.get("Tipo"), "subfase": r.get("Subfase"), "descripcion": r.get("Descripcion"), "meta_total": num(r.get("Meta_Total")),
-                                 "venta_solicitada": num(r.get("Venta_Solicitada")), "venta_aprobada": num(r.get("Venta_Aprobada")), "estado": r.get("Estado")})
-        for r in log_ot(t, nombre, corte):
-            if r["Tipo"] != "RFI" and r["_Fila"] and r["Estado"] != "Anulado": d["cambios"].append({"proyecto": cod, "numero": r["Numero"], "fecha": txt_fecha(r["Fecha"]), "tipo": r["Tipo"], "subfase": r["Subfase"] or "—", "descripcion": r["Asunto"] + (f" ({r['SC']})" if r["SC"] else ""), "meta_total": -r["Monto"] if r["Tipo"] == "Deductivo" else r["Monto"], "venta_solicitada": 0.0, "venta_aprobada": 0.0, "estado": r["Estado"]})
-        con, ct_app = del_proyecto(t.get("Contratos_SC"), nombre), {k: c for k, c in contratos_sc(t, nombre).items() if c["En_App"]}
-        contratados = (set(columna(con, "Paquete").astype(str)) if not con.empty else set()) | {c["Paquete"] for c in ct_app.values()}
-        for c in ct_app.values(): d["subcontratos"].append({"proyecto": cod, "contrato": c["Contrato"], "subcontratista": c["SC"], "subfase": "—", "alcance": f"{c['SC']} · {c['Alcance']}".strip(" ·"), "vigente": c["Vigente"], "valorizado": c["Valorizado"], "saldo": c["Saldo"], "avance": c["Avance_Pct"] / 100, "estado": c["Estado"]})
-        for _, r in con.iterrows():
-            if norm(_dato(r.get("Contrato"))) in ct_app: continue
-            v, z = num(r.get("Vigente")), num(r.get("Valorizado"))
-            d["subcontratos"].append({"proyecto": cod, "contrato": r.get("Contrato"), "subcontratista": r.get("Subcontratista"), "subfase": r.get("Subfase"), "alcance": r.get("Alcance"), "vigente": v, "valorizado": z, "saldo": v - z,
-                                      "avance": z / v if v > 0 else 0, "resultado_compra": num(r.get("Resultado_Compra")), "estado": r.get("Estado")})
-        for _, r in del_proyecto(t.get("Paquetes_SC"), nombre).iterrows():
-            if r.get("Paquete") in contratados or not str(r.get("Se_Registra_En", "")).lower().startswith("subcontrat"): continue
-            d["subcontratos"].append({"proyecto": cod, "contrato": r.get("Paquete"), "subfase": "—", "alcance": f"{r.get('Nombre')} (meta S/ {num(r.get('Meta_SC')):,.0f})", "estado": "Por contratar"})
-        cierres = del_proyecto(t.get("Cierres_Mensuales"), nombre)
-        for _, r in cierres.iterrows():
-            f = txt_fecha(r.get("Cierre"))
-            if f: d["evolucion"].append(_limpio({"proyecto": cod, "cierre": f, "eac": num(r.get("EAC")), "meta_vigente": num(r.get("Meta_Vigente")), "costo_real": num(r.get("Costo_Real"), None), "cpi": num(r.get("CPI"), None), "margen_proyectado": num(r.get("Margen_Proyectado"), None), "pct_margen": num(r.get("Pct_Margen"), None)}))
+    # Productividad y PPC.
+    tab_isp, r_isp = isp_subfases(t, nombre, corte)
+    hhp, hhr = (r_isp["ganadas"], r_isp["invertidas"]) if r_isp["ganadas"] is not None else (0.0, 0.0)
+    for r in tab_isp.to_dict(orient="records"):
+        d["isp"].append(_limpio({"proyecto": cod, "partida": r["Subfase"], "descripcion": r["Nombre"] or r["Subfase"], "ip_venta": r["IP_Venta"], "ip_meta": r["IP_Meta"], "ip_acum": r["IP_Real"], "hh_acum": r["HH_Invertidas"], "hh_gp_acum": r["HH_GP"], "estado": r["Estado"]}))
+    # Los tareos de antes, sin subfase ni partida, se comparan con sus HH programadas, si las tienen.
+    th = _tareo(t, nombre)
+    if not th.empty:
+        th = th[(th["_s"] == "") & (th["_f"] <= corte)].copy()
+        th["P"] = cnum(th, "HH_Plan")
+        for f, g in th.groupby(columna(th, "Fase").astype(str)):
+            g, gp = g[g["P"] > 0], None
+            r_hh = float(th.loc[columna(th, "Fase").astype(str) == f, "_hh"].sum())
+            if len(g): gp = float(g["P"].sum() - g["_hh"].sum()); hhp += float(g["P"].sum()); hhr += float(g["_hh"].sum())
+            d["isp"].append(_limpio({"proyecto": cod, "partida": f[:2] if f[:2].isdigit() else "—", "descripcion": (f[4:] if f[:2].isdigit() else (f or "Sin fase")) + " (sin partida)", "hh_acum": round(r_hh, 1), "hh_gp_acum": round(gp, 1) if gp is not None else None, "estado": "Sin partida" if gp is None else ("En meta" if gp >= 0 else "Sobre meta")}))
+    if r_isp["hh"] and r_isp["hh_sin_avance"] > r_isp["hh"] * 0.1: avisos.append(f"{nombre}: {r_isp['hh_sin_avance']:,.0f} de {r_isp['hh']:,.0f} HH de casa están en subfases sin avance in house aprobado; suman al costo, pero no dan HH ganadas.")
+    if r_isp["sin_ratio"]: avisos.append(f"{nombre}: {len(r_isp['sin_ratio'])} partidas con avance in house no tienen ratio meta; sus HH ganadas no se pueden calcular.")
+    sin_precio = sum(o == "Sin precio" for _, o in valorizar_kardex(t, nombre).values()); con_meta = sum(o == "Precio meta" for _, o in valorizar_kardex(t, nombre).values())
+    if sin_precio: avisos.append(f'{nombre}: {sin_precio} {"salida de almacén no tiene precio y entra" if sin_precio == 1 else "salidas de almacén no tienen precio y entran"} al costo en cero. Regístralo en Ingresos y salidas, pestaña Precios.')
+    if con_meta: avisos.append(f"{nombre}: {con_meta} salidas de almacén se valorizaron con el precio meta, porque su ingreso no tiene precio.")
+    vac = tabla_vaciados(t, nombre)
+    if not vac.empty:
+        for r in resumen_concreto(vac, ["Etapa"]).to_dict(orient="records"):
+            if r["Estado"] == "Sobre lo presupuestado": avisos.append(f"{nombre}: el desperdicio de concreto en {r['Etapa'].lower()} va en {r['Desperdicio_Pct']:.1f} % ({r['Desperdicio']:,.1f} m³, S/ {r['Perdida']:,.0f}) y lo presupuestado es {r['Ppto_Pct']:g} %.")
+    ppc = None
+    if not rs.empty:
+        rs["_f"] = columna(rs, "Fecha").map(a_fecha)
+        rf = rs[rs["_f"].notna()]
+        rf = rf[rf["_f"] <= corte]
+        if len(rf):
+            lunes = max(rf["_f"]); lunes -= timedelta(days=lunes.weekday())
+            u = rf[rf["_f"].map(lambda x: lunes <= x <= lunes + timedelta(days=6))]
+            ppc = calcular_ppc(u)
 
-        if avance is not None and avance_plan and avance_plan > 0.05 and avance < avance_plan * 0.3:
-            avisos.append(f"{nombre}: el avance aprobado es {avance:.1%} y la línea base va en {avance_plan:.1%}. Si la obra ya venía trabajando, carga su avance acumulado en «Cargar formatos SEM-PMO»; mientras tanto su SPI no es real.")
-        spi = avance / avance_plan if avance is not None and avance_plan and avance_plan > 0.0005 else None
-        # Margen mes a mes (RO) y flujo de caja, los dos sobre el mismo calendario.
-        sin_datos, p_obra, ritmo = avance is None and not costos, parametros(t, nombre), None
-        cal, conc, caja, tab_ro = calendario_obra(part, p, corte, sin_datos, hecho_item), {}, [], []
-        if not cal: avisos.append(f"{nombre}: sin fechas de línea base no se puede proyectar el flujo de caja.")
-        else:
-            falta, sin_reg = por_gastar(cal, tipo_fase, g_meta, costo, eac, av_de)
-            previo = min([_im(f) for f in ganado_dia] or [_im(x) for *_, x, _ in costos if x and x <= corte] or [_im(min(cal["ini"], corte))])
-            serie = margen_mensual(corte, previo, g_meta, venta_f, costos, tipo_fase, gan_mes, tot_fase, total_part, avance, falta)
-            # Recursos con costo registrado que no llega ni a la mitad de lo ejecutado: casi siempre es costo que falta registrar, no ahorro.
-            bajos[nombre] = sorted(((f, dict(RECURSOS).get(r, r), costo[f, r], v * min(1.0, av_de(f))) for (f, r), v in g_meta.items() if av_de(f) and costo.get((f, r), 0.0) >= 0.005 and v * min(1.0, av_de(f)) - 2 * costo[f, r] > 0.001 * meta_vig), key=lambda x: x[2] - x[3])
-            # La tendencia usa el rendimiento de hoy. No se calcula con menos de 5 % de avance ni si más del 20 % de lo ejecutado está sin su costo: daría un ahorro que no existe.
-            gan_h, cos_h, reg_h = (sum(x[c] for (_, tipo), x in serie.items() if tipo == "Real") for c in ("ganado", "costo", "por_registrar"))
-            hueco = reg_h + sum(v - c for *_, c, v in bajos[nombre])
-            ritmo = gan_h / (cos_h + reg_h) if avance is not None and avance >= 0.05 and cos_h + reg_h > 0 and gan_h > 0 and hueco <= 0.2 * gan_h else None
-            tab_ro = tabla_margen(serie, ritmo)
-            v_mes = {}
-            for (m, tipo), x in serie.items():  # al propietario solo se le cobra lo que tiene avance aprobado; lo demás, desde el mes siguiente al corte
-                v_mes[m] = v_mes.get(m, 0.0) + x["venta_avance"]
-                if x["venta"] - x["venta_avance"] > 0.005 and tipo == "Real": z = _im(cal["desde"]); v_mes[z] = v_mes.get(z, 0.0) + x["venta"] - x["venta_avance"]
-            pagos = pagos_obra(t, nombre, corte, cal, previo, tipo_fase, costos, falta, sin_reg)
-            meses, conc, real_h, av_f = flujo_obra(t, nombre, corte, cal, pagos, sin_datos, venta, v_mes)
-            avisos += av_f
-            caja = tabla_flujo(meses, conc, real_h, num(p_obra["CAJA_INICIAL"]))
-            if venta > 0:
-                r_c, tx_c = resumen_caja(caja), texto_cobro(p_obra)
-                un_plazo = next((n_d for n_d in PLAZOS_COBRO if tx_c == f"a {n_d} días"), None)  # el plazo configurado no se repite entre las alternativas
-                d["flujo_plazos"].append({"proyecto": cod, "plazo": "Configurado: " + tx_c, "dias": un_plazo, "actual": "Sí", **r_c})
-                for n_d in PLAZOS_COBRO:
-                    if n_d == un_plazo: continue
-                    ms, cc, rh, _ = flujo_obra(t, nombre, corte, cal, pagos, sin_datos, venta, v_mes, {"TRAMO1_PCT": 100, "TRAMO1_DIAS": n_d, "TRAMO2_DIAS": n_d, "FACTORING": "NO"})
-                    d["flujo_plazos"].append({"proyecto": cod, "plazo": f"A {n_d} días", "dias": n_d, "actual": "No", **resumen_caja(tabla_flujo(ms, cc, rh, num(p_obra["CAJA_INICIAL"])))})
-        d["ro_mes"] += [{"proyecto": cod, **x} for x in tab_ro]
-        d["flujo"] += [{"proyecto": cod, **x} for x in caja]
-        d["flujo_detalle"] += [{"proyecto": cod, "mes": x["mes"], "orden": o, "concepto": c, "monto": round(conc[c][j], 2), "tipo": x["tipo"]} for j, x in enumerate(caja) for o, c in enumerate(CONCEPTOS_CAJA, 1) if any(abs(v) >= 1 for v in conc[c])]
-        peor = min(caja, key=lambda x: x["saldo"], default=None)
-        k = {"proyecto": cod, "nombre": nombre, "cierre": corte.isoformat(), "avance_real": avance, "avance_plan": avance_plan, "costo_real": costo_real, "eac": round(eac_tot, 2), "meta_vigente": round(meta_vig, 2), "meta_original": round(meta_orig, 2),
-             "cpi": round(ganado_c / costo_c, 3) if costo_c > 0 else None, "spi": round(spi, 3) if spi is not None else None, "ip": round(hhp / hhr, 3) if hhr > 0 else None, "hh_gp_acum": round(hhp - hhr, 1) if hhr > 0 else None, "ppc": ppc,
-             "fin_vigente": p["fin"] or (curva[-1][0].isoformat() if curva else None), "cambios_alcance": round(meta_vig - meta_orig, 2), "tiene_datos": "Sí",
-             "caja_corte": next((x["saldo"] for x in caja if x["mes"][:7] == corte.isoformat()[:7]), None), "exposicion_max": min(0.0, peor["saldo"]) if peor else None, "mes_exposicion": peor["mes"] if peor and peor["saldo"] < 0 else None}
-        hechos, mes_c = [x for x in tab_ro if x["tipo"] == "Real"], corte.isoformat()[:7]
-        este = next((x for x in hechos if x["mes"][:7] == mes_c), {}) if hechos else {}
-        k.update(_limpio({"margen_meta": round(meta_vig - eac_tot, 2), "margen_meta_pct": (meta_vig - eac_tot) / meta_vig if meta_vig else None, "ro_mes": este.get("margen", 0.0) if hechos else None, "ro_mes_pct": este["margen"] / este["ganado"] if este.get("ganado", 0) > 1 else None,
-                          "ro_ac": hechos[-1]["margen_ac"] if hechos else None, "ro_ac_pct": hechos[-1]["margen_ac"] / hechos[-1]["ganado_ac"] if hechos and hechos[-1]["ganado_ac"] > 1 else None, "ro_tend": tab_ro[-1]["tend_ac"] if tab_ro else None, "ritmo": ritmo, "por_registrar": sum(x["por_registrar"] for x in hechos) if hechos else None}))
+    cambios = del_proyecto(t.get("Cambios_Alcance"), nombre)
+    for _, r in cambios.iterrows():
+        d["cambios"].append({"proyecto": cod, "numero": r.get("Numero"), "fecha": txt_fecha(r.get("Fecha")), "tipo": r.get("Tipo"), "subfase": r.get("Subfase"), "descripcion": r.get("Descripcion"), "meta_total": num(r.get("Meta_Total")),
+                             "venta_solicitada": num(r.get("Venta_Solicitada")), "venta_aprobada": num(r.get("Venta_Aprobada")), "estado": r.get("Estado")})
+    for r in log_ot(t, nombre, corte):
+        if r["Tipo"] != "RFI" and r["_Fila"] and r["Estado"] != "Anulado": d["cambios"].append({"proyecto": cod, "numero": r["Numero"], "fecha": txt_fecha(r["Fecha"]), "tipo": r["Tipo"], "subfase": r["Subfase"] or "—", "descripcion": r["Asunto"] + (f" ({r['SC']})" if r["SC"] else ""), "meta_total": -r["Monto"] if r["Tipo"] == "Deductivo" else r["Monto"], "venta_solicitada": 0.0, "venta_aprobada": 0.0, "estado": r["Estado"]})
+    con, ct_app = del_proyecto(t.get("Contratos_SC"), nombre), {k: c for k, c in contratos_sc(t, nombre).items() if c["En_App"]}
+    contratados = (set(columna(con, "Paquete").astype(str)) if not con.empty else set()) | {c["Paquete"] for c in ct_app.values()}
+    for c in ct_app.values(): d["subcontratos"].append({"proyecto": cod, "contrato": c["Contrato"], "subcontratista": c["SC"], "subfase": "—", "alcance": f"{c['SC']} · {c['Alcance']}".strip(" ·"), "vigente": c["Vigente"], "valorizado": c["Valorizado"], "saldo": c["Saldo"], "avance": c["Avance_Pct"] / 100, "estado": c["Estado"]})
+    for _, r in con.iterrows():
+        if norm(_dato(r.get("Contrato"))) in ct_app: continue
+        v, z = num(r.get("Vigente")), num(r.get("Valorizado"))
+        d["subcontratos"].append({"proyecto": cod, "contrato": r.get("Contrato"), "subcontratista": r.get("Subcontratista"), "subfase": r.get("Subfase"), "alcance": r.get("Alcance"), "vigente": v, "valorizado": z, "saldo": v - z,
+                                  "avance": z / v if v > 0 else 0, "resultado_compra": num(r.get("Resultado_Compra")), "estado": r.get("Estado")})
+    for _, r in del_proyecto(t.get("Paquetes_SC"), nombre).iterrows():
+        if r.get("Paquete") in contratados or not str(r.get("Se_Registra_En", "")).lower().startswith("subcontrat"): continue
+        d["subcontratos"].append({"proyecto": cod, "contrato": r.get("Paquete"), "subfase": "—", "alcance": f"{r.get('Nombre')} (meta S/ {num(r.get('Meta_SC')):,.0f})", "estado": "Por contratar"})
+    cierres = del_proyecto(t.get("Cierres_Mensuales"), nombre)
+    for _, r in cierres.iterrows():
+        f = txt_fecha(r.get("Cierre"))
+        if f: d["evolucion"].append(_limpio({"proyecto": cod, "cierre": f, "eac": num(r.get("EAC")), "meta_vigente": num(r.get("Meta_Vigente")), "costo_real": num(r.get("Costo_Real"), None), "cpi": num(r.get("CPI"), None), "margen_proyectado": num(r.get("Margen_Proyectado"), None), "pct_margen": num(r.get("Pct_Margen"), None)}))
+
+    if avance is not None and avance_plan and avance_plan > 0.05 and avance < avance_plan * 0.3:
+        avisos.append(f"{nombre}: el avance aprobado es {avance:.1%} y la línea base va en {avance_plan:.1%}. Si la obra ya venía trabajando, carga su avance acumulado en «Cargar formatos SEM-PMO»; mientras tanto su SPI no es real.")
+    spi = avance / avance_plan if avance is not None and avance_plan and avance_plan > 0.0005 else None
+    # Margen mes a mes (RO) y flujo de caja, los dos sobre el mismo calendario.
+    sin_datos, p_obra, ritmo = avance is None and not costos, parametros(t, nombre), None
+    cal, conc, caja, tab_ro = calendario_obra(part, p, corte, sin_datos, hecho_item), {}, [], []
+    if not cal: avisos.append(f"{nombre}: sin fechas de línea base no se puede proyectar el flujo de caja.")
+    else:
+        falta, sin_reg = por_gastar(cal, tipo_fase, g_meta, costo, eac, av_de)
+        previo = min([_im(f) for f in ganado_dia] or [_im(x) for *_, x, _ in costos if x and x <= corte] or [_im(min(cal["ini"], corte))])
+        serie = margen_mensual(corte, previo, g_meta, venta_f, costos, tipo_fase, gan_mes, tot_fase, total_part, avance, falta)
+        # Recursos con costo registrado que no llega ni a la mitad de lo ejecutado: casi siempre es costo que falta registrar, no ahorro.
+        bajos[nombre] = sorted(((f, dict(RECURSOS).get(r, r), costo[f, r], v * min(1.0, av_de(f))) for (f, r), v in g_meta.items() if av_de(f) and costo.get((f, r), 0.0) >= 0.005 and v * min(1.0, av_de(f)) - 2 * costo[f, r] > 0.001 * meta_vig), key=lambda x: x[2] - x[3])
+        # La tendencia usa el rendimiento de hoy. No se calcula con menos de 5 % de avance ni si más del 20 % de lo ejecutado está sin su costo: daría un ahorro que no existe.
+        gan_h, cos_h, reg_h = (sum(x[c] for (_, tipo), x in serie.items() if tipo == "Real") for c in ("ganado", "costo", "por_registrar"))
+        hueco = reg_h + sum(v - c for *_, c, v in bajos[nombre])
+        ritmo = gan_h / (cos_h + reg_h) if avance is not None and avance >= 0.05 and cos_h + reg_h > 0 and gan_h > 0 and hueco <= 0.2 * gan_h else None
+        tab_ro = tabla_margen(serie, ritmo)
+        v_mes = {}
+        for (m, tipo), x in serie.items():  # al propietario solo se le cobra lo que tiene avance aprobado; lo demás, desde el mes siguiente al corte
+            v_mes[m] = v_mes.get(m, 0.0) + x["venta_avance"]
+            if x["venta"] - x["venta_avance"] > 0.005 and tipo == "Real": z = _im(cal["desde"]); v_mes[z] = v_mes.get(z, 0.0) + x["venta"] - x["venta_avance"]
+        pagos = pagos_obra(t, nombre, corte, cal, previo, tipo_fase, costos, falta, sin_reg)
+        meses, conc, real_h, av_f = flujo_obra(t, nombre, corte, cal, pagos, sin_datos, venta, v_mes)
+        avisos += av_f
+        caja = tabla_flujo(meses, conc, real_h, num(p_obra["CAJA_INICIAL"]))
         if venta > 0:
-            base = venta - aprob
-            k.update(_limpio({"venta_de": venta_de, "ut_mes": este.get("utilidad") if hechos else None, "ut_mes_pct": este["utilidad"] / este["venta"] if este.get("venta", 0) > 1 else None, "ut_ac": hechos[-1]["utilidad_ac"] if hechos else None, "ut_ac_pct": hechos[-1]["utilidad_ac"] / hechos[-1]["venta_ac"] if hechos and hechos[-1]["venta_ac"] > 1 else None}))
-            mg, mb = venta - eac_tot, base - meta_orig
-            k.update({"venta": round(venta, 2), "venta_ganada": venta * avance if avance is not None else None, "eac_vs_base": eac_tot / venta - 1, "margen_proyectado": round(mg, 2), "pct_margen": mg / venta, "pct_margen_base": mb / base if base else None,
-                      "margen_vs_base_pt": round((mg / venta - (mb / base if base else 0)) * 100, 2), "venta_aprobada_cambios": aprob})
-            for o, (c, m, tt) in enumerate([("Margen línea base (meta original)", mb, "Sí"), ("Cambios de alcance", -(meta_vig - meta_orig), "No"), ("Venta aprobada por cambios", aprob, "No"), ("Desempeño", meta_vig - eac_tot, "No"), ("Margen proyectado", mg, "Sí")], 1):
-                d["puente"].append({"proyecto": cod, "orden": o, "concepto": c, "monto": round(m, 2), "total": tt})
-        d["kpis"].append(_limpio(k))
+            r_c, tx_c = resumen_caja(caja), texto_cobro(p_obra)
+            un_plazo = next((n_d for n_d in PLAZOS_COBRO if tx_c == f"a {n_d} días"), None)  # el plazo configurado no se repite entre las alternativas
+            d["flujo_plazos"].append({"proyecto": cod, "plazo": "Configurado: " + tx_c, "dias": un_plazo, "actual": "Sí", **r_c})
+            for n_d in PLAZOS_COBRO:
+                if n_d == un_plazo: continue
+                ms, cc, rh, _ = flujo_obra(t, nombre, corte, cal, pagos, sin_datos, venta, v_mes, {"TRAMO1_PCT": 100, "TRAMO1_DIAS": n_d, "TRAMO2_DIAS": n_d, "FACTORING": "NO"})
+                d["flujo_plazos"].append({"proyecto": cod, "plazo": f"A {n_d} días", "dias": n_d, "actual": "No", **resumen_caja(tabla_flujo(ms, cc, rh, num(p_obra["CAJA_INICIAL"])))})
+    d["ro_mes"] += [{"proyecto": cod, **x} for x in tab_ro]
+    d["flujo"] += [{"proyecto": cod, **x} for x in caja]
+    d["flujo_detalle"] += [{"proyecto": cod, "mes": x["mes"], "orden": o, "concepto": c, "monto": round(conc[c][j], 2), "tipo": x["tipo"]} for j, x in enumerate(caja) for o, c in enumerate(CONCEPTOS_CAJA, 1) if any(abs(v) >= 1 for v in conc[c])]
+    peor = min(caja, key=lambda x: x["saldo"], default=None)
+    k = {"proyecto": cod, "nombre": nombre, "cierre": corte.isoformat(), "avance_real": avance, "avance_plan": avance_plan, "costo_real": costo_real, "eac": round(eac_tot, 2), "meta_vigente": round(meta_vig, 2), "meta_original": round(meta_orig, 2),
+         "cpi": round(ganado_c / costo_c, 3) if costo_c > 0 else None, "spi": round(spi, 3) if spi is not None else None, "ip": round(hhp / hhr, 3) if hhr > 0 else None, "hh_gp_acum": round(hhp - hhr, 1) if hhr > 0 else None, "ppc": ppc,
+         "fin_vigente": p["fin"] or (curva[-1][0].isoformat() if curva else None), "cambios_alcance": round(meta_vig - meta_orig, 2), "tiene_datos": "Sí",
+         "caja_corte": next((x["saldo"] for x in caja if x["mes"][:7] == corte.isoformat()[:7]), None), "exposicion_max": min(0.0, peor["saldo"]) if peor else None, "mes_exposicion": peor["mes"] if peor and peor["saldo"] < 0 else None}
+    hechos, mes_c = [x for x in tab_ro if x["tipo"] == "Real"], corte.isoformat()[:7]
+    este = next((x for x in hechos if x["mes"][:7] == mes_c), {}) if hechos else {}
+    k.update(_limpio({"margen_meta": round(meta_vig - eac_tot, 2), "margen_meta_pct": (meta_vig - eac_tot) / meta_vig if meta_vig else None, "ro_mes": este.get("margen", 0.0) if hechos else None, "ro_mes_pct": este["margen"] / este["ganado"] if este.get("ganado", 0) > 1 else None,
+                      "ro_ac": hechos[-1]["margen_ac"] if hechos else None, "ro_ac_pct": hechos[-1]["margen_ac"] / hechos[-1]["ganado_ac"] if hechos and hechos[-1]["ganado_ac"] > 1 else None, "ro_tend": tab_ro[-1]["tend_ac"] if tab_ro else None, "ritmo": ritmo, "por_registrar": sum(x["por_registrar"] for x in hechos) if hechos else None}))
+    if venta > 0:
+        base = venta - aprob
+        k.update(_limpio({"venta_de": venta_de, "ut_mes": este.get("utilidad") if hechos else None, "ut_mes_pct": este["utilidad"] / este["venta"] if este.get("venta", 0) > 1 else None, "ut_ac": hechos[-1]["utilidad_ac"] if hechos else None, "ut_ac_pct": hechos[-1]["utilidad_ac"] / hechos[-1]["venta_ac"] if hechos and hechos[-1]["venta_ac"] > 1 else None}))
+        mg, mb = venta - eac_tot, base - meta_orig
+        k.update({"venta": round(venta, 2), "venta_ganada": venta * avance if avance is not None else None, "eac_vs_base": eac_tot / venta - 1, "margen_proyectado": round(mg, 2), "pct_margen": mg / venta, "pct_margen_base": mb / base if base else None,
+                  "margen_vs_base_pt": round((mg / venta - (mb / base if base else 0)) * 100, 2), "venta_aprobada_cambios": aprob})
+        for o, (c, m, tt) in enumerate([("Margen línea base (meta original)", mb, "Sí"), ("Cambios de alcance", -(meta_vig - meta_orig), "No"), ("Venta aprobada por cambios", aprob, "No"), ("Desempeño", meta_vig - eac_tot, "No"), ("Margen proyectado", mg, "Sí")], 1):
+            d["puente"].append({"proyecto": cod, "orden": o, "concepto": c, "monto": round(m, 2), "total": tt})
+    d["kpis"].append(_limpio(k))
+    return d, avisos, bajos
+
+def construir_tablero(t, corte=None, actualizado=None, memoria=None):
+    corte, memoria = corte or hoy(), memoria or MemoriaTablero()
+    d, avisos, bajos = {k: [] for k in PARTES_TABLERO}, [], {}
+    for d_o, avisos_o, bajos_o in memoria.obras(t, corte):
+        for k in d: d[k] += d_o[k]
+        avisos += avisos_o; bajos.update(bajos_o)
     # La cartera suma los saldos mes a mes: una obra que ya terminó mantiene su saldo final hasta el último mes de las demás.
     ultimo = max((x["mes"] for x in d["flujo"]), default=None)
     for cod in {x["proyecto"] for x in d["flujo"]}:

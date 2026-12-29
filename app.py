@@ -463,55 +463,92 @@ def obtener_logo_base64(ruta="logo.png"):
 def conectar_google():
     creds_dict = st.secrets["gcp_service_account"]
     creds = Credentials.from_service_account_info(creds_dict, scopes=["https://www.googleapis.com/auth/spreadsheets", "https://www.googleapis.com/auth/drive"])
-    gc = gspread.authorize(creds)
+    class ConReintento(gspread.HTTPClient):
+        def request(self, method, *a, **k):
+            pedir = super().request
+            return D.reintentar(lambda: pedir(method, *a, **k), str(method).lower() == "get")
+    gc = gspread.authorize(creds, http_client=ConReintento)
+    gc.set_timeout((15, 185))  # Google corta a los 180 s: sin límite, una conexión muerta dejaría la app esperando para siempre
     return gc.open_by_key(SHEET_ID)
 
-@st.cache_data(ttl=180)
-def leer_tabla(_libro, nombre_hoja):
-    try: return pd.DataFrame(_libro.worksheet(nombre_hoja).get_all_records())
-    except Exception: return pd.DataFrame()
+# Estas se cambian a mano en Google o las escribe el script de recordatorios: se releen cada 3 minutos.
+# Las demás las escribe la app, que las relee al guardar; por si alguien las toca a mano, también cada 10 minutos o con «Actualizar Datos».
+HOJAS_A_MANO = ("Maestro_Proyectos", "Usuarios_Roles", "Config_Reportes", "Cumplimiento_Reportes", "Avisos_WhatsApp")
 
-@st.cache_data(ttl=180, show_spinner=False)
-def leer_tablas(_libro, hojas):
+@st.cache_resource(show_spinner=False)
+def hojas_leidas(): return D.HojasLeidas(vida=600, cortas=HOJAS_A_MANO, vida_corta=180)
+
+@st.cache_resource(show_spinner=False)
+def memoria_tablero(): return D.MemoriaTablero(cortes=3)
+
+def leer_tabla(_libro, nombre_hoja, exigir=False):
+    # Con exigir=True, un corte de Google se avisa en vez de pasar por hoja vacía.
+    def leer():
+        try: return pd.DataFrame(hojas_leidas().objeto(nombre_hoja, lambda: _libro.worksheet(nombre_hoja)).get_all_records())
+        except Exception as e:
+            if D.es_pasajero(e): raise
+            return pd.DataFrame()
+    try: return hojas_leidas().una(nombre_hoja, leer)
+    except Exception:
+        if exigir: raise
+        return pd.DataFrame()
+
+def pedir_hojas(H, _libro, hojas, frescas=()):
     # Lee varias hojas en una sola petición, porque Google limita las lecturas por minuto. Las que aún no existen salen vacías.
-    existentes = {ws.title for ws in _libro.worksheets()}
-    pedir = [h for h in hojas if h in existentes]
-    tablas = {h: pd.DataFrame() for h in hojas}
-    if pedir:
+    def leer(pedir):
         r = _libro.values_batch_get([f"'{h}'" for h in pedir], params={"valueRenderOption": "UNFORMATTED_VALUE", "dateTimeRenderOption": "FORMATTED_STRING"})
-        for h, v in zip(pedir, r.get("valueRanges", [])): tablas[h] = D.valores_a_tabla(v.get("values", []))
-    return tablas
+        return {h: D.valores_a_tabla(v.get("values", [])) for h, v in zip(pedir, r.get("valueRanges", []))}
+    H.asegurar(hojas, lambda: [ws.title for ws in _libro.worksheets()], leer, frescas)
+
+def leer_tablas(_libro, hojas, frescas=()):
+    # «frescas» son las que se piden otra vez a Google justo antes de guardar, por si alguien las cambió a mano. Lo que guarda la app ya está al día.
+    H = hojas_leidas(); pedir_hojas(H, _libro, hojas, frescas)
+    return H.tablas(hojas)
+
+def escribir(ws, accion, *a, **k):
+    # Toda escritura pasa por aquí: la hoja queda marcada para volver a leerla, también si Google responde con error, porque pudo haber escrito.
+    try: return getattr(ws, accion)(*a, **k)
+    finally: hojas_leidas().marcar(ws.title)
 
 def obtener_o_crear_hoja(_libro, nombre_hoja, columnas_defecto=None):
     try: return _libro.worksheet(nombre_hoja)
-    except Exception:
-        ws = _libro.add_worksheet(title=nombre_hoja, rows=1000, cols=max(10, len(columnas_defecto or [])))
+    except gspread.WorksheetNotFound:
+        try: ws = _libro.add_worksheet(title=nombre_hoja, rows=1000, cols=max(10, len(columnas_defecto or [])))
+        finally: hojas_leidas().marcar(nombre_hoja, nueva=True)
         cols = columnas_defecto or HOJAS_REQUERIDAS.get(nombre_hoja, [])
-        if cols: ws.append_row(cols)
+        if cols: escribir(ws, "append_row", cols)
         return ws
 
-def asegurar_columnas_hoja(_libro, nombre_hoja, columnas_requeridas):
-    ws = obtener_o_crear_hoja(_libro, nombre_hoja, columnas_requeridas)
-    encabezados_actuales = ws.row_values(1)
+def asegurar_columnas_hoja(_libro, nombre_hoja, columnas_requeridas, para_agregar=False):
+    # para_agregar: basta con ubicar la hoja una vez. Para reescribirla completa se ubica de nuevo, porque importa su tamaño.
+    ws, encabezados_actuales = None, []
+    if para_agregar:
+        try: ws = hojas_leidas().objeto(nombre_hoja, lambda: obtener_o_crear_hoja(_libro, nombre_hoja, columnas_requeridas)); encabezados_actuales = ws.row_values(1)
+        except Exception as e:
+            if D.codigo_error(e) != 400: raise
+            ws = None; hojas_leidas().objetos.pop(nombre_hoja, None)  # la hoja se renombró o se volvió a crear en Google
+    if ws is None or not encabezados_actuales or any(c not in encabezados_actuales for c in columnas_requeridas):
+        ws = obtener_o_crear_hoja(_libro, nombre_hoja, columnas_requeridas)
+        encabezados_actuales = ws.row_values(1)
     if not encabezados_actuales:
-        ws.append_row(columnas_requeridas)
+        escribir(ws, "append_row", columnas_requeridas)
         return ws, columnas_requeridas
     faltantes = [c for c in columnas_requeridas if c not in encabezados_actuales]
     if faltantes:
         nuevos = encabezados_actuales + faltantes
-        if ws.col_count < len(nuevos): ws.resize(cols=len(nuevos))
-        ws.update(values=[nuevos], range_name="A1")
+        if ws.col_count < len(nuevos): escribir(ws, "resize", cols=len(nuevos))
+        escribir(ws, "update", values=[nuevos], range_name="A1")
         return ws, nuevos
     return ws, encabezados_actuales
 
 def agregar_registro(_libro, nombre_hoja, registro_dict):
-    ws, encabezados = asegurar_columnas_hoja(_libro, nombre_hoja, HOJAS_REQUERIDAS.get(nombre_hoja, list(registro_dict.keys())))
-    ws.append_row(fila_a_texto(registro_dict, encabezados))
+    ws, encabezados = asegurar_columnas_hoja(_libro, nombre_hoja, HOJAS_REQUERIDAS.get(nombre_hoja, list(registro_dict.keys())), para_agregar=True)
+    escribir(ws, "append_row", fila_a_texto(registro_dict, encabezados))
 
 def agregar_registros(_libro, nombre_hoja, registros):
     # Varias filas en una sola petición: entran todas o ninguna.
-    ws, encabezados = asegurar_columnas_hoja(_libro, nombre_hoja, HOJAS_REQUERIDAS[nombre_hoja])
-    ws.append_rows([fila_a_texto(r, encabezados) for r in registros])
+    ws, encabezados = asegurar_columnas_hoja(_libro, nombre_hoja, HOJAS_REQUERIDAS[nombre_hoja], para_agregar=True)
+    escribir(ws, "append_rows", [fila_a_texto(r, encabezados) for r in registros])
 
 def guardar_tabla_obra(libro, hoja, proyecto, filas, usuario):
     # Listas que se guardan completas por obra (personal, ratios, parámetros). Las demás obras no se tocan.
@@ -521,7 +558,7 @@ def guardar_tabla_obra(libro, hoja, proyecto, filas, usuario):
 
 def guardar_parametros(libro, proyecto, valores, usuario):
     # Se relee la hoja al guardar, para no perder lo que otra persona haya cambiado. Un valor vacío borra ese parámetro.
-    ws, enc = asegurar_columnas_hoja(libro, "Parametros_Obra", HOJAS_REQUERIDAS["Parametros_Obra"])
+    ws, enc = asegurar_columnas_hoja(libro, "Parametros_Obra", HOJAS_REQUERIDAS["Parametros_Obra"], para_agregar=True)
     df = D.del_proyecto(D.valores_a_tabla(ws.get_all_values()), proyecto)
     actual = {} if df.empty else {str(k).strip().upper(): v for k, v in zip(df["Clave"], df["Valor"])}
     actual.update({k.strip().upper(): v for k, v in valores.items()})
@@ -542,7 +579,7 @@ def registros_almacen(t, regs, usuario, directo=False):
 
 def cambiar_registros(_libro, nombre_hoja, cambios):
     """cambios = [(registro leído, {columna: valor nuevo})]. Se escribe todo en una petición; si algo no coincide, no se cambia nada."""
-    ws, enc = asegurar_columnas_hoja(_libro, nombre_hoja, HOJAS_REQUERIDAS[nombre_hoja])
+    ws, enc = asegurar_columnas_hoja(_libro, nombre_hoja, HOJAS_REQUERIDAS[nombre_hoja], para_agregar=True)
     valores = ws.get_all_values()
     celda = lambda fila, col: str(fila[enc.index(col)]).strip() if col in enc and enc.index(col) < len(fila) else ""
     peticiones = []
@@ -556,7 +593,7 @@ def cambiar_registros(_libro, nombre_hoja, cambios):
         for col in [c for c in ("Estado_Validacion", "Estado") if c in nuevos]:
             if celda(valores[filas[0] - 1], col) != str(reg.get(col, "") or "").strip(): raise ValueError("Otra persona ya atendió uno de estos registros. Pulsa «Actualizar Datos»; no se cambió nada.")
         peticiones += [{"range": gspread.utils.rowcol_to_a1(filas[0], enc.index(c) + 1), "values": [["" if v is None else str(v)]]} for c, v in nuevos.items()]
-    if peticiones: ws.batch_update(peticiones, value_input_option="RAW")
+    if peticiones: escribir(ws, "batch_update", peticiones, value_input_option="RAW")
 
 def validar_registros(_libro, nombre_hoja, registros, estado, usuario, comentario=""):
     marca = D.ahora().strftime("%Y-%m-%d %H:%M")
@@ -581,8 +618,8 @@ def escribir_hoja_completa(ws, matriz, value_input_option="RAW", previos=None):
     ancho = max([len(f) for f in matriz] + [len(f) for f in previos] + [1])
     completa = [list(f) + [""] * (ancho - len(f)) for f in matriz] + [[""] * ancho for _ in range(alto - len(matriz))]
     if ws.row_count < alto or ws.col_count < ancho:
-        ws.resize(rows=max(ws.row_count, alto), cols=max(ws.col_count, ancho))
-    ws.update(values=completa, range_name="A1", value_input_option=value_input_option)
+        escribir(ws, "resize", rows=max(ws.row_count, alto), cols=max(ws.col_count, ancho))
+    escribir(ws, "update", values=completa, range_name="A1", value_input_option=value_input_option)
 
 def reemplazar_filas_proyecto(ws, encabezados, proyectos, filas_nuevas):
     # Cambia solo las filas de los proyectos indicados y conserva las demás tal como están en la hoja.
@@ -646,11 +683,16 @@ def detectar_hoja_fases(_libro):
             return ws.title
     return None
 
-@st.cache_data(ttl=180)
 def obtener_plan_fases(_libro):
+    # Se arma otra vez cuando la app escribe en una hoja de fases, cada 10 minutos o con «Actualizar Datos».
+    fases = {normalizar_texto(h) for h in HOJAS_CANDIDATAS_FASES}
+    return armar_plan_fases(_libro, hojas_leidas().marca(lambda h: normalizar_texto(h) in fases))
+
+@st.cache_data(ttl=600, max_entries=3)
+def armar_plan_fases(_libro, marca):
     hoja_detectada = detectar_hoja_fases(_libro)
     if not hoja_detectada: return pd.DataFrame(), None
-    df_raw = leer_tabla(_libro, hoja_detectada)
+    df_raw = leer_tabla(_libro, hoja_detectada, exigir=True)
     if df_raw.empty: return pd.DataFrame(), hoja_detectada
 
     col_proy = _buscar_columna(df_raw.columns, ["Proyecto", "Nombre_Proyecto", "Obra", "Proyecto_Obra"])
@@ -711,18 +753,27 @@ def calcular_ro_fases(libro, proyecto):
     out["Semaforo"] = ["Sin costo" if c <= 0 else ("Rojo" if m <= 0 or c > m * 1.05 else ("Ámbar" if c > m else "Verde")) for c, m in zip(out["Costo_Real"], out["Meta"])]
     return out
 
-@st.cache_data(ttl=180, show_spinner="Calculando…")
-def datos_tablero(_libro, corte): return D.construir_tablero(leer_tablas(_libro, tuple(D.HOJAS_TABLERO)), corte)
+@st.cache_data(ttl=3600, max_entries=6, show_spinner="Calculando…")
+def calcular_tablero(_tablas, corte, version, dia): return D.construir_tablero(_tablas, corte, memoria=memoria_tablero())
 
-@st.cache_data(ttl=180, show_spinner="Armando el tablero…")
+def tablero_y_firma(_libro, corte):
+    # La firma cambia cuando cambia algo de lo que se dibuja: el contenido de una hoja, el día o la hora de la última lectura.
+    H = hojas_leidas(); pedir_hojas(H, _libro, tuple(D.HOJAS_TABLERO))
+    tablas, version, leido = H.foto(tuple(D.HOJAS_TABLERO))
+    return {**calcular_tablero(tablas, corte, version, D.hoy()), "actualizado": leido}, (version, leido, D.hoy())
+
+def datos_tablero(_libro, corte): return tablero_y_firma(_libro, corte)[0]
+
+@st.cache_data(ttl=900, max_entries=12, show_spinner="Armando los gráficos…")
+def armar_html(_tablero, firma, corte, proyecto, vista):
+    with open("Tablero_plantilla.html", encoding="utf-8") as f: plantilla = f.read()
+    return D.html_tablero(plantilla if vista else plantilla.replace("max-width:1280px", "max-width:100%"), _tablero, proyecto, vista)
+
 def preparar_tablero(_libro, proyecto, corte):
-    tablero = datos_tablero(_libro, corte)
-    with open("Tablero_plantilla.html", encoding="utf-8") as f: plantilla = f.read().replace("max-width:1280px", "max-width:100%")
-    return D.html_tablero(plantilla, tablero, proyecto), tablero["avisos"]
+    tablero, firma = tablero_y_firma(_libro, corte)
+    return armar_html(tablero, firma, corte, proyecto, None), tablero["avisos"]
 
-@st.cache_data(ttl=180, max_entries=8, show_spinner="Armando los gráficos…")
-def preparar_vista(_libro, proyecto, corte, vista):
-    with open("Tablero_plantilla.html", encoding="utf-8") as f: return D.html_tablero(f.read(), datos_tablero(_libro, corte), proyecto, vista)
+def preparar_vista(_libro, proyecto, corte, vista): return armar_html(*tablero_y_firma(_libro, corte), corte, proyecto, vista)
 
 def mostrar_vista(libro, proyecto, corte, vista, alto):
     """Una sección del tablero dentro de su pantalla, con los mismos gráficos. El marco se ajusta solo a su contenido; «alto» es con lo que empieza."""
@@ -746,7 +797,7 @@ def mostrar_faltantes(t, proyecto, tablero, corte, sirve):
         if len(listos): st.caption("🟢 Ya está: " + "; ".join(f"{a_[0].lower()}{a_[1:]}" if not a_[:2].isupper() else a_ for a_ in listos["Dato"]) + ".")
 
 def guardar_cierre(libro, fin_mes, usuario):
-    nuevas = D.filas_cierre(D.construir_tablero(leer_tablas(libro, tuple(D.HOJAS_TABLERO)), fin_mes), fin_mes, usuario)
+    nuevas = D.filas_cierre(datos_tablero(libro, fin_mes), fin_mes, usuario)
     if not nuevas: raise ValueError("Ningún proyecto tiene meta cargada todavía.")
     ws, enc = asegurar_columnas_hoja(libro, "Cierres_Mensuales", HOJAS_REQUERIDAS["Cierres_Mensuales"])
     previos = ws.get_all_values()
@@ -804,7 +855,7 @@ def guardar_formatos(libro, leidos, usuario):
         bitacora.append({"Fecha_Hora": ahora, "Usuario": usuario, "Hoja": real, "Modo": "Formatos SEM-PMO: " + ", ".join(por_proy), "Filas": len(filas), "Estado": "OK"})
     if bitacora:
         ws_l, enc_l = asegurar_columnas_hoja(libro, "ETL_Logs", HOJAS_REQUERIDAS["ETL_Logs"])
-        ws_l.append_rows([fila_a_texto(b, enc_l) for b in bitacora])
+        escribir(ws_l, "append_rows", [fila_a_texto(b, enc_l) for b in bitacora])
     if nuevos: resumen.insert(0, f"✅ Proyectos agregados al maestro: {', '.join(nuevos)}.")
     for k, obra in {D.clave_obra(r["proyecto"]): r["proyecto"] for r in leidos}.items():
         nombre = por_nombre[k]["Nombre_Proyecto"]
@@ -820,7 +871,7 @@ def guardar_celulares(libro, celulares):
     for n, f in enumerate(ws.get_all_values()[1:], 2):
         mail = str(f[col_mail]).strip().lower() if col_mail < len(f) else ""
         if mail in celulares: pet.append({"range": gspread.utils.rowcol_to_a1(n, enc.index("Celular") + 1), "values": [[celulares[mail]]]})
-    if pet: ws.batch_update(pet, value_input_option="RAW")
+    if pet: escribir(ws, "batch_update", pet, value_input_option="RAW")
 
 # Los textos y las líneas de las gráficas, iguales a los del CSS de la app.
 COLORES = {"texto": "#1d2327", "suave": "#5f6b72", "azul": "#1f7fd1", "rojo": "#c2453a", "verde": "#0f8a6a", "ambar": "#b97f00"}
@@ -1237,7 +1288,7 @@ def guardar_fases_proyecto(libro, df_fases, proyecto_forzado, modo, usuario, pro
     ws_dest, encabezados = asegurar_columnas_hoja(libro, hoja_destino, COLUMNAS_FASES)
     filas, proyectos = [fila_a_texto(r, encabezados) for r in nuevas_filas], sorted({r["Proyecto"] for r in nuevas_filas})
     if modo == "Reemplazar fases del proyecto": reemplazar_filas_proyecto(ws_dest, encabezados, proyectos, filas)
-    else: ws_dest.append_rows(filas)
+    else: escribir(ws_dest, "append_rows", filas)
     return len(filas), hoja_destino, proyectos
 
 # =========================================================================
@@ -1344,7 +1395,7 @@ try:
         if not obra_usuario: st.sidebar.warning("Tu obra asignada no está en la lista de proyectos. Avisa a la PMO.")
 
     if st.sidebar.button("🔄 Actualizar Datos", use_container_width=True):
-        st.cache_data.clear()
+        hojas_leidas().olvidar(); st.cache_data.clear()
         st.session_state.pop("re_firma", None)
         st.session_state.n_ing = st.session_state.get("n_ing", 0) + 1
         st.rerun()
@@ -1482,7 +1533,7 @@ try:
     if st.session_state.get("aviso_carga"): lugar_aviso.success(st.session_state.pop("aviso_carga"))
 
     def terminar(mensaje):
-        st.cache_data.clear()
+        # No hace falta borrar lo leído: cada escritura ya marcó su hoja y solo esa se vuelve a pedir.
         st.session_state.aviso_carga = mensaje
         st.session_state.n_reg = st.session_state.get("n_reg", 0) + 1
         st.session_state.rejillas = {}
@@ -1759,7 +1810,7 @@ try:
                 if not regs_ac and not err_ac: st.info("La plantilla no trae metrados nuevos.")
                 if regs_ac and not err_ac and st.button(f"💾 Registrar el avance de {cuantos(len(regs_ac), 'partida')} de {proy_ac}", key="btn_avance"):
                     ws_ac, enc_ac = asegurar_columnas_hoja(libro, "RS_Campo", HOJAS_REQUERIDAS["RS_Campo"])
-                    ws_ac.append_rows([fila_a_texto(registro_nuevo(r, usuario_reg), enc_ac) for r in regs_ac])
+                    escribir(ws_ac, "append_rows", [fila_a_texto(registro_nuevo(r, usuario_reg), enc_ac) for r in regs_ac])
                     terminar(f"✅ Avance acumulado de {cuantos(len(regs_ac), 'partida')} registrado. Apruébalo en Validar registros.")
 
     # ---------------- CARGA INSUMOS Y FASES ----------------
@@ -1797,9 +1848,8 @@ try:
                         ws_ins, encabezados_ins = asegurar_columnas_hoja(libro, "Insumos_Proyecto", HOJAS_REQUERIDAS["Insumos_Proyecto"])
                         filas_ins = [fila_a_texto(r, encabezados_ins) for r in df_proc.to_dict(orient="records")]
                         if modo_ins == "Reemplazar insumos del proyecto seleccionado": reemplazar_filas_proyecto(ws_ins, encabezados_ins, [proy_ins_sel], filas_ins)
-                        else: ws_ins.append_rows(filas_ins)
+                        else: escribir(ws_ins, "append_rows", filas_ins)
                         agregar_registro(libro, "ETL_Logs", {"Fecha_Hora": D.ahora().strftime("%Y-%m-%d %H:%M:%S"), "Usuario": email_actual or nombre_actual, "Hoja": "Insumos_Proyecto", "Modo": modo_ins, "Filas": len(df_proc), "Estado": "OK"})
-                        st.cache_data.clear()
                         st.session_state.aviso_carga = f"✅ Se guardaron {len(df_proc)} insumos para `{proy_ins_sel}`."
                         st.rerun()
                 except Exception as e: st.error(f"Error procesando insumos: {e}")
@@ -1824,7 +1874,6 @@ try:
                     if st.button("💾 Guardar Fases en el Plan del Proyecto", key="btn_save_fases"):
                         n_fases, hoja_usada, proys_fases = guardar_fases_proyecto(libro, df_fases_up, proy_fase_sel, modo_fases, email_actual or nombre_actual, lista_todos_proyectos)
                         agregar_registro(libro, "ETL_Logs", {"Fecha_Hora": D.ahora().strftime("%Y-%m-%d %H:%M:%S"), "Usuario": email_actual or nombre_actual, "Hoja": hoja_usada, "Modo": modo_fases, "Filas": n_fases, "Estado": "OK"})
-                        st.cache_data.clear()
                         st.session_state.aviso_carga = f"✅ Se guardaron {n_fases} fases de {', '.join(proys_fases)} en `{hoja_usada}`."
                         st.rerun()
                 except Exception as e: st.error(f"Error procesando fases: {e}")
@@ -2087,7 +2136,7 @@ try:
                     if c["Item"] in hoy_c and c["Contraste"] in CONTRASTE_AVISO: st.warning(f"{c['Item']} {c['Partida']}, {a_fecha:%d/%m}: {CONTRASTE_AVISO[c['Contraste']].format(**c)} Puedes guardar igual.")
             b_g, b_l = st.columns([1, 3])
             if b_g.button("Guardar avance", type="primary", key="btn_av", disabled=not borr or bool(err_a)):
-                st.cache_data.clear(); t_rs = leer_tablas(libro, tuple(D.HOJAS_TABLERO))  # lo último de la hoja, por si otra persona registró mientras tanto
+                t_rs = leer_tablas(libro, tuple(D.HOJAS_TABLERO), frescas=("RS_Campo",))  # lo último de la hoja, por si otra persona registró mientras tanto
                 regs_a, err_a, _ = D.armar_avance(a_fecha, proy_op, borr, D.renglones_avance(t_rs, proy_op), str(nombre_actual), a_com.strip())
                 if err_a:
                     for x in err_a: st.error(x)
@@ -2221,8 +2270,7 @@ try:
                     g_e, q_e = st.columns([1, 2])
                     poner, quitar = g_e.button("Guardar etapas", type="primary", key="btn_et", disabled=not items_e or bool(err_e)), q_e.button("Quitar etapas de esas partidas", key="btn_et_x", disabled=not any(i in et_av for i in items_e))
                     if poner or quitar:
-                        st.cache_data.clear()
-                        filas_e, mal_e, avi_e = D.aplicar_etapas(leer_tablas(libro, tuple(D.HOJAS_TABLERO)), proy_av, items_e, lista_e if poner else [])
+                        filas_e, mal_e, avi_e = D.aplicar_etapas(leer_tablas(libro, tuple(D.HOJAS_TABLERO), frescas=("Etapas_Partida", "RS_Campo")), proy_av, items_e, lista_e if poner else [])
                         if mal_e:
                             for x in mal_e[:6]: st.error(x)
                         else:
@@ -2287,7 +2335,7 @@ try:
             quitadas = {r["_Fila"] for r in st.session_state.re_base if r.get("_Fila") is not None} - {r["_Fila"] for r in filas_r}
             for x in err_r + avi_r + (["Quitaste de la tabla restricciones que ya estaban guardadas: seguirán abiertas. Para sacarlas, ponles el estado Anulada."] if quitadas else []): st.warning(x, icon="⚠️")
             if st.button("Guardar reunión" if puede_validar else "Guardar restricciones", type="primary", key="btn_reunion", disabled=bool(err_r) or (not puede_validar and not nue)):
-                st.cache_data.clear(); t_rest = leer_tablas(libro, HOJAS_RESTRICCION)  # lo último de la hoja, por si alguien avisó mientras tanto que levantó la suya
+                t_rest = leer_tablas(libro, HOJAS_RESTRICCION, frescas=("Restricciones_Produccion",))  # lo último de la hoja, por si alguien avisó mientras tanto que levantó la suya
                 nue, cam, err_r, _ = D.armar_reunion(t_rest, proy_op, f_reu, en_cod, usuario_reg)
                 try:
                     if err_r: raise ValueError(" ".join(err_r))
@@ -3323,8 +3371,7 @@ try:
         cab_c = {"Contrato": cod_c.strip().upper(), "SC": sc_c, "Monto": mon_c}
         st.markdown(f"**Suma de las partidas: S/ {sum(D.num(f.get('Metrado')) * D.num(f.get('PU')) for f in filas_c):,.2f}** sin IGV")
         if st.button("Guardar contrato", type="primary", key="btn_ct"):
-            st.cache_data.clear()
-            t_f = leer_tablas(libro, tuple(D.HOJAS_TABLERO)); limpias, err_c, avi_c = D.revisar_contrato(t_f, proy_op, cab_c, filas_c, cts[k_c]["Contrato"] if k_c else None)
+            t_f = leer_tablas(libro, tuple(D.HOJAS_TABLERO), frescas=("SC_Contratos", "SC_Precios", "SC_Valorizaciones")); limpias, err_c, avi_c = D.revisar_contrato(t_f, proy_op, cab_c, filas_c, cts[k_c]["Contrato"] if k_c else None)
             if err_c:
                 for e in err_c[:6]: st.error(e)
             else:
@@ -3381,8 +3428,7 @@ try:
 
         def guardar_ing(armar, mensaje):
             """armar(t) → (partes, errores, avisos). Se arma otra vez con lo último de la hoja: primero los cambios, que se niegan si otra persona ya tocó el registro, y después lo nuevo."""
-            st.cache_data.clear()
-            partes, err, avi = armar(leer_tablas(libro, tuple(I.HOJAS)))
+            partes, err, avi = armar(leer_tablas(libro, tuple(I.HOJAS), frescas=tuple(I.HOJAS)))
             if err:
                 for e in err: st.error(e)
                 return
@@ -3860,8 +3906,8 @@ try:
                         with st.expander("Ver el monto de cada partida"): mostrar_alm(pd.DataFrame([{**{c: f[c] for c in ("Item", "Partida", "Etapa", "Unidad", "A_Valorizar", "PU")}, "Item": f["Item"].removeprefix(D.PROPIA), "Monto": monto_f(f)} for f in filas_v if D.num(f["A_Valorizar"]) > 0], columns=["Item", "Partida", "Etapa", "Unidad", "A_Valorizar", "PU", "Monto"]), NOMBRES_VAL)
                         for a in avi_v: st.warning(a)
                         if st.button("Enviar a aprobación", type="primary", key="btn_va"):
-                            st.cache_data.clear()  # se vuelve a leer, por si algo cambió mientras se preparaba
-                            reg_v, err_v, _ = D.armar_valorizacion(leer_tablas(libro, tuple(D.HOJAS_TABLERO)), proy_op, k_v, corte_v, filas_v, mat_v, otr_v, mot_v, com_v)
+                            # Se vuelve a leer, por si algo cambió mientras se preparaba.
+                            reg_v, err_v, _ = D.armar_valorizacion(leer_tablas(libro, tuple(D.HOJAS_TABLERO), frescas=("SC_Valorizaciones", "SC_Contratos", "SC_Precios", "RS_Campo")), proy_op, k_v, corte_v, filas_v, mat_v, otr_v, mot_v, com_v)
                             if not err_v:
                                 agregar_registro(libro, "SC_Valorizaciones", registro_nuevo(reg_v, usuario_reg))
                                 terminar(f"✅ Valorización N° {reg_v['Numero']} de {reg_v['Subcontratista']} enviada: S/ {reg_v['Bruto']:,.2f}, neto a pagar S/ {reg_v['Neto']:,.2f}. {'Primero le da conformidad el Residente y después la aprueba la PMO' if regla_o('SC_Valorizaciones', usuario_reg, proy_op) == 'residencia' else 'La aprueba la PMO'}.")
@@ -3943,8 +3989,7 @@ try:
                     if con_l: st.caption(f"Si se aprueba, el contrato {cts[con_l]['Contrato']} pasa de S/ {cts[con_l]['Vigente']:,.2f} a S/ {cts[con_l]['Vigente'] + (mon_l if tp == 'Adicional' else -mon_l):,.2f}.")
                     else: st.caption("Sin contrato queda en el log, pero no cambia el monto de ningún SC.")
                 if st.button("Registrar", type="primary", key="btn_lg"):
-                    st.cache_data.clear()
-                    reg_l, err_l = D.armar_log(leer_tablas(libro, tuple(D.HOJAS_TABLERO)), proy_op, {"Tipo": tp, "Fecha": fec_l, "Asunto": asu_l, "Contrato": con_l, "Item": par_l, "Monto": mon_l, "Plazo_Dias": pla_l, "Dirigido_A": dir_l, "Fecha_Limite": lim_l, "Origen": ori_l, "Documento": doc_l, "Comentario": com_l})
+                    reg_l, err_l = D.armar_log(leer_tablas(libro, tuple(D.HOJAS_TABLERO), frescas=("Log_OT",)), proy_op, {"Tipo": tp, "Fecha": fec_l, "Asunto": asu_l, "Contrato": con_l, "Item": par_l, "Monto": mon_l, "Plazo_Dias": pla_l, "Dirigido_A": dir_l, "Fecha_Limite": lim_l, "Origen": ori_l, "Documento": doc_l, "Comentario": com_l})
                     if err_l:
                         for e in err_l: st.error(e)
                     else:
@@ -4093,11 +4138,10 @@ try:
                         else:
                             ws = obtener_o_crear_hoja(libro, hoja_destino)
                             encabezados = ws.row_values(1) or df_subido.columns.tolist()
-                            if not ws.row_values(1): ws.append_row(encabezados)
-                            ws.append_rows([[str(row.get(c, "")) if pd.notna(row.get(c, "")) else "" for c in encabezados] for _, row in df_subido.iterrows()])
+                            if not ws.row_values(1): escribir(ws, "append_row", encabezados)
+                            escribir(ws, "append_rows", [[str(row.get(c, "")) if pd.notna(row.get(c, "")) else "" for c in encabezados] for _, row in df_subido.iterrows()])
                             filas_proc = len(df_subido)
                         agregar_registro(libro, "ETL_Logs", {"Fecha_Hora": D.ahora().strftime("%Y-%m-%d %H:%M:%S"), "Usuario": email_actual or nombre_actual, "Hoja": hoja_destino, "Modo": modo, "Filas": filas_proc, "Estado": "OK"})
-                        st.cache_data.clear()
                         st.success(f"✅ Carga completada: {filas_proc} filas en `{hoja_destino}`.")
                     except Exception as e: st.error(f"Error procesando archivo: {e}")
         df_logs = leer_tabla(libro, "ETL_Logs")
@@ -4106,4 +4150,5 @@ try:
             st.dataframe(df_logs.tail(15), use_container_width=True)
 
 except Exception as e:
-    st.error(f"Error crítico en la app: {e}")
+    if D.codigo_error(e) == 429: st.error("Google está recibiendo demasiadas consultas en este momento. Espera un minuto y vuelve a intentarlo. Si estabas guardando, revisa primero si tu registro ya aparece.")
+    else: st.error(f"Error crítico en la app: {e}")
