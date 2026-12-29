@@ -33,7 +33,7 @@ HOJAS_REQUERIDAS = {
     "TH_Tareo": ["Fecha", "Proyecto", "Fase", "Frente", "Categoria", "HH_Plan", "HH_Real", "Costo_HH", "Comentario", "Registrado_Por"] + D.COLS_REGISTRO + ["Codigo_Partida", "Partida", "Unidad", "HH_Extra", "Trabajadores", "Detalle", "Subfase"],
     "CS_Compras": ["Fecha", "Proyecto", "Fase", "Codigo_Req", "Descripcion", "Categoria", "Cantidad", "Unidad", "Monto_Presupuestado", "Monto_Real", "Estado", "Proveedor", "Registrado_Por", "Comentario", "Compra_Plan", "Recurso", "Destino"] + D.COLS_REGISTRO + ["Subfase"],
     "Inventario_Stock": ["Codigo", "Material", "Categoria", "Fase", "Unidad", "Stock_Actual", "Stock_Minimo", "Costo_Unitario", "Ubicacion", "Ultima_Actualizacion", "Estado", "Proyecto"],
-    "CS_Movimientos": ["Fecha", "Proyecto", "Fase", "Codigo", "Material", "Tipo_Movimiento", "Cantidad", "Unidad", "Costo_Unitario", "Costo_Total", "Proyecto_Destino", "Documento_Ref", "Responsable", "Observacion", "Registrado_Por"] + D.COLS_REGISTRO + ["Proveedor", "Codigo_Req", "Codigo_Partida", "Partida", "Subfase", "Cant_Guia", "Conformidad", "Subcontratista", "Descontar_SC"],
+    "CS_Movimientos": ["Fecha", "Proyecto", "Fase", "Codigo", "Material", "Tipo_Movimiento", "Cantidad", "Unidad", "Costo_Unitario", "Costo_Total", "Proyecto_Destino", "Documento_Ref", "Responsable", "Observacion", "Registrado_Por"] + D.COLS_REGISTRO + ["Proveedor", "Codigo_Req", "Codigo_Partida", "Partida", "Subfase", "Cant_Guia", "Conformidad", "Subcontratista", "Descontar_SC"] + D.COLS_MONEDA,
     "CS_Recepciones": ["Fecha", "Proyecto", "Fase", "Codigo_Req", "Material", "Cant_Pedida", "Cant_Recibida", "Conformidad", "Guia_Factura", "Responsable", "Observacion", "Registrado_Por"] + D.COLS_REGISTRO + ["Subfase"],
     "ETL_Logs": ["Fecha_Hora", "Usuario", "Hoja", "Modo", "Filas", "Estado"],
     "Config_Reportes": D.COLS_CONFIG,
@@ -132,8 +132,8 @@ NOMBRES_CONCRETO = {"M3_Teorico": "m³ plano", "M3_Recibido": "m³ mixers", "M3_
 NOMBRES_VACIADOS = {**NOMBRES_CONCRETO, "Material": "Resistencia", "Desperdicio": "Desperdicio (m³)", "Desperdicio_Pct": "Desperdicio (%)", "Ppto_Pct": "Presupuestado (%)", "Precio": "Precio (S/ por m³)", "Origen_Precio": "Origen del precio", "Costo": "Costo (S/)", "Perdida": "Costo del desperdicio (S/)", "Guias": "Guías", "Estado_Validacion": "Validación", "Comentario": "Causa de la diferencia",
                     "Dia_Pct": "Desperdicio del día (%)", "Acum_Pct": "Desperdicio acumulado (%)"}
 NOMBRES_RS = {"Codigo_Partida": "Ítem", "Metrado_Real": "Ejecutado", "Unidad": "Und", "Ejecuta": "In house o SC", "Subcontratista": "Nombre del SC", "Estado_Validacion": "Estado", "Piso_Sector": "Elemento o sector", "Metrado_Plan": "Programado", "Cumplio": "Cumplió", "Comentario_Validacion": "Observación", "Registrado_Por": "Registró", "Al_Aprobar": "Avance al aprobar (%)"}
-NOMBRES_AVANCE = {"Avance_Real": "Avance (%)", "Avance_Plan": "Plan (%)", "Meta": "Presupuesto (S/)", "Valor_Plan": "Planificado (S/)", "Valor_Ganado": "Ganado (S/)", "PU_Meta": "P.U. (S/)", "Unidad": "Und", "Aprobado": "Ejecutado", "Por_Validar": "Por validar", "Plan_Pct": "Plan (%)", "Real_Pct": "Avance (%)"}
-NOMBRES_KX = {"Tipo_Movimiento": "Movimiento", "Documento_Ref": "Guía o vale", "Costo_Unitario": "Costo unitario (S/)", "Costo_Total": "Costo total (S/)", "Cant_Guia": "Según guía", "Conformidad": "Cómo llegó", "Subcontratista": "Entregado a SC", "Descontar_SC": "Se le descuenta", "Responsable": "Retira o recibe", "Observacion": "Observación", "Registrado_Por": "Registró", "Estado_Validacion": "Validación", "Comentario_Validacion": "Lo que observó quien valida", "Codigo": "Código", "Codigo_Req": "Pedido o compra"}
+NOMBRES_AVANCE = {"Avance_Real": "Avance (%)", "Avance_Plan": "Plan (%)", "Meta": "Presupuesto (S/)", "Valor_Plan": "Planificado (S/)", "Valor_Ganado": "Ganado (S/)", "PU_Meta": "P.U. (S/)", "Unidad": "Und", "Aprobado": "Ejecutado", "De_Valorizacion": "De valorizaciones", "Por_Validar": "Por validar", "Plan_Pct": "Plan (%)", "Real_Pct": "Avance (%)"}
+NOMBRES_KX = {"Tipo_Movimiento": "Movimiento", "Documento_Ref": "Guía o vale", "Costo_Unitario": "Costo unitario (S/)", "Costo_Total": "Costo total (S/)", "Costo_ME": "Costo unitario (US$)", "Tipo_Cambio": "Tipo de cambio", "Cant_Guia": "Según guía", "Conformidad": "Cómo llegó", "Subcontratista": "Entregado a SC", "Descontar_SC": "Se le descuenta", "Responsable": "Retira o recibe", "Observacion": "Observación", "Registrado_Por": "Registró", "Estado_Validacion": "Validación", "Comentario_Validacion": "Lo que observó quien valida", "Codigo": "Código", "Codigo_Req": "Pedido o compra"}
 NOMBRES_ALM = {"Situacion": "Situación", "Stock": "En almacén", "Dias": "Alcanza (días)", "Uso_Semanal": "Uso por semana", "Por_Validar": "Por validar", "Codigo": "Código", "Costo_Promedio": "Costo promedio (S/)", "Valorizado": "Valor (S/)", "Ppto": "Presupuesto", "Usado_Pct": "Usado (%)", "Ppto_SC": "Lo pone el SC", "Meta": "Meta (S/)", "A_Descontar": "Para descontar", "Monto_Descontar": "Para descontar (S/)", "Lo_Pone": "Según el presupuesto lo pone",
                "En_Almacen": "En almacén", "Falta_Comprar": "Hay que comprar", "En_Compra": "Ya se compra", "Para_Cuando": "Para cuándo", "Item": "Partida", "Pidio": "Pidió", "Inicial": "Había (S/)", "Ingresos": "Ingresó (S/)", "Consumido": "Consumido, en el RO (S/)", "A_Descontar_S": "Entregado a SC para descontar (S/)", "Ajustes": "Ajustes por conteo (S/)", "Previsto": "Gasto previsto (S/)"}
 NOMBRES_VAL = {"Conforme": "Conformidad del Residente", "SC": "Subcontratista", "N_Val": "Valorizaciones", "Vigente": "Vigente (S/)", "Valorizado": "Valorizado (S/)", "Avance_Pct": "Avance (%)", "Falta": "Ejecutado sin valorizar (S/)", "Saldo": "Saldo (S/)", "Por_Aprobar": "Por aprobar (S/)", "Por_Amortizar": "Adelanto por amortizar (S/)", "Fondo_Retenido": "Fondo retenido (S/)", "Material": "Material por descontar (S/)", "Item": "Ítem", "Unidad": "Und", "A_Valorizar": "Metrado", "PU": "P.U. (S/)", "Peso_Pct": "Peso (%)", "Monto": "Monto (S/)",
@@ -168,7 +168,7 @@ def mostrar_alm(df, nombres, **opciones):
     es_n = [c for c in v.columns if pd.api.types.is_numeric_dtype(v[c])]
     for c in v.columns:
         if c not in es_n: v[c] = ["" if x is None or x != x else str(x) for x in v[c]]
-    return st.dataframe(v.style.format({c: (lambda x, q=c: "" if pd.isna(x) else (f"{x:,.2f}" if q.endswith("(S/)") else D.cant(x))) for c in es_n}), use_container_width=True, hide_index=True, placeholder="", **opciones)
+    return st.dataframe(v.style.format({c: (lambda x, q=c: "" if pd.isna(x) else (f"{x:,.2f}" if q.endswith(("(S/)", "(US$)")) else (f"{x:.3f}" if q == "Tipo de cambio" else D.cant(x)))) for c in es_n}), use_container_width=True, hide_index=True, placeholder="", **opciones)
 
 def detalle_valorizacion(v):
     return pd.DataFrame([{"Item": str(d.get("i")).removeprefix(D.PROPIA), "Partida": d.get("p"), "Etapa": d.get("e"), "Unidad": d.get("u"), "A_Valorizar": D.num(d.get("m")), "PU": D.num(d.get("pu")), "Peso_Pct": D.num(d.get("w")), "Monto": D.num(d.get("t"))} for d in v["Detalle"]], columns=["Item", "Partida", "Etapa", "Unidad", "A_Valorizar", "PU", "Peso_Pct", "Monto"])
@@ -1522,7 +1522,7 @@ try:
     def rejilla_lista(key, filas, listas, numeros, textos, orden, minimo=5):
         """Tabla para llenar con listas en cada fila. listas = {columna: {código: etiqueta}}; numeros, como en rejilla(); textos = {columna: (título, ancho)}.
         Si una lista cambia a mitad del llenado, lo escrito se conserva. Devuelve las filas con los códigos elegidos."""
-        firma = hash((tuple(orden), tuple((c, tuple(v.items())) for c, v in listas.items())))
+        firma = hash((tuple(orden), tuple(v[0] for v in numeros.values()), tuple((c, tuple(v.items())) for c, v in listas.items())))
         s = st.session_state.setdefault("rejillas", {}).setdefault(key, {"firma": firma, "base": filas, "n": 0, "ult": filas})
         if s["firma"] != firma: s.update(firma=firma, base=s["ult"], n=s["n"] + 1)
         b = s["base"] + [{}] * max(0, minimo - len(s["base"]))
@@ -1728,6 +1728,7 @@ try:
                         if h == "Concreto_Vaciados": nuevos["Elemento"] = D.limpiar_elemento(nuevos["Elemento"])
                         if es_ing:
                             nuevos["Costo_Total"] = round(nuevos["Cantidad"] * nuevos["Costo_Unitario"], 2)
+                            if D.en_dolares(r) and D.num(r.get("Tipo_Cambio")) > 0: nuevos["Costo_ME"] = round(nuevos["Costo_Unitario"] / D.num(r["Tipo_Cambio"]), 4)
                             if D.num(r.get("Cant_Guia")) > 0 and r.get("Conformidad") != "Dañado": nuevos["Conformidad"] = D.conformidad(nuevos["Cantidad"], D.num(r.get("Cant_Guia")))
                         if h == "RS_Campo": nuevos["Cumplio"] = "No programado" if nuevos["Metrado_Plan"] <= 0 else ("Sí" if nuevos["Metrado_Real"] >= nuevos["Metrado_Plan"] else "No")
                         estado_n = "Anulado" if anular else "Pendiente"
@@ -2213,7 +2214,7 @@ try:
                         grafico_spi(df_spi)
                     with st.expander("Ver los datos de las gráficas"): st.dataframe(sin_meta(df_vg).rename(columns=NOMBRES_AVANCE), use_container_width=True, hide_index=True, placeholder="")
                 marca = {"En plan": "✅ ", "Atraso leve": "🟡 ", "Atrasada": "🔴 "}
-                cfg_v = {"Avance (%)": st.column_config.NumberColumn(format="%.1f"), "Plan (%)": st.column_config.NumberColumn(format="%.1f"), "SPI": st.column_config.NumberColumn(format="%.2f"), **{c: st.column_config.NumberColumn(format="localized") for c in ("Presupuesto (S/)", "Planificado (S/)", "Ganado (S/)", "P.U. (S/)", "Metrado", "Ejecutado", "Por validar")}}
+                cfg_v = {"Avance (%)": st.column_config.NumberColumn(format="%.1f"), "Plan (%)": st.column_config.NumberColumn(format="%.1f"), "SPI": st.column_config.NumberColumn(format="%.2f"), **{c: st.column_config.NumberColumn(format="localized") for c in ("Presupuesto (S/)", "Planificado (S/)", "Ganado (S/)", "P.U. (S/)", "Metrado", "Ejecutado", "De valorizaciones", "Por validar")}}
                 if not sub_v:
                     st.markdown("#### Resumen")
                     por_g = {"Capítulo del presupuesto": "Capitulo_Ppto", "Subfase": "Subfase"}[st.radio("Agrupar por", ["Capítulo del presupuesto", "Subfase"], horizontal=True, key="av_por")]
@@ -2230,8 +2231,9 @@ try:
                         if x["Etapa"]: por_et.setdefault(x["Item"], []).append(f"{x['Etapa']} {x['Aprobado'] / x['Metrado'] * 100 if x['Metrado'] else 0:.0f} %")
                     df_ap = df_ap.assign(Etapas=[" · ".join(por_et.get(i, [])) for i in df_ap["Item"]])
                     st.caption("En las partidas con etapas, lo ejecutado es el equivalente: el metrado de cada etapa por su peso. La columna «Avance de cada etapa» muestra cuánto va de cada una.")
+                if (df_ap["De_Valorizacion"] > 0).any(): st.caption("«De valorizaciones» es la parte de lo ejecutado que sale de lo valorizado y aprobado a los SC y que campo no reportó. Si campo la reporta después con su fecha, no se suma dos veces.")
                 df_ap = df_ap.assign(Estado=[marca.get(D.estado_spi(x), "") + D.estado_spi(x) for x in df_ap["SPI"]])
-                st.dataframe(sin_meta(df_ap[["Item", "Partida", "Unidad", "Metrado", "Aprobado", "Por_Validar", "Avance_Real", "Avance_Plan", "SPI", "Estado", *(["Etapas"] if et_av else []), "PU_Meta", "Valor_Ganado", "Subfase"]].round({"Valor_Ganado": 0})).rename(columns=NOMBRES_AVANCE), use_container_width=True, hide_index=True, placeholder="", column_config={**cfg_v, "Item": st.column_config.TextColumn("Ítem", width=62, pinned=True), "Partida": st.column_config.TextColumn(width=230, pinned=True), "Etapas": st.column_config.TextColumn("Avance de cada etapa", width=330)})
+                st.dataframe(sin_meta(df_ap[["Item", "Partida", "Unidad", "Metrado", "Aprobado", *(["De_Valorizacion"] if (df_ap["De_Valorizacion"] > 0).any() else []), "Por_Validar", "Avance_Real", "Avance_Plan", "SPI", "Estado", *(["Etapas"] if et_av else []), "PU_Meta", "Valor_Ganado", "Subfase"]].round({"Valor_Ganado": 0})).rename(columns=NOMBRES_AVANCE), use_container_width=True, hide_index=True, placeholder="", column_config={**cfg_v, "Item": st.column_config.TextColumn("Ítem", width=62, pinned=True), "Partida": st.column_config.TextColumn(width=230, pinned=True), "Etapas": st.column_config.TextColumn("Avance de cada etapa", width=330)})
                 contra = [c for c in D.contraste_concreto(t_av, proy_av) if c["Item"] in items_v]
                 if contra:
                     st.markdown("#### Concreto: avance contra volumen teórico de los vaciados")
@@ -3102,7 +3104,8 @@ try:
         if es_pmo or es_logistica or rol_norm in ("oficina_tecnica", "administracion", "almacen"):
             ent = D.solo_aprobados(D.del_proyecto(D.con_pendientes(t_kx)["CS_Movimientos"], proy_op))
             if not ent.empty: sin_costo = sorted({str(c_).strip().upper() for c_ in D.columna(ent, "Codigo")[D.columna(ent, "Tipo_Movimiento").map(D.norm).str.contains("entrada") & (D.cnum(ent, "Costo_Unitario") <= 0)]})
-        tabs_k = st.tabs(["📥 Ingreso", "📤 Salida a obra", "↩️ Devolución", "🔢 Conteo físico", "📒 Movimientos", "📄 Cargar log de Excel"] + (["💲 Precios que faltan"] if sin_costo else []))
+        usd_k = D.compras_dolares(t_kx, proy_op) if es_pmo or es_logistica or rol_norm in ("oficina_tecnica", "administracion", "almacen") else []
+        tabs_k = st.tabs(["📥 Ingreso", "📤 Salida a obra", "↩️ Devolución", "🔢 Conteo físico", "📒 Movimientos", "📄 Cargar log de Excel"] + (["💵 Compras en dólares"] if usd_k else []) + (["💲 Precios que faltan"] if sin_costo else []))
 
         with tabs_k[0]:
             i1, i2, i3, i4 = st.columns([1, 1.2, 1.6, 1.8])
@@ -3111,16 +3114,19 @@ try:
             df_oc = D.del_proyecto(t_kx["CS_Compras"], proy_op)
             ocs = {str(r["Codigo_Req"]): r for r in df_oc.to_dict(orient="records") if D.norm(r.get("Estado")) in ("aprobado", "comprado", "recibido") and D.norm(r.get("Destino")).startswith("almacen")} if not df_oc.empty else {}
             g_oc = i4.selectbox("Compra que se recibe (opcional)", [""] + list(ocs), format_func=lambda c_: f"{c_} · {ocs[c_].get('Descripcion', '')}, {D.cant(ocs[c_].get('Cantidad'))} {ocs[c_].get('Unidad', '')}" if c_ else "Sin compra asociada", key=f"in_o_{proy_op}_{n_reg}")
-            con_igv = st.radio("Los costos que vas a escribir están", ["Sin IGV", "Con IGV"], horizontal=True, key=f"in_igv_{n_reg}", help="Si la factura trae el precio con IGV, marca «Con IGV» y la app lo descuenta.") == "Con IGV"
-            filas_in = rejilla_lista(f"in_{proy_op}_{n_reg}", [], {"Codigo": {c_: nombre_m(c_) for c_ in cat}, "Und_Nuevo": {u_: u_ for u_ in UNIDADES}, "Conformidad": {x: x for x in D.ESTADOS_RECIBO}}, {"Cant_Guia": ("Según guía", "Si lo dejas vacío, se toma lo recibido.", False, 95), "Recibido": ("Recibido", "Solo lo que quedó bueno y entra al almacén.", False, 95), "Costo": ("Costo unitario (S/) *", "Obligatorio. Con este costo sale el material al RO.", True, 145)},
+            m1, m2, m3 = st.columns([1.5, 1.5, 2.6])
+            con_igv = m1.radio("Los costos que vas a escribir están", ["Sin IGV", "Con IGV"], horizontal=True, key=f"in_igv_{n_reg}", help="Si la factura trae el precio con IGV, marca «Con IGV» y la app lo descuenta.") == "Con IGV"
+            en_usd = m2.radio("Moneda de la factura", ["Soles", "Dólares"], horizontal=True, key=f"in_mon_{n_reg}", help="El acero suele facturarse en dólares. La app guarda el precio original y lo pasa a soles.") == "Dólares"
+            tc_in = D.num(m3.number_input("Tipo de cambio de la factura (S/ por US$) *", min_value=0.0, value=None, step=0.001, format="%.3f", placeholder="Ej. 3.475", key=f"in_tc_{n_reg}", help="El de venta que publica la SUNAT para la fecha de la factura. No uses uno fijo para todas.")) if en_usd else 0.0
+            filas_in = rejilla_lista(f"in_{proy_op}_{n_reg}", [], {"Codigo": {c_: nombre_m(c_) for c_ in cat}, "Und_Nuevo": {u_: u_ for u_ in UNIDADES}, "Conformidad": {x: x for x in D.ESTADOS_RECIBO}}, {"Cant_Guia": ("Según guía", "Si lo dejas vacío, se toma lo recibido.", False, 95), "Recibido": ("Recibido", "Solo lo que quedó bueno y entra al almacén.", False, 95), "Costo": (f"Costo unitario ({'US$' if en_usd else 'S/'}) *", "Obligatorio. Con este costo sale el material al RO.", True, 145)},
                                       {"Codigo": ("Material de la lista", 290), "Nuevo": ("O escribe uno nuevo", 230), "Und_Nuevo": ("Su unidad", 95), "Conformidad": ("Estado", 110), "Observacion": ("Observación", 190)}, ["Codigo", "Nuevo", "Und_Nuevo", "Recibido", "Costo", "Cant_Guia", "Conformidad", "Observacion"])
             def armar_in(t_):
                 f_, c_, altas_, e1_, avi_ = D.con_materiales_nuevos(t_, proy_op, filas_in, cat, usuario_reg)
-                regs_, e2_ = D.armar_ingreso(proy_op, {"Fecha": g_fecha, "Documento": g_doc, "Proveedor": g_prov, "Compra": g_oc, "Responsable": str(nombre_actual)}, f_, c_, D.num(D.parametros(t_kx, proy_op)["IGV_PCT"]) if con_igv else 0.0)
+                regs_, e2_ = D.armar_ingreso(proy_op, {"Fecha": g_fecha, "Documento": g_doc, "Proveedor": g_prov, "Compra": g_oc, "Responsable": str(nombre_actual), "Moneda": D.DOLARES if en_usd else D.SOLES, "Tipo_Cambio": tc_in}, f_, c_, D.num(D.parametros(t_kx, proy_op)["IGV_PCT"]) if con_igv else 0.0)
                 return regs_, altas_, e1_ + [x for x in e2_ if not e1_ or "elige el material" not in x], avi_
             regs_in, altas_in, err_in, avi_in = armar_in(t_kx)
             tot_in = sum(D.num(f_.get("Recibido")) * D.num(f_.get("Costo")) for f_ in filas_in) / ((1 + D.num(D.parametros(t_kx, proy_op)["IGV_PCT"]) / 100) if con_igv else 1)
-            st.caption(f"**Total del ingreso: S/ {tot_in:,.2f} sin IGV.** Una fila por material. El costo unitario es obligatorio. Si no pones el estado, la app compara lo recibido con la guía.")
+            st.caption((f"**Total del ingreso: US\\$ {tot_in:,.2f}" + (f" × {tc_in:.3f} = S/ {tot_in * tc_in:,.2f}" if tc_in else "") if en_usd else f"**Total del ingreso: S/ {tot_in:,.2f}") + " sin IGV.** Una fila por material. El costo unitario es obligatorio. Si no pones el estado, la app compara lo recibido con la guía.")
             st.caption("¿No está en la lista? Escríbelo en «O escribe uno nuevo», con su medida y su unidad. Al registrar el ingreso queda en la lista de la obra, para todos.")
             casilla_sc(proy_op)
             for a in avi_in: st.warning(a)
@@ -3227,13 +3233,13 @@ try:
                 tipo_f, est_f, bus_f = f1.selectbox("Movimiento", ["Todos", "Entrada", "Salida", "Devolución", "Ajuste"], format_func=lambda x: {"Entrada": "Ingreso", "Ajuste": "Conteo"}.get(x, x), key="kx_tf"), f2.selectbox("Estado", ["Todos", "Pendiente", "Aprobado", "Observado", "Rechazado"], key="kx_ef"), f3.text_input("Buscar", placeholder="Material, guía, vale, proveedor o SC", key="kx_bus")
                 vm = df_mov[((D.columna(df_mov, "Tipo_Movimiento").astype(str) == tipo_f) | (tipo_f == "Todos")) & ((D.estado_validacion(df_mov) == est_f) | (est_f == "Todos"))]
                 if bus_f.strip() and len(vm): vm = vm[[D.norm(bus_f) in D.norm(" ".join(str(r.get(c_) or "") for c_ in ("Codigo", "Material", "Documento_Ref", "Proveedor", "Subcontratista", "Responsable"))) for r in vm.to_dict(orient="records")]]
-                cols_m = ["Fecha", "Tipo_Movimiento", "Estado_Validacion", "Documento_Ref", "Material", "Cantidad", "Unidad", "Costo_Unitario", "Costo_Total", "Subfase", "Partida", "Proveedor", "Subcontratista", "Descontar_SC", "Responsable", "Conformidad", "Observacion", "Comentario_Validacion", "Codigo"]
+                cols_m = ["Fecha", "Tipo_Movimiento", "Estado_Validacion", "Documento_Ref", "Material", "Cantidad", "Unidad", "Costo_Unitario", "Costo_Total"] + (["Costo_ME", "Tipo_Cambio"] if usd_k else []) + ["Subfase", "Partida", "Proveedor", "Subcontratista", "Descontar_SC", "Responsable", "Conformidad", "Observacion", "Comentario_Validacion", "Codigo"]
                 vm = D.con_subfase(vm, t_kx, proy_op)
                 if vm.empty: st.info("Ningún movimiento con ese filtro.")
                 else:
                     vm = vm.assign(Tipo_Movimiento=vm["Tipo_Movimiento"].replace({"Entrada": "Ingreso", "Ajuste": "Conteo"}), Fecha=[str(x)[:10] for x in vm["Fecha"]]).sort_values("Fecha", ascending=False, kind="stable")
                     v_m = vm.head(200)[[c_ for c_ in cols_m if c_ in vm.columns]]
-                    mostrar_alm(v_m.assign(**{c_: [D.num(x) if str(x).strip() not in ("", "nan", "None") else float("nan") for x in v_m[c_]] for c_ in ("Cantidad", "Costo_Unitario", "Costo_Total") if c_ in v_m}), NOMBRES_KX)
+                    mostrar_alm(v_m.assign(**{c_: [D.num(x) if str(x).strip() not in ("", "nan", "None") else float("nan") for x in v_m[c_]] for c_ in ("Cantidad", "Costo_Unitario", "Costo_Total", "Costo_ME", "Tipo_Cambio") if c_ in v_m}), NOMBRES_KX)
                     if len(vm) > 200: st.caption(f"Se ven los últimos 200 de {len(vm)}. La descarga los trae todos.")
                     st.download_button("⬇️ Descargar kardex (CSV)", data=vm[[c_ for c_ in cols_m if c_ in vm.columns]].rename(columns=NOMBRES_KX).to_csv(index=False).encode("utf-8-sig"), file_name=f"kardex_{proy_op.replace(' ', '_')}.csv", mime="text/csv", key="dl_kx")
                 mios = {n: r for n, r in df_mov.to_dict(orient="index").items() if (es_pmo or str(r.get("Registrado_Por") or "").strip().lower() == usuario_reg) and D.norm(r.get("Estado_Validacion")) not in ("rechazado", "anulado") and str(r.get("Id_Registro") or "").strip()}
@@ -3288,6 +3294,18 @@ try:
                     if len(duda_l):
                         with st.expander(f"Se cargan, pero conviene confirmarlas ({len(duda_l)})"): mostrar_alm(duda_l[["Hoja", "Fila", "Documento", "Material", "Cantidad", "Total", "Nota"]], nom_l)
                     with st.expander(f"Ver las {len(df_l)} filas"): mostrar_alm(df_l.assign(Fecha=[f"{x:%d/%m/%Y}" if x else "" for x in df_l["Fecha"]])[["Hoja", "Fila", "Situacion", "Fecha", "Documento", "Proveedor", "Codigo", "Nombre", "Cantidad", "Unidad", "Costo", "Total", "Material", "Nota"]], {**nom_l, "Situacion": "Situación", "Codigo": "Código"})
+                    otro_l = df_l[(df_l["Situacion"] == "Ya cargado") & (df_l["Nota"] != "")]
+                    if len(otro_l):
+                        with st.expander(f"Ya están en la app, pero con otro costo ({len(otro_l)})"):
+                            st.caption("No se cargan otra vez. Si el costo del log es el correcto, anula el ingreso en Movimientos y vuelve a subir el log.")
+                            mostrar_alm(otro_l[["Hoja", "Fila", "Documento", "Material", "Cantidad", "Total", "Nota"]], nom_l)
+                    usd_l = D.completar_dolares(cruce_l, usuario_reg)
+                    if usd_l:
+                        st.info(f"💵 {cuantos(len(usd_l), 'ingreso')} de los que ya están en la app {'se compró' if len(usd_l) == 1 else 'se compraron'} en dólares: US\\$ {sum(r['_q'] * c_['Costo_ME'] for r, c_ in usd_l):,.2f}. Agrega ese dato para ver las dos monedas. El costo en soles no cambia.")
+                        if st.button(f"Agregar los dólares a {cuantos(len(usd_l), 'ingreso')}", key="btn_log_usd"):
+                            try: cambiar_registros(libro, "CS_Movimientos", usd_l)
+                            except ValueError as e: st.error(str(e))
+                            else: terminar(f"✅ {cuantos(len(usd_l), 'ingreso')} con su precio en dólares y su tipo de cambio. Revísalos en «Compras en dólares».")
                 if len(df_l) and not van_l and not len(mal_l): st.success("No hay ingresos por cargar: la app ya tiene todo lo del log.")
                 if van_l and st.button(f"Cargar {cuantos(len(van_l), 'ingreso')} por S/ {sum(f['Total'] for f in van_l):,.2f}", type="primary", key="btn_log"):
                     t_f = D.TablasObra(lista_fresca(t_kx, "CS_Movimientos"))
@@ -3321,8 +3339,29 @@ try:
                             st.session_state.n_lg = st.session_state.get("n_lg", 0) + 1
                             terminar(f"✅ Consumo de {cuantos(len(regs_s), 'material', 'es')} registrado al {f_sal:%d/%m/%Y}. El stock quedó en lo contado: desde ahora lleva los ingresos y vales en la app.")
 
-        if sin_costo:
+        if usd_k:
             with tabs_k[6]:
+                tot_u, tot_s = sum(x["Dolares"] for x in usd_k), sum(x["Soles"] for x in usd_k)
+                u1, u2, u3 = st.columns(3); u1.metric("Comprado en dólares", f"US$ {tot_u:,.2f}"); u2.metric("En soles", f"S/ {tot_s:,.2f}"); u3.metric("Tipo de cambio promedio", f"{tot_s / tot_u:.3f}" if tot_u else "-")
+                st.markdown("Una fila por factura, sin IGV. El stock y el RO usan los soles. Si contabilidad registró la factura con otro tipo de cambio, corrígelo aquí y el costo se recalcula.")
+                puede_tc = es_pmo or es_logistica or rol_norm in ("oficina_tecnica", "administracion")
+                base_u = pd.DataFrame([{"Fecha": f"{x['Fecha']:%d/%m/%Y}" if x["Fecha"] else "", "Documento": x["Documento"], "Proveedor": x["Proveedor"], "Materiales": x["Materiales"], "Dolares": f"{x['Dolares']:,.2f}", "Tipo_Cambio": x["Tipo_Cambio"], "Soles": f"{x['Soles']:,.2f}"} for x in usd_k])
+                ed_u = rejilla(base_u, {"Tipo_Cambio": ("Tipo de cambio", "El de venta que publica la SUNAT para la fecha de la factura.", False)}, key=f"kx_tc_{proy_op}_{n_reg}", use_container_width=True, hide_index=True, disabled=[c_ for c_ in base_u.columns if c_ != "Tipo_Cambio" or not puede_tc], column_config={"Documento": "Factura o guía", "Dolares": "Total (US$)", "Soles": "Total (S/)"})
+                nuevo_u = {i: D.num(v) for i, v in enumerate(ed_u["Tipo_Cambio"]) if abs(D.num(v) - usd_k[i]["Tipo_Cambio"]) > 5e-5}
+                camb_u, err_u = D.cambiar_tc(usd_k, nuevo_u, usuario_reg)
+                if camb_u:
+                    dif_u = sum(c_["Costo_Total"] - r["_q"] * D.num(r.get("Costo_Unitario")) for r, c_ in camb_u)
+                    st.info(f"Con {'este tipo' if len(nuevo_u) == 1 else 'estos tipos'} de cambio, lo comprado en dólares pasa de S/ {tot_s:,.2f} a **S/ {tot_s + dif_u:,.2f}** ({dif_u:+,.2f}).")
+                if puede_tc and st.button("Guardar tipos de cambio", type="primary", key="btn_tc"):
+                    if err_u: st.error("  \n".join(err_u))
+                    elif not camb_u: st.info("No cambiaste ningún tipo de cambio.")
+                    else:
+                        try: cambiar_registros(libro, "CS_Movimientos", camb_u)
+                        except ValueError as e: st.error(str(e))
+                        else: terminar(f"✅ Tipo de cambio corregido en {cuantos(len(nuevo_u), 'factura')}. El stock y el RO ya usan el nuevo costo.")
+
+        if sin_costo:
+            with tabs_k[6 + bool(usd_k)]:
                 ref_p, P_ = D.precios_ref(t_kx), proy_op.strip().upper()
                 st.markdown(f"**{cuantos(len(sin_costo), 'material', 'es')}** ingresaron sin costo antes de que fuera obligatorio. Mientras no pongas su precio, sus salidas pasan al RO con el precio meta.")
                 meta_u = {str(c_).strip().upper(): D.num(u) for c_, u in zip(df_ins["Codigo"], df_ins["Meta_Unidad"])} if not df_ins.empty else {}
@@ -3367,6 +3406,9 @@ try:
             if not df_vm.empty:
                 ult_m = df_vm.iloc[-1]
                 st.info(f"📦 **Gasto previsto en almacén al {f_ro:%d/%m/%Y}: S/ {ult_m['Previsto']:,.0f}.** Es material ya comprado y sin usar: entra al costo real cuando sale a obra. " + (f"Además hay S/ {q_sc:,.0f} entregados a SC que falta descontar en su valorización." if (q_sc := D.descuento_pendiente(t_ro, proy_op, f_ro)) > 1 else ""))
+                if usd_ro := [x for x in D.compras_dolares(t_ro, proy_op) if x["Fecha"] and x["Fecha"] <= f_ro]:
+                    u_, s_u = sum(x["Dolares"] for x in usd_ro), sum(x["Soles"] for x in usd_ro)
+                    st.caption(f"💵 De lo comprado hasta esa fecha, US\\$ {u_:,.2f} fueron en dólares: S/ {s_u:,.2f}, a un tipo de cambio promedio de {s_u / u_:.3f}.")
                 with st.expander("Ver el almacén mes a mes"): mostrar_alm(df_vm.assign(Mes=[mes_corto(x) for x in df_vm["Mes"]], Cierre=[f"{x:%d/%m/%Y}" for x in df_vm["Cierre"]]), {**NOMBRES_ALM, "A_Descontar": NOMBRES_ALM["A_Descontar_S"]})
             st.markdown("#### Por recurso"); st.dataframe(num_ro(ro["resumen"].rename(columns={c_: c_.replace("_", " ") for c_ in ro["resumen"].columns})), use_container_width=True, hide_index=True, height=38 + 35 * len(ro["resumen"]))
             notas = ["Variación positiva es ahorro. Las valorizaciones de SC aprobadas en la app entran con su fecha de corte y su valor antes de adelanto y fondo de garantía; las del formato SC no traen fecha y se muestran en el acumulado anterior."]
@@ -3402,10 +3444,12 @@ try:
         paq_c = g1.selectbox("Paquete (opcional)", list(paq), index=list(paq).index(c0["Paquete"]) if c0["Paquete"] in paq else None, format_func=paq.get, placeholder="Elige", key=f"ct_paq_{kk}")
         fec_c = g2.date_input("Fecha del contrato (opcional)", value=c0["Fecha_Contrato"], key=f"ct_fec_{kk}")
         ade_c, fon_c = g3.number_input("Adelanto (%)", min_value=0.0, max_value=100.0, key=f"ct_ade_{kk}"), g4.number_input("Fondo de garantía (%)", min_value=0.0, max_value=100.0, key=f"ct_fon_{kk}")
-        h1, h2, h3 = st.columns([1, 1, 2])
+        h1, h2, h3, h4 = st.columns(4)
         mon_c = h1.number_input("Monto sin IGV (S/)", min_value=0.0, value=float(c0["Monto"] if abs(c0["Monto"] - c0["Suma_Partidas"]) > 0.01 else 0.0), key=f"ct_mon_{kk}", help="Déjalo en 0 para usar la suma de las partidas.")
         pre_c = h2.number_input("Valorizado antes de usar la app (S/)", min_value=0.0, value=float(c0["Previo"] if abs(c0["Previo"] - c0["Previo_Partidas"]) > 0.01 else 0.0), key=f"ct_pre_{kk}", help="Déjalo en 0 para calcularlo con la columna «Ya valorizado antes».")
-        h3.caption("Si el contrato ya tenía valorizaciones antes de llevarlo en la app, pon en la tabla el metrado que ya se valorizó de cada partida. Suma en lo valorizado y en el RO, y no se vuelve a valorizar.")
+        BASE_FONDO = {"Con IGV": "Total a facturar, con IGV", "Sin IGV": "Valorizado, sin IGV"}
+        bas_c = h4.selectbox("El fondo se retiene sobre", list(BASE_FONDO), index=int(bool(c0.get("Fondo_Sin_IGV"))), format_func=BASE_FONDO.get, key=f"ct_bas_{kk}", help="La regla es con IGV y ya descontado el adelanto. Elige sin IGV solo si el contrato firmado lo pide así.")
+        st.caption("Si el contrato ya tenía valorizaciones antes de llevarlo en la app, pon en la tabla el metrado que ya se valorizó de cada partida. Suma en lo valorizado y en el RO, y no se vuelve a valorizar.")
 
         st.markdown("#### Partidas y precio del contrato")
         part_c = {r["Item"]: r for r in D.avance_partidas(t_ot, proy_op).to_dict(orient="records")}
@@ -3485,7 +3529,11 @@ try:
         with hueco:
             if propias:
                 filas_c = rejilla_lista(key_c, ya_c, {"Item": et_c}, nums_c, {"Cod": ("Ítem", 55), "Desc": ("Partida del SC", 235), "Unidad": ("Und", 60), "Item": ("Partida del presupuesto", 235)}, ["Cod", "Desc", "Unidad", "Metrado", "PU", "Item", "Previo"])
-                st.caption("«Partida del presupuesto» dice a cuál corresponde cada una: con eso su costo entra al RO en su fase. Si las dos se miden en la misma unidad, lo que toca valorizar sale del avance; si no, lo escribe Oficina Técnica. Si la partida es la misma del presupuesto, deja vacía la del SC.")
+                st.caption("«Partida del presupuesto» dice a cuál corresponde cada una: con eso su costo entra al RO en su fase. Si la partida es la misma del presupuesto, deja vacía la del SC.")
+                if k_c:
+                    sa, cod_ = D.suma_avance(t_ot, proy_op), lambda x: ", ".join(i.removeprefix(D.PROPIA) for i in sorted(x, key=D.orden_item)) or "ninguna"
+                    de_ = lambda como: [i for i, p in c0["Partidas"].items() if p["PU"] > 0 and sa.get((k_c, i), ("",))[0] == como]
+                    st.caption(f"**Cómo suma al avance de la obra lo que se valorice** (ítems del contrato guardado). Por su metrado, porque se mide igual que en el presupuesto: {cod_(de_('metrado'))}. Por el monto valorizado, porque la unidad es otra: {cod_(de_('monto'))}. No suman, son solo costo: {cod_(de_(''))}.")
             else: filas_c = rejilla_lista(key_c, ya_c, {"Item": et_c}, nums_c, {"Item": ("Partida del presupuesto", 430)}, ["Item", "Metrado", "PU", "Previo"])
         with a2.popover("➕ Agregar una subfase completa", use_container_width=True, disabled=not subs_c):
             sub_c = st.multiselect("Subfases", list(subs_c), format_func=lambda s: f"{s} · {subs_c[s]['Nombre']}", key=f"ct_sub_{kk}", placeholder="Elige una o varias")
@@ -3501,7 +3549,7 @@ try:
             else:
                 otros_de = lambda h: [r for r in D.del_proyecto(t_f[h], proy_op).to_dict(orient="records") if D.norm(r.get("Contrato")) != D.norm(cab_c["Contrato"])]
                 guardar_tabla_obra(libro, "SC_Precios", proy_op, otros_de("SC_Precios") + [{"Contrato": cab_c["Contrato"], **p} for p in limpias], usuario_reg)
-                guardar_tabla_obra(libro, "SC_Contratos", proy_op, otros_de("SC_Contratos") + [{"Contrato": cab_c["Contrato"], "Subcontratista": str(sc_c).strip(), "Alcance": alc_c.strip(), "Paquete": paq_c or "", "Fecha_Contrato": str(fec_c or ""), "Monto": mon_c or "", "Adelanto_Pct": ade_c, "Fondo_Pct": fon_c, "Valorizado_Previo": pre_c, "Estado": "Vigente"}], usuario_reg)
+                guardar_tabla_obra(libro, "SC_Contratos", proy_op, otros_de("SC_Contratos") + [{"Contrato": cab_c["Contrato"], "Subcontratista": str(sc_c).strip(), "Alcance": alc_c.strip(), "Paquete": paq_c or "", "Fecha_Contrato": str(fec_c or ""), "Monto": mon_c or "", "Adelanto_Pct": ade_c, "Fondo_Pct": fon_c, "Fondo_Base": bas_c, "Valorizado_Previo": pre_c, "Estado": "Vigente"}], usuario_reg)
                 terminar(f"✅ Contrato {cab_c['Contrato']} de {sc_c} guardado con {cuantos(len(limpias), 'partida')}. " + " ".join(avi_c))
 
     # ---------------- MODULOS Y ACCESOS ----------------
@@ -4004,10 +4052,10 @@ try:
                         if (lin["Por_Validar"] > 0).any(): st.info(f"⏳ {cuantos(int((lin['Por_Validar'] > 0).sum()), 'partida')} con metrado que el Residente todavía no valida. Entrará en la siguiente.")
                         cols_v = ["Item", "Partida"] + (["Etapa"] if (lin["Etapa"] != "").any() else []) + ["Unidad", "Ejecutado", "Ya_Valorizado", "A_Valorizar", "PU", "Contratado"]
                         vis_v = lin.assign(Item=[i.removeprefix(D.PROPIA) for i in lin["Item"]], Ejecutado=pd.to_numeric(lin["Ejecutado"]), Etapa=[f"{w:g} % · {e}" if e else "" for e, w in zip(lin["Etapa"], lin["Peso_Pct"])])
-                        ed_v = rejilla(vis_v[cols_v], {"A_Valorizar": ("A valorizar ✏️", "Sale lo ejecutado que falta valorizar. Puedes bajarlo.", True, 115)}, key=f"va_ed_{proy_op}_{k_v}_{corte_v}_{n_reg}", hide_index=True, use_container_width=True, placeholder="", disabled=[c for c in cols_v if c != "A_Valorizar"],
+                        ed_v = rejilla(vis_v[cols_v], {"A_Valorizar": ("A valorizar ✏️", "Sale lo que campo reportó y falta valorizar. En las partidas propias del SC puedes poner más, hasta lo contratado: al aprobarse suma al avance.", True, 115)}, key=f"va_ed_{proy_op}_{k_v}_{corte_v}_{n_reg}", hide_index=True, use_container_width=True, placeholder="", disabled=[c for c in cols_v if c != "A_Valorizar"],
                                        column_config={"Item": st.column_config.TextColumn("Ítem", width=70), "Partida": st.column_config.TextColumn(width=200), "Etapa": st.column_config.TextColumn("Peso y etapa", width=165), "Unidad": st.column_config.TextColumn("Und", width=45), **{c: st.column_config.NumberColumn(n, format="accounting", width=95) for c, n in (("Contratado", "Contratado"), ("Ejecutado", "Ejecutado"), ("Ya_Valorizado", "Ya valorizado"), ("PU", "P.U. (S/)"))}})
                         filas_v = [{**f, "A_Valorizar": a} for f, a in zip(lin.to_dict(orient="records"), ed_v["A_Valorizar"])]
-                        if any(p["Propia"] and not p["Por_Avance"] and p["PU"] > 0 for p in c_v["Partidas"].values()): st.caption("Las partidas sin «Ejecutado» no se miden con el avance de obra: escribe tú lo que toca valorizar. El Residente lo confirma con su conformidad.")
+                        if any(p["Propia"] and not p["Por_Avance"] and p["PU"] > 0 for p in c_v["Partidas"].values()): st.caption("Las partidas sin «Ejecutado» no se miden con el avance de obra: escribe tú lo que toca valorizar.")
                         if any(i.startswith(f"{D.TIPOS_LOG['Adicional']}-") for i in lin["Item"]): st.caption("Los adicionales se valorizan por parte: 1 es todo el adicional, 0.5 la mitad.")
                         disp_v = D.material_por_descontar(t_ot, proy_op, c_v["SC"], corte_v)
                         d1, d2, d3 = st.columns([1, 1, 2])
@@ -4020,7 +4068,7 @@ try:
                         m1, m2 = st.columns([1.15, 1])
                         with m1:
                             st.markdown("#### Cuenta de la valorización")
-                            cuenta = [("Valorizado", q["Bruto"]), (f"Amortización del adelanto ({c_v['Adelanto_Pct']:g} %)", -q["Amortizacion"]), ("Material entregado por SEMBRA", -q["Materiales"]), ("Otros descuentos", -q["Otros"]), (f"IGV ({igv_v:g} %)", q["IGV"]), (f"Fondo de garantía ({c_v['Fondo_Pct']:g} %)", -q["Fondo"]), ("Neto a pagar", q["Neto"])]
+                            cuenta = [("Valorizado", q["Bruto"]), (f"Amortización del adelanto ({c_v['Adelanto_Pct']:g} %)", -q["Amortizacion"]), ("Material entregado por SEMBRA", -q["Materiales"]), ("Otros descuentos", -q["Otros"]), (f"IGV ({igv_v:g} %)", q["IGV"]), ("Total a facturar", q["Base"] + q["IGV"]), (f"Fondo de garantía ({c_v['Fondo_Pct']:g} %, {'sin' if c_v.get('Fondo_Sin_IGV') else 'con'} IGV)", -q["Fondo"]), ("Neto a pagar", q["Neto"])]
                             st.dataframe(pd.DataFrame([{"Concepto": a, "Monto (S/)": b} for a, b in cuenta if b or a in ("Valorizado", "Neto a pagar")]).style.format({"Monto (S/)": "{:,.2f}"}).apply(lambda r: ["font-weight:700;background-color:#e3f1ee"] * 2 if r["Concepto"] == "Neto a pagar" else [""] * 2, axis=1), use_container_width=True, hide_index=True)
                         with m2:
                             st.markdown("#### Cómo queda el contrato")
@@ -4029,10 +4077,15 @@ try:
                             if c_v["Vigente"] > 0: st.progress(min(1.0, max(0.0, tot_v / c_v["Vigente"])), text=f"{tot_v / c_v['Vigente'] * 100:.1f} % del contrato")
                         with st.expander("Ver el monto de cada partida"): mostrar_alm(pd.DataFrame([{**{c: f[c] for c in ("Item", "Partida", "Etapa", "Unidad", "A_Valorizar", "PU")}, "Item": f["Item"].removeprefix(D.PROPIA), "Monto": monto_f(f)} for f in filas_v if D.num(f["A_Valorizar"]) > 0], columns=["Item", "Partida", "Etapa", "Unidad", "A_Valorizar", "PU", "Monto"]), NOMBRES_VAL)
                         for a in avi_v: st.warning(a)
-                        if st.button("Enviar a aprobación", type="primary", key="btn_va"):
+                        ya_ap = es_pmo and st.checkbox("Ya se aprobó y se facturó antes de usar la app", key=f"va_ya_{k_v}_{n_reg}", help="Para cargar las valorizaciones anteriores del contrato. Entra aprobada, sin pasar por la conformidad del Residente, y queda escrito en su historial.")
+                        if st.button("Registrar como aprobada" if ya_ap else "Enviar a aprobación", type="primary", key="btn_va"):
                             # Se vuelve a leer, por si algo cambió mientras se preparaba.
                             reg_v, err_v, _ = D.armar_valorizacion(leer_tablas(libro, tuple(D.HOJAS_TABLERO), frescas=("SC_Valorizaciones", "SC_Contratos", "SC_Precios", "RS_Campo")), proy_op, k_v, corte_v, filas_v, mat_v, otr_v, mot_v, com_v)
-                            if not err_v:
+                            if not err_v and ya_ap:
+                                nota_ = "Aprobada y facturada antes de usar la app"
+                                agregar_registro(libro, "SC_Valorizaciones", {**registro_aprobado(reg_v, usuario_reg), "Comentario_Validacion": nota_, "Historial": D.sumar_historial({}, "Registrada ya aprobada", usuario_reg, nota_)})
+                                terminar(f"✅ Valorización N° {reg_v['Numero']} de {reg_v['Subcontratista']} registrada como ya aprobada: S/ {reg_v['Bruto']:,.2f}, neto a pagar S/ {reg_v['Neto']:,.2f}.")
+                            elif not err_v:
                                 agregar_registro(libro, "SC_Valorizaciones", registro_nuevo(reg_v, usuario_reg))
                                 terminar(f"✅ Valorización N° {reg_v['Numero']} de {reg_v['Subcontratista']} enviada: S/ {reg_v['Bruto']:,.2f}, neto a pagar S/ {reg_v['Neto']:,.2f}. {'Primero le da conformidad el Residente y después la aprueba la PMO' if regla_o('SC_Valorizaciones', usuario_reg, proy_op) == 'residencia' else 'La aprueba la PMO'}.")
                         for e in err_v: (st.info if e.startswith("No hay nada") else st.error)(e)

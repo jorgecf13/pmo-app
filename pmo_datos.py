@@ -55,7 +55,7 @@ TABLAS_CONTROL = {
     "Concreto_Vaciados": ["Fecha", "Proyecto", "Etapa", "Fase", "Codigo_Partida", "Partida", "Elemento", "Sector", "Codigo", "Material", "M3_Teorico", "M3_Recibido", "M3_Reusado", "Costo_Unitario", "Proveedor", "Guias", "Comentario", "Registrado_Por"] + COLS_REGISTRO + ["Mixers", "Detalle_Mixers", "Subfase"],
     "Flujo_Movimientos": ["Fecha", "Proyecto", "Tipo", "Concepto", "Monto", "Documento", "Comentario", "Registrado_Por"] + COLS_REGISTRO,
     "Pedidos_Material": ["Fecha", "Proyecto", "Pedido", "Linea", "Fase", "Subfase", "Codigo_Partida", "Partida", "Codigo", "Material", "Unidad", "Cantidad", "Para_Cuando", "Comentario", "Registrado_Por"] + COLS_REGISTRO,
-    "SC_Contratos": ["Proyecto", "Contrato", "Subcontratista", "Alcance", "Paquete", "Fecha_Contrato", "Monto", "Adelanto_Pct", "Fondo_Pct", "Valorizado_Previo", "Estado", "Actualizado_Por", "Fecha"],
+    "SC_Contratos": ["Proyecto", "Contrato", "Subcontratista", "Alcance", "Paquete", "Fecha_Contrato", "Monto", "Adelanto_Pct", "Fondo_Pct", "Valorizado_Previo", "Estado", "Actualizado_Por", "Fecha", "Fondo_Base"],
     "SC_Precios": ["Proyecto", "Contrato", "Item", "Partida", "Unidad", "Metrado", "PU", "Metrado_Previo", "Actualizado_Por", "Fecha", "Item_Ppto"],
     "SC_Valorizaciones": ["Fecha", "Proyecto", "Contrato", "Subcontratista", "Numero", "Corte", "Bruto", "Amortizacion", "Materiales", "Otros", "Motivo_Otros", "IGV", "Fondo", "Neto", "Detalle", "Comentario", "Registrado_Por"] + COLS_REGISTRO + ["Conforme_Por", "Fecha_Conforme"],
     "Log_OT": ["Fecha", "Proyecto", "Numero", "Tipo", "Asunto", "Contrato", "Subcontratista", "Codigo_Partida", "Partida", "Subfase", "Monto", "Plazo_Dias", "Dirigido_A", "Fecha_Limite", "Fecha_Respuesta", "Respuesta", "Origen", "Documento", "Comentario", "Registrado_Por"] + COLS_REGISTRO,
@@ -537,12 +537,81 @@ def clave_etapas(rs): return columna(rs, "Etapa").fillna("").map(norm)
 def _acumulado(t, proyecto):
     """{item: [aprobado por etapa, por validar por etapa, registros aprobados, cumplidos, programados]}"""
     acum, rs = {}, del_proyecto(t.get("RS_Campo"), proyecto)
-    if rs.empty: return acum
-    for i, e, m, c, k in zip(columna(rs, "Codigo_Partida").astype(str).str.strip(), estado_validacion(rs).str.lower(), cnum(rs, "Metrado_Real"), columna(rs, "Cumplio").map(norm), clave_etapas(rs)):
+    for i, e, m, c, k in zip(columna(rs, "Codigo_Partida").astype(str).str.strip(), estado_validacion(rs).str.lower(), cnum(rs, "Metrado_Real"), columna(rs, "Cumplio").map(norm), clave_etapas(rs)) if not rs.empty else ():
         a = acum.setdefault(i, [{}, {}, 0, 0, 0])
         if e in APROBADOS: a[0][k] = a[0].get(k, 0.0) + m; a[2] += 1; a[3] += c == "si"; a[4] += c in ("si", "no")
         elif e in ("pendiente", "observado"): a[1][k] = a[1].get(k, 0.0) + m
+    for x in avance_valorizado(t, proyecto): a = acum.setdefault(x["Item"], [{}, {}, 0, 0, 0]); a[0][""] = a[0].get("", 0.0) + x["Metrado"]
     return acum
+
+# Partidas del SC que son un costo suyo y no un trabajo que se pueda medir: valorizarlas no dice que la partida del presupuesto avanzó.
+_GENERALES = ("moviliz", "examen", "sctr", "poliza", "vida_ley", "seguro", "gasto", "administrativ", "epp", "prevencion", "ssoma", "seguridad", "stand", "stan_by", "limpieza", "andamio")
+
+def _mide_obra(p):
+    u = _UND.get(_rotulo(p["Unidad"]), _rotulo(p["Unidad"]))
+    return u not in ("h", "dia", "mes", "vez", "vje") and not (u in ("glb", "und", "") and any(x in norm(p["Partida"]) for x in _GENERALES))
+
+@una_vez()
+def suma_avance(t, proyecto):
+    """Cuánto avanza la partida del presupuesto por cada unidad que se le valoriza a un SC: {(contrato, partida del contrato): (cómo suma, factor)}. La que no está no suma, es solo costo.
+    Si alguna se mide como en el presupuesto, suman esas, por su metrado. Si ninguna, suman por monto: valorizado sobre contratado.
+    Dos partidas del mismo contrato con igual metrado y distinto trabajo son pasos sobre lo mismo (instalar y tensar 25 anclajes): cada una suma según su precio. Si solo cambia el piso o el nivel, son tramos y se suman."""
+    trabajo = lambda p: re.sub(r"[\d\W_]+", " ", norm(p["Partida"])).strip()
+    met = {str(r["Item"]).strip(): num(r["Metrado"]) for r in del_proyecto(t.get("Partidas_Proyecto"), proyecto).to_dict(orient="records")}
+    grupos, out = {}, {}
+    for k, c in contratos_sc(t, proyecto).items():
+        for i, p in c["Partidas"].items():
+            if p["PU"] > 0 and met.get(p["Ppto"], 0.0) > 0: grupos.setdefault(p["Ppto"], []).append((k, i, p))
+    for ppto, g in grupos.items():
+        igual = [(k, i, p) for k, i, p in g if p["Por_Avance"]]
+        for k, i, p in igual:
+            pasos = {}
+            for q, _, z in igual:
+                if q == k and z["Metrado"] == p["Metrado"] > 0: pasos.setdefault(trabajo(z), []).append(z["PU"])
+            out[(k, i)] = ("metrado", p["PU"] / sum(sum(x) / len(x) for x in pasos.values()) if len(pasos) > 1 else 1.0)
+        if igual: continue
+        g = [(k, i, p) for k, i, p in g if p["Metrado"] > 0 and _mide_obra(p)]; total = sum(p["Metrado"] * p["PU"] for *_, p in g)
+        out.update({(k, i): ("monto", p["PU"] * met[ppto] / total) for k, i, p in g})
+    return out
+
+@una_vez()
+def avance_valorizado(t, proyecto):
+    """Lo valorizado y aprobado a los SC que el reporte de avance todavía no tiene. Cuenta como ejecutado desde el corte de su valorización: [{Fecha, Item, SC, Contrato, Numero, Metrado}].
+    Nunca suma dos veces: en cada corte se compara lo valorizado a ese SC con lo que ya se contó suyo, y solo entra la diferencia. Lo que campo registró sin decir de quién era también se descuenta."""
+    vs = [v for v in valorizaciones(t, proyecto) if v["_Estado"].lower() in APROBADOS and v["Corte"]]
+    if not vs: return []
+    cts, factor, et, val = contratos_sc(t, proyecto), suma_avance(t, proyecto), etapas_partida(t, proyecto), {}
+    for v in sorted(vs, key=lambda v: (v["Corte"], v["Numero"])):
+        k = norm(v.get("Contrato")); c = cts.get(k)
+        suma = {}
+        for d in v["Detalle"] if c else ():
+            p = c["Partidas"].get(str(d.get("i")))
+            if p and (k, str(d.get("i"))) in factor: suma[p["Ppto"]] = suma.get(p["Ppto"], 0.0) + num(d.get("m")) * num(d.get("w") or 100) / 100 * factor[(k, str(d.get("i")))][1]
+        for i, m in suma.items(): val.setdefault(i, []).append((v["Corte"], k, norm(c["SC"]), m, _dato(v.get("Fecha_Validacion")) or "9999", v["Numero"]))
+    campo, rs = {}, solo_aprobados(del_proyecto(t.get("RS_Campo"), proyecto))
+    for f, i, m, e, sc, k, com, h in zip(columna(rs, "Fecha").map(a_fecha), columna(rs, "Codigo_Partida").astype(str).str.strip(), cnum(rs, "Metrado_Real"), columna(rs, "Ejecuta").map(_dato), columna(rs, "Subcontratista").map(_dato), clave_etapas(rs), columna(rs, "Comentario").map(_dato), columna(rs, "Historial").map(_dato)) if not rs.empty else ():
+        # El avance acumulado se carga de una vez y con la fecha de ese día, pero incluye lo de antes: se descuenta también de los cortes anteriores, salvo que se cargara cuando la valorización ya estaba sumando.
+        if f and i in val and m > 0 and not es_casa(e): campo.setdefault(i, []).append((f, norm(sc), m * peso_registro(et, i, k), h[:16] if com == COMENTARIO_ACUM else None))
+    out = []
+    for i, x in val.items():
+        antes = {}  # por SC: lo que ya se contó suyo sin que campo lo pusiera a su nombre
+        tot, usado = {}, 0.0
+        for corte, k, s, m, cuando, n in x:
+            if s not in tot: tot[s] = sum(p["Previo"] * factor[(q, j)][1] for q, c in cts.items() if norm(c["SC"]) == s for j, p in c["Partidas"].items() if p["Ppto"] == i and (q, j) in factor)
+            tot[s] += m
+            falta = tot[s] - antes.get(s, 0.0) - sum(q for f, a, q, _ in campo.get(i, ()) if a == s and f <= corte)
+            if falta <= 1e-6: continue
+            toma = min(falta, max(0.0, sum(q for f, a, q, h in campo.get(i, ()) if not a and (f <= corte or (h is not None and h <= cuando))) - usado))
+            usado += toma; antes[s] = antes.get(s, 0.0) + falta
+            if falta - toma > 1e-6: out.append({"Fecha": corte, "Item": i, "SC": cts[k]["SC"], "Contrato": cts[k]["Contrato"], "Numero": n, "Metrado": round(falta - toma, 6)})
+    return out
+
+def avance_aprobado(t, proyecto):
+    """El avance que cuenta: lo que campo reportó y está aprobado, más lo valorizado a los SC que campo no reportó."""
+    rs, x = solo_aprobados(del_proyecto(t.get("RS_Campo"), proyecto)), avance_valorizado(t, proyecto)
+    if not x: return rs
+    v = pd.DataFrame([{"Fecha": str(r["Fecha"]), "Codigo_Partida": r["Item"], "Metrado_Real": r["Metrado"], "Etapa": "", "Ejecuta": "Subcontrato", "Subcontratista": r["SC"], "Estado_Validacion": "Aprobado"} for r in x], dtype=object)
+    return v if rs.empty else pd.concat([rs, v], ignore_index=True)
 
 def renglones_avance(t, proyecto):
     """Los renglones del reporte de avance: uno por partida, y en las que van por etapas uno por cada etapa, con su propio ejecutado y su saldo."""
@@ -594,13 +663,14 @@ def avance_partidas(t, proyecto, corte=None):
     corte = corte or hoy()
     part = del_proyecto(t.get("Partidas_Proyecto"), proyecto)
     if part.empty: return pd.DataFrame()
-    acum, et, nom, filas = _acumulado(t, proyecto), etapas_partida(t, proyecto), nombres_partidas(t, proyecto), []
+    acum, et, nom, filas, de_val = _acumulado(t, proyecto), etapas_partida(t, proyecto), nombres_partidas(t, proyecto), [], {}
+    for x in avance_valorizado(t, proyecto): de_val[x["Item"]] = de_val.get(x["Item"], 0.0) + x["Metrado"]
     for _, p in part.iterrows():
         i, met, ini, fin = str(p["Item"]).strip(), num(p["Metrado"]), a_fecha(p["Inicio_LB"]), a_fecha(p["Fin_LB"])
         a = acum.get(i, [{}, {}, 0, 0, 0])
         plan, tot, hecho = plan_partida(ini, fin, corte), num(p["Total_Meta"]), hecho_partida(et.get(i), met, a[0])
         a = [sum(m * peso_registro(et, i, k) for k, m in d.items()) for d in a[:2]] + a[2:]
-        filas.append({"Item": i, "Fase": str(p["Fase"]), "Subfase": str(p.get("Subfase", "") or "").strip(), "Partida": p["Partida"], "Nombre": nom[i], "Capitulo": p["Capitulo"], "Unidad": p["Unidad"], "Metrado": met, "Aprobado": round(a[0], 4), "Por_Validar": round(a[1], 4), "Saldo": round(met - a[0] - a[1], 4),
+        filas.append({"Item": i, "Fase": str(p["Fase"]), "Subfase": str(p.get("Subfase", "") or "").strip(), "Partida": p["Partida"], "Nombre": nom[i], "Capitulo": p["Capitulo"], "Unidad": p["Unidad"], "Metrado": met, "Aprobado": round(a[0], 4), "De_Valorizacion": round(de_val.get(i, 0.0), 4), "Por_Validar": round(a[1], 4), "Saldo": round(met - a[0] - a[1], 4),
                       "Avance_Plan": round(plan * 100, 1), "Avance_Real": round(hecho * 100, 1), "Total_Meta": tot, "Inicio_LB": ini, "Fin_LB": fin, "Registros": a[2], "Cumplidas": a[3], "Programadas": a[4],
                       "Capitulo_Ppto": f"{i.rsplit('.', 1)[0]} {p['Capitulo']}".strip(), "Acumulado": round(a[0] + a[1], 4), "Acum_Pct": round((a[0] + a[1]) / met * 100, 1) if met > 0 else 0.0,
                       "PU_Meta": round(tot / met, 4) if met > 0 else 0.0, "Valor_Plan": round(plan * tot, 2), "Valor_Ganado": round(hecho * tot, 2), "SPI": round(hecho / plan, 3) if plan > 0.0005 else None})
@@ -647,7 +717,7 @@ def avance_fases(t, proyecto, corte=None, por="Fase"):
     return pd.DataFrame(filas)
 
 def valor_ganado(t, proyecto, corte=None, items=None):
-    """Por semana: valor ganado (metrado aprobado × P.U. meta, sin pasar del metrado de la partida) contra el planificado de la línea base, acumulados.
+    """Por semana: valor ganado (metrado aprobado o valorizado × P.U. meta, sin pasar del metrado de la partida) contra el planificado de la línea base, acumulados.
     Después de la fecha de corte solo va el plan. items limita el cálculo a esas partidas."""
     corte = corte or hoy()
     p = avance_partidas(t, proyecto, corte)
@@ -655,7 +725,7 @@ def valor_ganado(t, proyecto, corte=None, items=None):
     total = float(p["Total_Meta"].sum()) if not p.empty else 0.0
     if total <= 0: return pd.DataFrame()
     x, dia = {r["Item"]: r for r in p.to_dict(orient="records") if r["Metrado"] > 0}, {}
-    rs = solo_aprobados(del_proyecto(t.get("RS_Campo"), proyecto))
+    rs = avance_aprobado(t, proyecto)
     if not rs.empty:
         et, hecho = etapas_partida(t, proyecto), {}
         for f, i, m, k in sorted(((f, i, m, k) for f, i, m, k in zip(columna(rs, "Fecha").map(a_fecha), columna(rs, "Codigo_Partida").astype(str).str.strip(), cnum(rs, "Metrado_Real"), clave_etapas(rs)) if f and f <= corte and i in x), key=lambda e: e[0]):
@@ -707,6 +777,8 @@ def resumen_sc(t, proyecto, corte=None, anterior=None):
         s = nom.get(norm(_t(sc)), SIN_SC); a = x.setdefault((s, i, k), [0.0, 0.0, 0.0])
         a[2 if not ok else (0 if anterior and f <= anterior else 1)] += m
         if not anterior or f > anterior: det.append({"SC": s, "Fecha": f, "Item": i, "Partida": part[i]["Nombre"], "Etapa": et.get(i, {}).get(k, ("",))[0], "Unidad": part[i]["Unidad"], "Metrado": round(m, 4), "Elemento": str(el), "Estado": "Aprobado" if ok else "Por validar"})
+    for v in avance_valorizado(t, proyecto):  # lo que ya se valorizó sin reporte de campo también baja el saldo de la partida
+        if v["Fecha"] <= corte: total[(v["Item"], "")] = total.get((v["Item"], ""), 0.0) + v["Metrado"]
     filas = []
     for (s, i, k), (ant, per, pv) in sorted(x.items(), key=lambda q: (q[0][0] == SIN_SC, norm(q[0][0]), orden_item(q[0][1]), list(et.get(q[0][1], {})).index(q[0][2]) if q[0][2] in et.get(q[0][1], {}) else -1)):
         p, w = part[i], peso_registro(et, i, k)
@@ -1731,9 +1803,39 @@ def vales_faltantes(t, proyecto):
 
 def _lineas(filas, campos): return [(n, f) for n, f in enumerate(filas, 1) if any(f.get(c) is not None and f.get(c) == f.get(c) and str(f.get(c)).strip() != "" for c in campos)]
 
+# Lo comprado en dólares guarda su precio original y el tipo de cambio de su factura. El stock y el RO siempre van en soles.
+SOLES, DOLARES, COLS_MONEDA = "S/", "US$", ["Moneda", "Costo_ME", "Tipo_Cambio"]
+
+def tc_valido(v): return 2.5 <= num(v) <= 6  # fuera de ese rango es un error de tipeo, como 34.75 o 0.347
+
+def en_dolares(r): return str(r.get("Moneda") or "").strip() == DOLARES and num(r.get("Costo_ME")) > 0
+
+def compras_dolares(t, proyecto):
+    """Lo comprado en dólares, una fila por factura: Fecha, Documento, Proveedor, Materiales, Dolares, Tipo_Cambio, Soles y sus registros."""
+    out = {}
+    for m in _movs(t, proyecto):
+        if m["_t"] != "entrada" or not en_dolares(m): continue
+        x = out.setdefault((_clave_doc(m.get("Documento_Ref")), norm(_dato(m.get("Proveedor")))), {"Fecha": m["_f"], "Documento": _dato(m.get("Documento_Ref")), "Proveedor": _dato(m.get("Proveedor")), "Materiales": 0, "Dolares": 0.0, "Soles": 0.0, "Regs": []})
+        x["Materiales"] += 1; x["Dolares"] += m["_q"] * num(m["Costo_ME"]); x["Soles"] += m["_q"] * num(m.get("Costo_Unitario")); x["Regs"].append(m)
+    for x in out.values(): x["Tipo_Cambio"] = round(x["Soles"] / x["Dolares"], 4) if x["Dolares"] else 0.0
+    return sorted(out.values(), key=lambda x: (x["Fecha"] or date.min, x["Documento"]))
+
+def cambiar_tc(compras, nuevos, usuario=""):
+    """Los registros que cambian al corregir el tipo de cambio de una factura. nuevos = {posición en compras: tipo de cambio}. Devuelve (cambios para la hoja, errores)."""
+    cambios, err = [], []
+    for i, tc in nuevos.items():
+        x = compras[i]
+        if not tc_valido(tc): err.append(f"{x['Documento']}: el tipo de cambio {num(tc):g} no parece correcto. Escríbelo como 3.475."); continue
+        for r in x["Regs"]:
+            cu = round(num(r["Costo_ME"]) * num(tc), 4); antes = num(r.get("Tipo_Cambio"))
+            if abs(cu - num(r.get("Costo_Unitario"))) < 5e-5 and abs(antes - num(tc)) < 5e-5: continue
+            cambios.append((r, {"Tipo_Cambio": num(tc), "Costo_Unitario": cu, "Costo_Total": round(r["_q"] * cu, 2), "Historial": sumar_historial(r, "Tipo de cambio corregido", usuario, f"de {antes:g} a {num(tc):g}")}))
+    return ([] if err else cambios), err
+
 def armar_ingreso(proyecto, cab, filas, cat, igv=0.0):
-    """cab: Fecha, Documento, Proveedor, Compra, Responsable. filas: Codigo, Cant_Guia, Recibido, Costo, Conformidad, Observacion. El costo es obligatorio: con él sale el consumo al RO. Devuelve (registros, errores)."""
-    regs, err = [], []
+    """cab: Fecha, Documento, Proveedor, Compra, Responsable, y Moneda y Tipo_Cambio si la factura está en dólares. filas: Codigo, Cant_Guia, Recibido, Costo, Conformidad, Observacion. El costo es obligatorio: con él sale el consumo al RO. Devuelve (registros, errores)."""
+    regs, err, usd, tc = [], [], cab.get("Moneda") == DOLARES, num(cab.get("Tipo_Cambio"))
+    if usd and not tc_valido(tc): err.append("Escribe el tipo de cambio de la factura, por ejemplo 3.475." if not tc else f"El tipo de cambio {tc:g} no parece correcto. Escríbelo como 3.475.")
     if not _dato(cab.get("Documento")): err.append("Escribe el número de la guía o factura.")
     if not _dato(cab.get("Proveedor")): err.append("Escribe el proveedor.")
     lin = _lineas(filas, ("Codigo", "Cant_Guia", "Recibido", "Costo"))
@@ -1745,12 +1847,15 @@ def armar_ingreso(proyecto, cab, filas, cat, igv=0.0):
         if vacio("Recibido"): err.append(f"{m}: escribe lo recibido."); continue
         q = num(f["Recibido"]); g, con, obs = q if vacio("Cant_Guia") else num(f["Cant_Guia"]), _dato(f.get("Conformidad")), _dato(f.get("Observacion"))
         costo = round(num(f.get("Costo")) / (1 + igv / 100), 4)
+        me, tc_f = (costo, tc) if usd else (round(num(f.get("Costo_ME")), 4), num(f.get("Tipo_Cambio")))  # el log trae los dólares fila por fila
+        moneda = {"Moneda": DOLARES, "Costo_ME": me, "Tipo_Cambio": tc_f} if me > 0 and tc_f > 0 else {"Moneda": SOLES, "Costo_ME": "", "Tipo_Cambio": ""}
+        if usd and tc > 0: costo = round(me * tc, 4)
         natural = conformidad(q, g)
         if q <= 0 and g <= 0: err.append(f"{m}: escribe lo recibido."); continue
         if costo <= 0: err.append(f"{m}: falta el costo unitario. Es obligatorio, porque con él se calcula el RO."); continue
         if con and con != natural and not (con == "Dañado" and q < g): err.append(f"{m}: dice «{con}», pero la guía trae {g:g} y se recibió {q:g}. " + ("En lo recibido pon solo lo que quedó bueno." if con == "Dañado" else "Corrige el estado o la cantidad.")); continue
         if con == "Dañado" and not obs: err.append(f"{m}: explica en Observación qué llegó dañado."); continue
-        regs.append({"Fecha": f"{cab['Fecha']} {ahora():%H:%M}", "Proyecto": proyecto, "Fase": "", "Codigo": c, "Material": m, "Tipo_Movimiento": "Entrada", "Cantidad": q, "Unidad": cat[c]["Unidad"], "Costo_Unitario": costo, "Costo_Total": round(q * costo, 2), "Proyecto_Destino": proyecto, "Documento_Ref": _dato(cab["Documento"]), "Responsable": _dato(cab.get("Responsable")), "Observacion": obs, "Proveedor": _dato(cab["Proveedor"]), "Codigo_Req": _dato(cab.get("Compra")), "Cant_Guia": g, "Conformidad": con or natural})
+        regs.append({"Fecha": f"{cab['Fecha']} {ahora():%H:%M}", "Proyecto": proyecto, "Fase": "", "Codigo": c, "Material": m, "Tipo_Movimiento": "Entrada", "Cantidad": q, "Unidad": cat[c]["Unidad"], "Costo_Unitario": costo, "Costo_Total": round(q * costo, 2), "Proyecto_Destino": proyecto, "Documento_Ref": _dato(cab["Documento"]), "Responsable": _dato(cab.get("Responsable")), "Observacion": obs, "Proveedor": _dato(cab["Proveedor"]), "Codigo_Req": _dato(cab.get("Compra")), "Cant_Guia": g, "Conformidad": con or natural, **moneda})
     return ([] if err else regs), err
 
 def ingreso_repetido(t, proyecto, documento, proveedor):
@@ -1985,12 +2090,25 @@ def con_materiales_nuevos(t, proyecto, filas, cat, usuario=""):
 
 # El log: cualquier Excel con una fila de títulos y una fila por material recibido. Cada columna se reconoce por su título.
 _COL_LOG = [("App_Cant", r"cantidad_en_la_app"), ("App_Und", r"unidad_en_la_app"), ("App", r"(material|codigo)_en_la_app"), ("Fecha", r"fecha"), ("Documento", r"(factura|comprobante|documento|boleta)"), ("Guia", r"guia"), ("OC", r"(o_c|oc|orden)(_|$)"), ("Proveedor", r"proveedor"), ("Queda", r"queda"), ("Subfase", r"subfase"),
-            ("Material", r"(descripcion|material|insumo)"), ("Cantidad", r"cant(idad)?(_|$)"), ("Unidad", r"(unidad|und)(_|$)"), ("Total", r"(total(_sin_igv|$)|sub_?total|parcial|importe)"), ("Precio_Soles", r"precio.*(_mn|_s$|soles)"), ("Precio", r"(precio|p_u|costo_unit)"), ("Control", r"(p_control|partida)")]
+            ("Material", r"(descripcion|material|insumo)"), ("Cantidad", r"cant(idad)?(_|$)"), ("Unidad", r"(unidad|und)(_|$)"), ("Total_ME", r"(total|sub_?total|parcial|importe)\w*_(me|us|usd|dolar(es)?)(_|$)"), ("Total", r"(total(_sin_igv|$)|sub_?total|parcial|importe)"), ("Precio_ME", r"(precio|p_u|costo_unit)\w*_(me|us|usd|dolar(es)?)(_|$)"), ("Precio_Soles", r"precio.*(_mn|_s$|soles)"), ("Precio", r"(precio|p_u|costo_unit)"),
+            ("TC", r"(t_?c|tipo_(de_)?cambio|cambio)$"), ("Moneda", r"moneda$"), ("Control", r"(p_control|partida)")]
 _UND_LOG = {x: k for k, v in {"cja": "caja cajas cj", "rll": "rollo rollos rol", "pqt": "paquete paquetes paq pqte", "gln": "gl gal galon galones", "lt": "litro litros lts l", "jgo": "juego juegos kit", "par": "pares pr", "bol": "bolsa bolsas bls", "und": "un u unid unidad unidades pza pzas pieza piezas varilla varillas", "kg": "kgs kilo kilos", "m": "ml mt mts metro metros", "m2": "mt2", "m3": "mt3"}.items() for x in v.split()}
 
 def unidad_log(u): k = _rotulo(u); return _UND_LOG.get(k, k)  # en un log de almacén, GL es galón y no global
 
 def _igual_und(a, b): return unidad_log(a) == unidad_log(b) or misma_unidad(a, b)
+
+def _precio_log(v, q):
+    """Lo que cuesta una fila del log en soles y, si se compró en dólares, su precio original y su tipo de cambio. Devuelve (soles de toda la fila, precio en dólares, tipo de cambio)."""
+    tot, me, tme, mn, pu, tc = (_celda_num(v.get(k)) or 0.0 for k in ("Total", "Precio_ME", "Total_ME", "Precio_Soles", "Precio", "TC"))
+    es_usd = bool(re.search(r"us|dolar|(^|_)me(_|$)", _rotulo(v.get("Moneda")))) or "$" in str(v.get("Moneda") or "").replace("S/", "")
+    if es_usd and not me: me = pu
+    if not me and tme and q: me = tme / q
+    if me and pu and not mn and not es_usd and tc_valido(pu / me): mn = pu  # una columna en dólares y otra, sin más título, en soles
+    if not me: return tot or q * (mn or pu), 0.0, 0.0
+    if tot and q and abs(tot / (q * me) - 1) <= 0.005: tot = 0.0  # ese total también está en dólares
+    if not tc: tc = next((round(x, 4) for x in (mn / me, tot / (q * me) if q else 0.0) if tc_valido(x)), 0.0)
+    return tot or q * (mn or me * tc), me, tc
 
 def _fecha_log(v):
     f = v if not isinstance(v, str) else re.sub(r"\s*[./]\s*", "/", v.strip())
@@ -2007,7 +2125,7 @@ def leer_log_almacen(contenido):
             for j, x in enumerate(tit):
                 k = next((k for k, p in _COL_LOG if x and len(x) <= 40 and re.match(p, x) and k not in col), None)
                 if k: col[k] = j
-            if {"App", "Queda"} <= col.keys() or ({"Fecha", "Material", "Cantidad"} <= col.keys() and {"Total", "Precio", "Precio_Soles"} & col.keys()): break
+            if {"App", "Queda"} <= col.keys() or ({"Fecha", "Material", "Cantidad"} <= col.keys() and {"Total", "Precio", "Precio_Soles", "Precio_ME", "Total_ME"} & col.keys()): break
             col = {}
         if not col: continue
         for n, f in enumerate(filas[i + 1:], i + 2):
@@ -2015,10 +2133,10 @@ def leer_log_almacen(contenido):
             if "Queda" in col:
                 if _dato(v["App"]) and _celda_num(v["Queda"]) is not None: quedan.append({"Fila": n, "Material": _dato(v["App"]), "Queda": _celda_num(v["Queda"]), "Subfase": _codigo_subfase(v.get("Subfase"))[:5].strip()})
                 continue
-            q, tot, pu = (_celda_num(v.get(k)) for k in ("Cantidad", "Total", "Precio_Soles")); pu = pu if pu is not None else _celda_num(v.get("Precio"))
+            q, tot = _celda_num(v.get("Cantidad")), _celda_num(v.get("Total")) or _celda_num(v.get("Total_ME"))
             if not _dato(v.get("Material")) or (not q and not tot) or not (_dato(v.get("Fecha")) or _dato(v.get("Documento")) or _dato(v.get("Proveedor"))): continue
-            real = _celda_num(v.get("App_Cant")) or q or 0.0; real_log = q or real; monto = tot if tot else (q or 0.0) * (pu or 0.0)
-            hojas.setdefault(ws.title.strip(), []).append({"Hoja": ws.title.strip(), "Fila": n, "Fecha": _fecha_log(v.get("Fecha")), "Fecha_Log": _dato(v.get("Fecha"))[:10], "Documento": _dato(v.get("Documento")) or _dato(v.get("Guia")), "Guia": _dato(v.get("Guia")), "OC": _dato(v.get("OC")).removesuffix(".0"), "Proveedor": _dato(v.get("Proveedor")), "Material": _dato(v.get("Material")), "Cantidad": real, "Cant_Log": real_log, "Und_Log": _dato(v.get("Unidad")), "Total": round(monto, 4), "Costo": monto / real if real else 0.0,
+            real = _celda_num(v.get("App_Cant")) or q or 0.0; real_log = q or real; monto, me, tc = _precio_log(v, q or 0.0)
+            hojas.setdefault(ws.title.strip(), []).append({"Hoja": ws.title.strip(), "Fila": n, "Fecha": _fecha_log(v.get("Fecha")), "Fecha_Log": _dato(v.get("Fecha"))[:10], "Documento": _dato(v.get("Documento")) or _dato(v.get("Guia")), "Guia": _dato(v.get("Guia")), "OC": _dato(v.get("OC")).removesuffix(".0"), "Proveedor": _dato(v.get("Proveedor")), "Material": _dato(v.get("Material")), "Cantidad": real, "Cant_Log": real_log, "Und_Log": _dato(v.get("Unidad")), "Total": round(monto, 4), "Costo": monto / real if real else 0.0, "Costo_ME": me * real_log / real if real else 0.0, "Tipo_Cambio": tc,
                                                            "Control": _dato(v.get("Control")), "App": _dato(v.get("App")), "App_Und": _dato(v.get("App_Und")).lower(), "Convertida": _celda_num(v.get("App_Cant")) is not None})
     return hojas, quedan
 
@@ -2038,25 +2156,34 @@ def cruzar_log(t, proyecto, filas, nombres=None):
         if (x := re.match(r"En el log: (.+?)(?: \[(.*?) = ([\d.]+)\])?(?: · |$)", _dato(m.get("Observacion")))):  # así se aprende cómo llama el almacenero a cada material y en qué unidad lo anota
             visto[_rotulo(x[1])] = m["_c"]
             if x[3]: equiv[(_rotulo(x[1]), unidad_log(x[2]))] = num(x[3])
-        cargado.setdefault((_clave_doc(m.get("Documento_Ref")), m["_c"]), []).append(m["_q"] * num(m.get("Costo_Unitario")))
-    corr, out, nuevos, iguales, unds = nombres or {}, [], {}, {}, {}
+        cargado.setdefault((_clave_doc(m.get("Documento_Ref")), m["_c"]), []).append(m)
+    corr, out, nuevos, iguales, unds, leidas, ya_esta = nombres or {}, [], {}, {}, {}, [], {}
     for f in filas:
-        k, nota, sit = f"{_rotulo(f['App'] or f['Material'])}|{f['App_Und'] or unidad_log(f['Und_Log'])}", [], "Por cargar"
+        k = f"{_rotulo(f['App'] or f['Material'])}|{f['App_Und'] or unidad_log(f['Und_Log'])}"
         nom, und = corr.get(k) or (f["App"] or f["Material"], f["App_Und"]); nom, und = _dato(nom), _dato(und); n = _rotulo(nom)
         c = nom.upper() if nom.upper() in cat else (por_nombre.get(n) or ("" if f["App"] or k in corr else visto.get(n, "")))
         u = und or unidad_log(f["Und_Log"]) or "und"
-        if c and not und and (x := equiv.get((_rotulo(f["Material"]), unidad_log(f["Und_Log"])), 0.0)) > 0: f = {**f, "Cantidad": round(f["Cantidad"] * x, 4), "Costo": f["Costo"] / x, "Convertida": True}
-        ya_c = cargado.get((_clave_doc(f["Documento"]), c), []) if c else []; igual = next((i for i, x in enumerate(ya_c) if abs(x - f["Total"]) <= max(0.05, f["Total"] * 0.001)), None)
+        if c and not und and (x := equiv.get((_rotulo(f["Material"]), unidad_log(f["Und_Log"])), 0.0)) > 0: f = {**f, "Cantidad": round(f["Cantidad"] * x, 4), "Costo": f["Costo"] / x, "Costo_ME": f["Costo_ME"] / x, "Convertida": True}
+        leidas.append((f, k, nom, und, n, c, u))
+    # Lo que ya está en la app se reconoce por documento, material y monto, aunque se haya cargado en otra unidad. Después, por la cantidad: si solo cambió el precio o el tipo de cambio, es la misma compra y no se carga otra vez.
+    for es_la_misma in (lambda m, f: abs(m["_q"] * num(m.get("Costo_Unitario")) - f["Total"]) <= max(0.05, f["Total"] * 0.001), lambda m, f: f["Cantidad"] > 0 and f["Total"] > 0 and abs(m["_q"] - f["Cantidad"]) < 1e-4):
+        for j, (f, _, _, _, _, c, _) in enumerate(leidas):
+            ya_c = cargado.get((_clave_doc(f["Documento"]), c), []) if c and j not in ya_esta else []
+            if (i := next((i for i, m in enumerate(ya_c) if es_la_misma(m, f)), None)) is not None: ya_esta[j] = ya_c.pop(i)
+    for j, (f, k, nom, und, n, c, u) in enumerate(leidas):
+        nota, sit, ya_m = [], "Por cargar", ya_esta.get(j)
         if n in ("no_va", "aparte") or re.match(r"(movilidad|flete|transporte|servicio|alquiler)(_|$)", n): sit = "Aparte"; nota.append("No es material de almacén: si es un servicio, va como compra directa.")
         elif _es_premezclado(nom) or _es_premezclado(f["Material"]): sit = "Aparte"; nota.append("Va en Control de concreto.")
-        elif igual is not None: ya_c.pop(igual); sit = "Ya cargado"  # el mismo documento, material y monto, aunque se haya cargado en otra unidad
+        elif ya_m:
+            sit, antes = "Ya cargado", ya_m["_q"] * num(ya_m.get("Costo_Unitario"))
+            if abs(antes - f["Total"]) > max(0.05, f["Total"] * 0.001) and not (en_dolares(ya_m) and abs(num(ya_m["Costo_ME"]) - f["Costo_ME"]) < 1e-3): nota.append(f"en la app está por S/ {antes:,.2f} y en el log dice S/ {f['Total']:,.2f}")
         else:
             if not f["Fecha"]: nota.append(f"la fecha «{f['Fecha_Log']}» no existe")
             elif f["Fecha"] > hoy(): nota.append("la fecha todavía no llega")
             if not f["Documento"]: nota.append("falta la factura o guía")
             if not f["Proveedor"]: nota.append("falta el proveedor")
             if f["Cantidad"] <= 0: nota.append("falta la cantidad")
-            elif f["Costo"] <= 0: nota.append("falta el precio")
+            elif f["Costo"] <= 0: nota.append("está en dólares y falta su tipo de cambio o su precio en soles" if f["Costo_ME"] > 0 else "falta el precio")
             if c and not f["Convertida"] and cat[c]["Unidad"] and not _igual_und(cat[c]["Unidad"], u): nota.append(f"la app lo mide en {cat[c]['Unidad']} y aquí está en {u}: pon cuánto es en una columna «Cantidad en la app»")
             if not c and not _igual_und(unds.setdefault(n, u), u): nota.append(f"el mismo material está en {unds[n]} y en {u}: usa una sola unidad, o un nombre para cada presentación")
             if nota: sit = "Por corregir"
@@ -2069,12 +2196,22 @@ def cruzar_log(t, proyecto, filas, nombres=None):
         if not c and sit != "Aparte":
             nom = nom[:1].upper() + nom[1:].lower() if nom.isupper() else nom
             x = nuevos.setdefault(k, {"Clave": k, "En_Log": f["Material"], "Material": nom, "Unidad": u, "Veces": 0, "Total": 0.0, "Parecido": ""}); x["Veces"] += 1; x["Total"] += f["Total"]
-        out.append({**f, "Clave": k, "Codigo": c, "Nombre": cat[c]["Material"] if c else nom, "Unidad": cat[c]["Unidad"] if c else unds.get(n, u), "Costo": costo, "Proveedor": prov.setdefault(limpio(f["Proveedor"]), f["Proveedor"]), "Situacion": sit, "Nota": "; ".join(nota)})
+        out.append({**f, "Clave": k, "Codigo": c, "Nombre": cat[c]["Material"] if c else nom, "Unidad": cat[c]["Unidad"] if c else unds.get(n, u), "Costo": costo, "Proveedor": prov.setdefault(limpio(f["Proveedor"]), f["Proveedor"]), "Situacion": sit, "Nota": "; ".join(nota), "Ya": ya_m if sit == "Ya cargado" else None})
     ya = dict(cat)
     for i, x in enumerate(nuevos.values() if nombres is None else ()):
         if (p := material_parecido(x["Material"], ya)): x["Parecido"] = ya[p]["Material"]
         ya[f"_{i}"] = x
     return out, list(nuevos.values())
+
+def completar_dolares(filas, usuario=""):
+    """Los ingresos ya cargados que en el log tienen precio en dólares y en la app solo están en soles: se les agrega el dólar y el tipo de cambio que usó el log. Su costo no cambia. Devuelve los cambios para la hoja."""
+    out = []
+    for f in filas:
+        m = f.get("Ya")
+        if not m or en_dolares(m) or f["Costo_ME"] <= 0 or abs(m["_q"] - f["Cantidad"]) > 1e-4: continue
+        me = round(f["Costo_ME"], 4); tc = round(num(m.get("Costo_Unitario")) / me, 4)
+        if tc_valido(tc): out.append((m, {"Moneda": DOLARES, "Costo_ME": me, "Tipo_Cambio": tc, "Historial": sumar_historial(m, "Se agregó su precio en dólares", usuario, f"US$ {me:g} a {tc:g}")}))
+    return out
 
 def armar_ingresos_log(t, proyecto, filas, usuario="", responsable=""):
     """Los ingresos de las filas «Por cargar». Devuelve (materiales que se agregan a la lista, registros, errores)."""
@@ -2088,7 +2225,7 @@ def armar_ingresos_log(t, proyecto, filas, usuario="", responsable=""):
     for f in van:
         veces = round(f["Cantidad"] / f["Cant_Log"], 4); anota = f" [{f['Und_Log'] or '-'} = {veces:g}]" if veces != 1 or not _igual_und(f["Und_Log"] or "und", f["Unidad"]) else ""
         obs = " · ".join(x for x in (f"En el log: {f['Material']}{anota}", f["Control"], f"Guía {f['Guia']}" if f["Guia"] and f["Guia"] != f["Documento"] else "") if x)
-        grupo.setdefault((f["Fecha"], f["Documento"], f["Proveedor"], f["OC"]), []).append({"Codigo": f["Codigo"] or cod[_rotulo(f["Nombre"])], "Recibido": f["Cantidad"], "Costo": f["Costo"], "Observacion": obs})
+        grupo.setdefault((f["Fecha"], f["Documento"], f["Proveedor"], f["OC"]), []).append({"Codigo": f["Codigo"] or cod[_rotulo(f["Nombre"])], "Recibido": f["Cantidad"], "Costo": f["Costo"], "Costo_ME": f["Costo_ME"], "Tipo_Cambio": f["Tipo_Cambio"], "Observacion": obs})
     for (d, doc, p, oc), lin in sorted(grupo.items(), key=lambda x: x[0][0]):
         r, e = armar_ingreso(proyecto, {"Fecha": d, "Documento": doc, "Proveedor": p, "Compra": f"OC {oc}" if oc else "", "Responsable": responsable}, lin, cat)
         regs += r; err += e
@@ -2227,16 +2364,16 @@ def pagos_obra(t, nombre, corte, cal, mes_previo, tipo_fase, costos, falta, sin_
         for r in alm.to_dict(orient="records"): suma(dev[MAT], _im(r["Mes"]), r["Ingresos"] - r["Consumido"])
         rebajar(MAT, alm.iloc[-1]["Previsto"])
     adelanto, fondo, rebaja, devolver, sin_fecha = {}, {}, descuento_pendiente(t, nombre, corte) if por_descontar(t, nombre) else 0.0, 0.0, 0
-    aprob = [v for v in valorizaciones(t, nombre) if v["_Estado"].lower() in APROBADOS and v["Corte"] and v["Corte"] <= corte]
+    aprob, con_igv = [v for v in valorizaciones(t, nombre) if v["_Estado"].lower() in APROBADOS and v["Corte"] and v["Corte"] <= corte], 1 + num(parametros(t, nombre)["IGV_PCT"]) / 100
     for k, c in contratos_sc(t, nombre).items():
         if not c["En_App"]: continue
-        suyas, am, fo = [v for v in aprob if norm(v.get("Contrato")) == k], min(c["Previo"], c["Monto"]) * c["Adelanto_Pct"] / 100, c["Previo"] * c["Fondo_Pct"] / 100
+        suyas, am, fo = [v for v in aprob if norm(v.get("Contrato")) == k], min(c["Previo"], c["Monto"]) * c["Adelanto_Pct"] / 100, c["Fondo_Previo"]
         if c["Adelanto"] > 0:
             suma(adelanto, _im(c["Fecha_Contrato"] or cal["ini"]), c["Adelanto"]); sin_fecha += not c["Fecha_Contrato"]
         suma(dev[SC], mes_previo, -am); suma(fondo, mes_previo, fo)
         for v in suyas: suma(dev[SC], _im(v["Corte"]), -v["Amortizacion"] - v["Materiales"]); suma(fondo, _im(v["Corte"]), v["Fondo"])
-        ret = fo + sum(v["Fondo"] for v in suyas); por_ret = max(0.0, c["Saldo"]) * c["Fondo_Pct"] / 100 if fut[SC] else 0.0
-        rebaja += max(0.0, c["Adelanto"] - am - sum(v["Amortizacion"] for v in suyas)); devolver += ret + por_ret
+        por_am = max(0.0, c["Adelanto"] - am - sum(v["Amortizacion"] for v in suyas)); ret = fo + sum(v["Fondo"] for v in suyas)
+        por_ret = (max(0.0, c["Saldo"]) if c["Fondo_Sin_IGV"] else max(0.0, c["Saldo"] - por_am) * con_igv) * c["Fondo_Pct"] / 100 if fut[SC] else 0.0; rebaja += por_am; devolver += ret + por_ret
         for m, x in fut[SC].items(): suma(fondo, m, por_ret * x / sum(fut[SC].values()))
     rebajar(SC, rebaja)
     for g in dev:
@@ -2497,8 +2634,8 @@ def contratos_sc(t, proyecto):
     a = del_proyecto(t.get("SC_Contratos"), proyecto)
     for r in a.to_dict(orient="records") if not a.empty else []:
         k = norm(_dato(r.get("Contrato")))
-        if k: out[k] = {"Contrato": _dato(r.get("Contrato")), "SC": _dato(r.get("Subcontratista")), "Alcance": _dato(r.get("Alcance")), "Paquete": _dato(r.get("Paquete")), "Fecha_Contrato": a_fecha(r.get("Fecha_Contrato")), "Monto": num(r.get("Monto")), "Adelanto_Pct": num(r.get("Adelanto_Pct")), "Fondo_Pct": num(r.get("Fondo_Pct")), "Previo": num(r.get("Valorizado_Previo")), "Estado": _dato(r.get("Estado")) or "Vigente", "En_App": True}
-    lg, vs = log_ot(t, proyecto), valorizaciones(t, proyecto)
+        if k: out[k] = {"Contrato": _dato(r.get("Contrato")), "SC": _dato(r.get("Subcontratista")), "Alcance": _dato(r.get("Alcance")), "Paquete": _dato(r.get("Paquete")), "Fecha_Contrato": a_fecha(r.get("Fecha_Contrato")), "Monto": num(r.get("Monto")), "Adelanto_Pct": num(r.get("Adelanto_Pct")), "Fondo_Pct": num(r.get("Fondo_Pct")), "Fondo_Sin_IGV": norm(_dato(r.get("Fondo_Base"))) == "sin_igv", "Previo": num(r.get("Valorizado_Previo")), "Estado": _dato(r.get("Estado")) or "Vigente", "En_App": True}
+    lg, vs, con_igv = log_ot(t, proyecto), valorizaciones(t, proyecto), 1 + num(parametros(t, proyecto)["IGV_PCT"]) / 100
     for k, c in out.items():
         c["Partidas"] = pre.get(k, {}); c["Suma_Partidas"] = round(sum(p["Metrado"] * p["PU"] for p in c["Partidas"].values()), 2)
         if c["Monto"] <= 0: c["Monto"] = c["Suma_Partidas"]
@@ -2507,7 +2644,7 @@ def contratos_sc(t, proyecto):
         for clave, tipo in (("Adicionales", "Adicional"), ("Deductivos", "Deductivo")): c[clave] = round(sum(r["Monto"] for r in lg if r["Tipo"] == tipo and r["Estado"] == "Aprobado" and norm(r["Contrato"]) == k), 2)
         c["Vigente"] = round(c["Monto"] + c["Adicionales"] - c["Deductivos"], 2)
         ap, pd_ = [[v for v in vs if norm(v.get("Contrato")) == k and f_(v["_Estado"].lower())] for f_ in (lambda e: e in APROBADOS, lambda e: e in ("pendiente", "observado"))]
-        prev_am = min(c["Previo"], c["Monto"]) * c["Adelanto_Pct"] / 100; prev_fo = c["Previo"] * c["Fondo_Pct"] / 100
+        prev_am = min(c["Previo"], c["Monto"]) * c["Adelanto_Pct"] / 100; prev_fo = c["Fondo_Previo"] = (c["Previo"] if c.get("Fondo_Sin_IGV") else (c["Previo"] - prev_am) * con_igv) * c["Fondo_Pct"] / 100  # el fondo se retiene sobre lo facturado, con IGV, salvo que el contrato diga sin IGV
         c.update(Valorizado=round(c["Previo"] + sum(v["Bruto"] for v in ap), 2), Por_Aprobar=round(sum(v["Bruto"] for v in pd_), 2), Adelanto=round(c["Monto"] * c["Adelanto_Pct"] / 100, 2),
                  Amortizado=round(prev_am + sum(v["Amortizacion"] for v in ap + pd_), 2), Fondo_Retenido=round(prev_fo + sum(v["Fondo"] for v in ap), 2), Neto=round(sum(v["Neto"] for v in ap), 2), N_Val=len(ap), Ultimo_Corte=max((v["Corte"] for v in ap + pd_ if v["Corte"]), default=None))
         c["Saldo"] = round(c["Vigente"] - c["Valorizado"], 2); c["Avance_Pct"] = round(c["Valorizado"] / c["Vigente"] * 100, 1) if c["Vigente"] > 0 else 0.0
@@ -2551,7 +2688,7 @@ def lineas_valorizar(t, proyecto, contrato, corte=None, sin_fila=None, base=None
         h, ej, pv = ya.get((i, ""), 0.0), None, 0.0; vistos.add((i, ""))
         if p["Por_Avance"]:
             ej = round(sum(x["Acumulado"] * x["Peso_Pct"] / 100 for x in suyo if x["Item"] == p["Ppto"]), 4); pv = round(sum(x["Por_Validar"] * x["Peso_Pct"] / 100 for x in suyo if x["Item"] == p["Ppto"]), 4)
-        h += p["Previo"] if ej is None else min(max(0.0, ej - h), p["Previo"]); toca = max(0.0, round(min(ej or 0.0, p["Metrado"] or math.inf) - h, 4))
+        h += p["Previo"]; toca = max(0.0, round(min(ej or 0.0, p["Metrado"] or math.inf) - h, 4))
         filas.append({"Item": i, "Partida": p["Partida"], "Etapa": "", "Unidad": p["Unidad"], "Contratado": p["Metrado"], "Ejecutado": ej, "Ya_Valorizado": round(h, 4), "A_Valorizar": toca, "PU": p["PU"], "Peso_Pct": 100.0, "Monto": round(toca * p["PU"], 2), "Por_Validar": pv, "Subfase": pp.get(p["Ppto"], {}).get("Subfase", "")})
     for (i, e), h in ya.items():  # lo ya valorizado cuyo avance dejó de estar aprobado sigue a la vista
         if (i, e) in vistos or i not in c["Partidas"]: continue
@@ -2592,16 +2729,24 @@ def descuento_pendiente(t, proyecto, corte=None, solo=None):
     return 0.0 if e.empty else round(sum(material_por_descontar(t, proyecto, s, corte) for s in {norm(x): x for x in e["SC"]}.values() if solo is None or s in solo), 2)
 
 def tope_valorizar(f, propia):
-    """Hasta cuánto se puede valorizar un renglón y si lo que manda es el contrato, no el avance. Del presupuesto: lo aprobado en el avance. Adicional: 1. Propia del SC: lo aprobado sin pasar lo contratado; si no sale del avance, lo contratado, o sin tope si va a precio unitario. Es menos lo ya valorizado."""
+    """Hasta cuánto se puede valorizar un renglón y si lo que manda es el contrato, no el avance. Del presupuesto: lo aprobado en el avance. Adicional: 1. Propia del SC: lo contratado, o sin tope si va a precio unitario; puede adelantarse al reporte de campo, porque al aprobarse suma ella misma al avance. Es menos lo ya valorizado."""
+    if propia: return (num(f["Contratado"]) or math.inf) - num(f.get("Ya_Valorizado")), True
     sin_avance = f.get("Ejecutado") is None or f["Ejecutado"] != f["Ejecutado"]
-    if not propia: return (1.0 if sin_avance else num(f["Ejecutado"])) - num(f.get("Ya_Valorizado")), sin_avance
-    tope, ej = num(f["Contratado"]) or math.inf, math.inf if sin_avance else num(f["Ejecutado"])
-    return min(tope, ej) - num(f.get("Ya_Valorizado")), tope <= ej
+    return (1.0 if sin_avance else num(f["Ejecutado"])) - num(f.get("Ya_Valorizado")), sin_avance
+
+def avisos_adelanto(t, proyecto, contrato, c, lineas):
+    """Lo que con esta valorización pasa de lo que campo reportó de ese SC. No es un error: al aprobarla, la diferencia suma al avance de la partida del presupuesto. lineas = renglones con lo que se valoriza en A_Valorizar."""
+    g, factor = {}, suma_avance(t, proyecto)
+    for f in lineas:
+        p, ej, w = c["Partidas"].get(f["Item"], {}), f.get("Ejecutado"), factor.get((norm(contrato), f["Item"]))
+        if p.get("Propia") and w and w[0] == "metrado" and ej is not None and ej == ej: a = g.setdefault(p["Ppto"], [0.0, num(ej), 0.0, f["Unidad"]]); a[0] += (num(f["Ya_Valorizado"]) + num(f["A_Valorizar"])) * w[1]; a[2] += num(f["A_Valorizar"])
+    x = [f"{i}, van {cant(m)} {u} valorizados y campo reportó {cant(ej)}" for i, (m, ej, hoy_, u) in g.items() if hoy_ > 0 and m > ej + 1e-6]
+    return [f"Partida {'; '.join(x)}. Al aprobar esta valorización, la diferencia suma al avance de la obra."] if x else []
 
 def calcular_valorizacion(c, bruto, materiales=0.0, otros=0.0, igv=18.0):
-    """La cuenta del formato SC-001: del bruto salen el adelanto, el material y otros descuentos; sobre eso va el IGV, y al final se retiene el fondo de garantía."""
-    bruto = round(bruto, 2); am = round(min(bruto * c["Adelanto_Pct"] / 100, c["Por_Amortizar"]), 2); fo = round(bruto * c["Fondo_Pct"] / 100, 2)
-    base = round(bruto - am - materiales - otros, 2); ig = round(base * igv / 100, 2)
+    """La cuenta del formato SC-001: del bruto salen el adelanto, el material y otros descuentos; sobre eso va el IGV, y del total a facturar, con IGV, se retiene el fondo de garantía. Si el contrato lo pide sin IGV, se retiene sobre lo valorizado."""
+    bruto = round(bruto, 2); am = round(min(bruto * c["Adelanto_Pct"] / 100, c["Por_Amortizar"]), 2)
+    base = round(bruto - am - materiales - otros, 2); ig = round(base * igv / 100, 2); fo = round((bruto if c.get("Fondo_Sin_IGV") else base + ig) * c["Fondo_Pct"] / 100, 2)
     return {"Bruto": bruto, "Amortizacion": am, "Materiales": round(materiales, 2), "Otros": round(otros, 2), "Base": base, "IGV": ig, "Fondo": fo, "Neto": round(base + ig - fo, 2)}
 
 def armar_valorizacion(t, proyecto, contrato, corte, filas, materiales=0.0, otros=0.0, motivo="", comentario=""):
@@ -2632,6 +2777,7 @@ def armar_valorizacion(t, proyecto, contrato, corte, filas, materiales=0.0, otro
     if not err and q["Neto"] < 0: err.append(f"Los descuentos superan lo valorizado (el neto sale S/ {q['Neto']:,.2f}). Descuenta una parte y deja el resto para la siguiente.")
     if err: return None, err, []
     if c["Vigente"] > 0 and c["Valorizado"] + q["Bruto"] > c["Vigente"] * 1.0001: avi.append(f"Con esta se llega a S/ {c['Valorizado'] + q['Bruto']:,.2f} y el contrato vigente es S/ {c['Vigente']:,.2f}. Falta aprobar un adicional o revisar el metrado.")
+    avi += avisos_adelanto(t, proyecto, contrato, c, filas)
     if disp - materiales > 0.01: avi.append(f"Quedan S/ {disp - materiales:,.2f} de material por descontarle en la siguiente.")
     n = max([v["Numero"] for v in vs], default=0) + 1
     return {"Fecha": str(hoy()), "Proyecto": proyecto, "Contrato": c["Contrato"], "Subcontratista": c["SC"], "Numero": n, "Corte": str(corte), **{x: q[x] for x in ("Bruto", "Amortizacion", "Materiales", "Otros", "Fondo", "IGV", "Neto")}, "Motivo_Otros": _dato(motivo), "Detalle": json.dumps(det, ensure_ascii=False, separators=(",", ":")), "Comentario": _dato(comentario)}, [], avi
@@ -2650,6 +2796,7 @@ def revisar_valorizacion(t, r):
         if num(d["m"]) > tope + 1e-6: out.append(f"{d['i']} {d['p']}: valoriza {cant(d['m'])} y hoy hay {cant(max(tope, 0))} {'por valorizar en el contrato' if manda_ct else 'aprobados sin valorizar'}.")
         elif propia and tope == math.inf: out.append(f"{d['i']} {d['p']}: son {cant(d['m'])} {d['u']} a precio unitario, sin metrado en el contrato.")
         if x["Contratado"] > 0 and x["Ya_Valorizado"] + num(d["m"]) > x["Contratado"] * 1.0001: out.append(f"{d['i']} {d['p']}: pasa el metrado del contrato ({cant(x['Ya_Valorizado'] + num(d['m']))} de {cant(x['Contratado'])} {d['u']}).")
+    out += avisos_adelanto(t, p, r.get("Contrato"), c, [{**x, "A_Valorizar": sum(num(d["m"]) for d in v["Detalle"] if d["i"] == i)} for (i, _), x in ej.items()])
     if c["Vigente"] > 0 and c["Valorizado"] + v["Bruto"] > c["Vigente"] * 1.0001: out.append(f"Con ella se llega a S/ {c['Valorizado'] + v['Bruto']:,.2f} y el contrato vigente es S/ {c['Vigente']:,.2f}.")
     if (q := material_por_descontar(t, p, c["SC"], v["Corte"])) > 0.01: out.append(f"Todavía hay S/ {q:,.2f} de material por descontarle que no entró en esta.")
     return out
@@ -2897,10 +3044,10 @@ def excel_valorizacion(t, proyecto, v):
             q = ws.cell(fila, j, x); q.border = borde; q.alignment = Alignment(vertical="center", wrap_text=j == 2)
             if j > 3: q.number_format = "#,##0.00"
     fila += 1
-    for a, x in (("Valorizado (sin IGV)", v["Bruto"]), ("Amortización del adelanto", -v["Amortizacion"]), ("Material entregado por SEMBRA", -v["Materiales"]), ("Otros descuentos" + (f": {v.get('Motivo_Otros')}" if _dato(v.get("Motivo_Otros")) else ""), -v["Otros"]), ("IGV", v["IGV"]), ("Fondo de garantía", -v["Fondo"]), ("NETO A PAGAR", v["Neto"])):
+    for a, x in (("Valorizado (sin IGV)", v["Bruto"]), ("Amortización del adelanto", -v["Amortizacion"]), ("Material entregado por SEMBRA", -v["Materiales"]), ("Otros descuentos" + (f": {v.get('Motivo_Otros')}" if _dato(v.get("Motivo_Otros")) else ""), -v["Otros"]), ("IGV", v["IGV"]), ("TOTAL A FACTURAR", v["Neto"] + v["Fondo"]), ("Fondo de garantía", -v["Fondo"]), ("NETO A PAGAR", v["Neto"])):
         if abs(x) < 0.005 and a not in ("NETO A PAGAR", "IGV"): continue
         fila += 1; ws.cell(fila, 7, a).font = neg; q = ws.cell(fila, 9, x); q.number_format = "#,##0.00"; q.border = borde
-        ws.cell(fila, 7).alignment = Alignment(horizontal="right"); q.font = neg if a == "NETO A PAGAR" else Font()
+        ws.cell(fila, 7).alignment = Alignment(horizontal="right"); q.font = neg if a in ("TOTAL A FACTURAR", "NETO A PAGAR") else Font()
     fila += 4
     for j, a in ((2, "Subcontratista"), (4, "Oficina Técnica"), (6, "Residente"), (8, "PMO")): ws.cell(fila, j, "_" * 20); ws.cell(fila + 1, j, a)
     for col, w in zip("ABCDEFGHI", (15, 46, 8, 13, 13, 13, 13, 10, 15)): ws.column_dimensions[col].width = w
@@ -2983,7 +3130,7 @@ def curva_valorizado(t, proyecto, contrato=None, corte=None):
     for k, c in cts.items():
         for i, p in c["Partidas"].items():
             if p["PU"] > 0 and p["Por_Avance"]: de.setdefault((norm(c["SC"]), p["Ppto"]), []).append((k, i, p["PU"]))
-    avance, extra, val, tope = {}, [], [], {(k, i): p["Metrado"] * p["PU"] for k, c in cts.items() for i, p in c["Partidas"].items() if p["Propia"] and p["Metrado"] > 0}  # avance de cada partida, adicionales valorizados y valorizaciones aprobadas
+    avance, extra, val, de_val, tope = {}, [], [], {}, {(k, i): p["Metrado"] * p["PU"] for k, c in cts.items() for i, p in c["Partidas"].items() if p["Propia"] and p["Metrado"] > 0}  # avance de cada partida, adicionales valorizados y valorizaciones aprobadas
     for x in det.to_dict(orient="records") if not det.empty else []:
         q = (norm(x["SC"]), x["Item"])
         for k, i, pu in de.get(q, ()) if x["Estado"] == "Aprobado" else (): avance.setdefault((k, i), []).append((x["Fecha"], x["Metrado"] * peso.get((*q, x["Etapa"]), 1.0) * pu))
@@ -2992,13 +3139,15 @@ def curva_valorizado(t, proyecto, contrato=None, corte=None):
         if k not in cts or not v["Corte"] or v["Corte"] > corte or not _vivo(v["_Estado"]): continue
         if v["_Estado"].lower() in APROBADOS: val.append((v["Corte"], v["Bruto"]))
         extra += [(v["Corte"], num(d.get("t"))) for d in v["Detalle"] if not cts[k]["Partidas"].get(str(d.get("i")), {}).get("Por_Avance")]
+        for d in v["Detalle"]:  # lo valorizado antes de que campo lo reporte también está ejecutado
+            if cts[k]["Partidas"].get(str(d.get("i")), {}).get("Por_Avance"): de_val.setdefault((k, str(d["i"])), []).append((v["Corte"], num(d.get("t"))))
     fechas = [f for x in avance.values() for f, _ in x] + [f for f, _ in val + extra]
     if not fechas: return []
     # Lo valorizado antes de usar la app no tiene fecha: cuenta desde el inicio, y su avance no se suma dos veces.
     antes = {(k, i): p["Previo"] * p["PU"] for k, c in cts.items() for i, p in c["Partidas"].items() if p["Previo"] > 0}
     suelto, previo = sum(max(0.0, c["Previo"] - c["Previo_Partidas"]) for c in cts.values()), sum(c["Previo"] for c in cts.values())
     hasta = lambda z, f: sum(m for g, m in z if g <= f)
-    return [{"Fecha": f, "Ejecutado": round(suelto + hasta(extra, f) + sum(max(min(hasta(avance.get(q, []), f), tope.get(q, math.inf)), antes.get(q, 0.0)) for q in {**avance, **antes}), 2), "Valorizado": round(previo + hasta(val, f), 2)} for f in _cortes_grafico(min(fechas), corte)]
+    return [{"Fecha": f, "Ejecutado": round(suelto + hasta(extra, f) + sum(max(min(hasta(avance.get(q, []), f), tope.get(q, math.inf)), antes.get(q, 0.0) + hasta(de_val.get(q, []), f)) for q in {**avance, **antes, **de_val}), 2), "Valorizado": round(previo + hasta(val, f), 2)} for f in _cortes_grafico(min(fechas), corte)]
 
 def estado_log(lg):
     """Cuántos adicionales, deductivos, órdenes de cambio y RFI hay en cada estado, sin los anulados."""
@@ -3153,9 +3302,9 @@ def _tablero_obra(t, p, corte):
     meta_orig = float(sum(meta[k].sum() for k, _ in RECURSOS))
     meta_vig = meta_orig + float(sum(meta["C" + k].sum() for k, _ in RECURSOS))
 
-    # Avance: metrado aprobado de cada partida por su precio meta.
+    # Avance: metrado aprobado o valorizado de cada partida por su precio meta.
     av_fase, avance, ganado_dia, total_part, hecho_item, gan_mes, tot_fase = {}, None, {}, 0.0, {}, {}, {}
-    rs = solo_aprobados(del_proyecto(t.get("RS_Campo"), nombre))
+    rs = avance_aprobado(t, nombre)
     if not part.empty:
         part["Met"], part["Tot"] = cnum(part, "Metrado"), cnum(part, "Total_Meta")
         total_part = float(part["Tot"].sum())
@@ -3251,7 +3400,7 @@ def _tablero_obra(t, p, corte):
     if not vac.empty:
         for r in resumen_concreto(vac, ["Etapa"]).to_dict(orient="records"):
             if r["Estado"] == "Sobre lo presupuestado": avisos.append(f"{nombre}: el desperdicio de concreto en {r['Etapa'].lower()} va en {r['Desperdicio_Pct']:.1f} % ({r['Desperdicio']:,.1f} m³, S/ {r['Perdida']:,.0f}) y lo presupuestado es {r['Ppto_Pct']:g} %.")
-    ppc = None
+    ppc, rs = None, solo_aprobados(del_proyecto(t.get("RS_Campo"), nombre))
     if not rs.empty:
         rs["_f"] = columna(rs, "Fecha").map(a_fecha)
         rf = rs[rs["_f"].notna()]
