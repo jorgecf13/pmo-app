@@ -10,6 +10,7 @@ import altair as alt
 from PIL import Image
 import streamlit.components.v1 as components
 import pmo_datos as D
+import pmo_ingenieria as I
 
 # =========================================================================
 # CONFIGURACIÓN INICIAL
@@ -38,7 +39,7 @@ HOJAS_REQUERIDAS = {
     "Config_Reportes": D.COLS_CONFIG,
     "Cumplimiento_Reportes": ["Fecha", "Email", "Codigo", "Proyecto", "Motivo", "Fecha_Hora"],
     "Cierres_Mensuales": D.COLS_CIERRE,
-    **D.TABLAS_FORMATOS, **D.TABLAS_CONTROL,
+    **D.TABLAS_FORMATOS, **D.TABLAS_CONTROL, **I.TABLAS,
 }
 
 HOJAS_CANDIDATAS_FASES = ["Fases_Proyecto", "Maestro_Fases", "Plan_Fases", "Fases", "Planificacion_Fases", "EDT_Fases", "Cronograma_Fases"]
@@ -52,6 +53,13 @@ MODULOS = {
         ("mi_obra", "🏗️ Mi obra", "", "residencia"),
         ("mis_tareas", "📌 Mis tareas", "*", ""),
         ("prod_validacion", "✅ Validar registros", "produccion residencia", "")],
+    "GESTIÓN DE INGENIERÍA Y VALOR": [
+        ("ing_panel", "📐 Panel de Ingeniería", "", "proyectos coordinador arquitecto especialista presupuestos"),
+        ("ing_valor", "💡 Ingeniería de valor", "proyectos coordinador arquitecto especialista presupuestos", ""),
+        ("ing_recepcion", "📥 Anteproyecto aprobado", "proyectos coordinador presupuestos", "arquitecto especialista"),
+        ("ing_plan", "🗂️ Ingenierías y entregables", "proyectos coordinador arquitecto especialista", "presupuestos"),
+        ("ing_compat", "🧩 Compatibilización", "proyectos coordinador arquitecto especialista", "presupuestos"),
+        ("ing_construct", "🛠️ Constructibilidad", "proyectos coordinador arquitecto especialista presupuestos", "")],
     "CAMPO": [
         ("plan_th", "⏱️ Tareo faseado (TH)", "capataz produccion residencia administracion", ""),
         ("plan_rs", "📝 Reporte diario de avance", "capataz produccion residencia", ""),
@@ -86,9 +94,9 @@ MODULOS = {
         ("admin_carga", "🗄️ Carga de Excel (ETL)", "", "")],
 }
 # Con qué pantalla abre cada función, y cómo se llama.
-INICIO_ROL = {"pmo": "Home", "gerencia": "Home", "residencia": "mi_obra", "produccion": "prod_panel", "capataz": "prod_panel", "oficina_tecnica": "ot_valorizaciones", "administracion": "plan_personal", "logistica": "log_panel", "almacen": "log_kardex", "proyectos": "prod_panel", "ssoma": "prod_panel"}
-NOMBRE_ROL = {"pmo": "PMO y Gerencia", "residencia": "Residente", "produccion": "Producción", "capataz": "Capataz", "oficina_tecnica": "Oficina Técnica", "administracion": "Administración", "logistica": "Logística", "almacen": "Almacén", "proyectos": "Proyectos", "ssoma": "SSOMA"}
-SOLO_VE = ("Home", "mi_obra", "prod_panel", "prod_reportes", "log_panel", "log_stock", "log_reportes", "ro_obra", "accesos")  # aquí nadie registra, tampoco la PMO
+INICIO_ROL = {"pmo": "Home", "gerencia": "Home", "residencia": "mi_obra", "produccion": "prod_panel", "capataz": "prod_panel", "oficina_tecnica": "ot_valorizaciones", "administracion": "plan_personal", "logistica": "log_panel", "almacen": "log_kardex", "proyectos": "prod_panel", "ssoma": "prod_panel", "coordinador": "ing_panel", "arquitecto": "ing_plan", "especialista": "ing_plan", "presupuestos": "ing_valor"}
+NOMBRE_ROL = {"pmo": "PMO y Gerencia", "residencia": "Residente", "produccion": "Producción", "capataz": "Capataz", "oficina_tecnica": "Oficina Técnica", "administracion": "Administración", "logistica": "Logística", "almacen": "Almacén", "proyectos": "Proyectos", "coordinador": "Coordinador", "arquitecto": "Arquitecto", "especialista": "Especialista", "presupuestos": "Presupuestos", "ssoma": "SSOMA"}
+SOLO_VE = ("Home", "mi_obra", "ing_panel", "prod_panel", "prod_reportes", "log_panel", "log_stock", "log_reportes", "ro_obra", "accesos")  # aquí nadie registra, tampoco la PMO
 
 def accesos_rol(rol_norm):
     """{pantalla: «registra», «aprueba» o «ve»} de esa función, en el orden del menú."""
@@ -101,7 +109,7 @@ def accesos_rol(rol_norm):
             if clave == "prod_validacion" and clave in out: out[clave] = "aprueba"
     return out
 # Funciones que no ven los montos del presupuesto meta.
-SIN_MONTOS = ROLES_CAMPO + ["proyectos", "ssoma", "almacen"]
+SIN_MONTOS = ROLES_CAMPO + ["proyectos", "ssoma", "almacen", "coordinador", "arquitecto", "especialista"]
 UNIDADES = ["m2", "m3", "ml", "und", "kg", "tn", "bol", "gln", "glb", "pto", "mes"]
 
 # Registros que pasan por validación: nombre, columnas que se muestran y campos que el autor puede corregir.
@@ -148,7 +156,7 @@ CAUSAS = ["Ninguna", "Materiales", "Mano de obra", "Frente no liberado", "Diseñ
 
 normalizar_texto = D.norm
 
-def normalizar_rol(rol): return D.funcion(rol)
+def normalizar_rol(rol): return I.funcion(rol)
 
 def convertir_numero_seguro(valor, defecto=0.0): return D.num(valor, defecto)
 
@@ -1002,6 +1010,104 @@ def dibujar_log(g, montos):
         render_rfi_espera(g["espera"])
         grafico_rfi(g["rfi"])
 
+# ---------- Ingeniería: los mismos colores de estado que Oficina Técnica ----------
+ICONO_ING = {"No iniciado": "⚪", "En desarrollo": "🟡", "En revisión": "🟣", "Observado": "✏️", "Aprobado": "🟢", "Cerrado": "🔒", "Vencido": "🔴", "Pendiente": "⚪", "Recibido": "🟢", "No aplica": "➖", "Aprobada": "🟢", "Observada": "✏️", "Reemplazada": "⚫", "Vigente": "🟢",
+             "Identificada": "⚪", "En evaluación": "🟡", "Pendiente de validación técnica": "🟣", "Pendiente de aprobación": "🟠", "En implementación": "🔵", "Implementada": "✅", "Verificada": "☑️", "Rechazada": "⚫",
+             "Abierta": "⚪", "Asignada": "🟡", "Resuelta": "🟢", "Cerrada": "🔒", "Por resolver": "⚪", "Por validar": "🟣", "Validada": "🟢", "Incorporada": "✅", "Descartada": "⚫", "Crítica": "🔴", "Alta": "🟠", "Media": "🟡", "Baja": "⚪"}
+PASOS_INTER = {"resolver": "Enviar solución", "aceptar": "Aceptar solución", "devolver": "Devolver", "verificar": "Ya está en los planos", "cerrar": "Cerrar", "reabrir": "Volver a abrir"}
+PASOS_CONS = {"validar": "Validar técnicamente", "devolver": "Devolver", "incorporar": "Ya está en los planos", "descartar": "Descartar", "reabrir": "Volver a abrir"}
+C_NIVEL = ("#0f8a6a", "#1f7fd1", "#d99a00")  # implementado, aprobado y en evaluación: los mismos en todos los gráficos de valor
+PASOS_VALOR = {"economica": "Validar costos", "tecnica": "Validar técnicamente", "aprobar": "Aprobar", "observar": "Devolver con observación", "rechazar": "Rechazar", "iniciar": "Empezar a implementar", "implementar": "Ya está en los planos", "verificar": "Comprobar el ahorro", "reabrir": "Devolver a evaluación"}
+ICONO_ETAPA = {"Sin anteproyecto": "⚪", "Recepción con pendientes": "🟠", "Por planificar": "🔵", "Ingeniería en desarrollo": "🟡", "Ingeniería aprobada": "🟢"}
+
+def con_icono(estado): return f"{ICONO_ING.get(estado, '⚪')} {estado}"
+
+def render_estado_ing(esps):
+    """Una barra por especialidad: cuántos de sus entregables están en cada estado. Todas ocupan el mismo ancho para comparar proporciones."""
+    colores, cuerpo = (C_ESTADO[0], C_ESTADO[1], C_ESTADO[2], C_ESTADO[3]), ""
+    for e in esps:
+        n = e["Entregables"]; det = " · ".join(f"{k} {nom}" for k, nom in zip(e["Grupos"], ("aprobados" if e["Grupos"][0] != 1 else "aprobado", "en curso", "observados o vencidos" if e["Grupos"][2] != 1 else "observado o vencido", "sin iniciar")) if k)
+        cuerpo += fila_grafico(e["Especialidad"], f"{e['Avance']:.0f} %", det or "Sin entregables", tramos_html([(k, c, str(k)) for k, c in zip(e["Grupos"], colores)], n) if n else "", f"{e['Especialidad']}: {cuantos(n, 'entregable')}, avance {e['Avance']:.1f} %")
+    tarjeta_grafico("📐 Avance por especialidad", list(zip(I.GRUPOS, colores)) if esps else [], cuerpo or '<div style="font-size:12.5px;color:var(--suave);">Todavía no hay especialidades.</div>', "Las barras cuentan entregables; el % es su avance." if esps else "")
+
+def render_alertas_ing(filas, tope_filas=8):
+    def linea(a):
+        if a["Dias"] > 0: cuando = cuantos(a["Dias"], "día") + (" tarde" if a["Nivel"] == 2 else "")
+        elif a["Detalle"].startswith("Vence el"): cuando = "hoy" if a["Dias"] == 0 else "en " + cuantos(-a["Dias"], "día")
+        else: cuando = ""
+        det = html.escape(a["Detalle"] + (" · " + a["Responsable"] if a["Responsable"] else ""))
+        return (f'<div style="display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--linea);"><div style="min-width:0;"><div style="font-size:12.5px;font-weight:600;color:var(--texto);">{"🔴" if a["Nivel"] == 2 else "🟡"} {html.escape(a["Titulo"])}</div>'
+                   f'<div style="font-size:11.5px;color:var(--suave);">{det}</div></div><div style="white-space:nowrap;font-size:12px;font-weight:600;color:var(--texto);">{cuando}</div></div>')
+    cuerpo = "".join(map(linea, filas[:tope_filas])); resto = filas[tope_filas:]
+    if resto: cuerpo += f'<details><summary style="cursor:pointer;padding:8px 0;border-top:1px solid var(--linea);font-size:12.5px;font-weight:600;color:var(--texto);">Ver {"las otras " + str(len(resto)) if len(resto) > 1 else "la que falta"}</summary>{"".join(map(linea, resto))}</details>'
+    tarjeta_grafico(f"🔔 Lo que pide atención ({len(filas)})", [], cuerpo or '<div style="font-size:12.5px;color:var(--suave);">✅ Nada vencido, observado ni por vencer en los próximos días.</div>', "")
+def grafico_entregables(filas): grafico_ot("entregables", "📈 Entregables comprometidos y aprobados", filas, {"Comprometidos": ("Comprometidos", C_PLANO), "Aprobados": ("Aprobados", C_MIXERS)}, "Entregables acumulados", ",.0f", "Aparece cuando los entregables tengan fecha comprometida.")
+
+def grafico_cronograma(filas, corte):
+    """Una barra por fila, del inicio a la fecha comprometida, con el color de su situación. El rombo es la fecha en que se aprobó."""
+    d = pd.DataFrame([{"Nombre": f["Nombre"], "Inicio": pd.Timestamp(f["Inicio"] or f["Comprometida"] - timedelta(days=1)), "Fin": pd.Timestamp(f["Comprometida"]), "Real": pd.Timestamp(f["Fecha_Real"]) if f["Fecha_Real"] else pd.NaT, "Estado": I.GRUPOS[f["Grupo"]], "Detalle": f["Estado"], "Avance": f["Avance"], "Responsable": f["Responsable"] or "Sin responsable"} for f in filas])
+    y = alt.Y("Nombre:N", sort=None, title=None, axis=alt.Axis(labelLimit=290, labelColor=COLORES["texto"], domain=False, ticks=False))
+    eje = alt.Axis(format="%d/%m/%y", labelOverlap=True, tickCount=8, **EJES_GRAFICO)
+    ayuda = ["Nombre", "Detalle", "Responsable", alt.Tooltip("Inicio:T", format="%d/%m/%Y"), alt.Tooltip("Fin:T", title="Comprometida", format="%d/%m/%Y"), alt.Tooltip("Real:T", title="Aprobado", format="%d/%m/%Y"), alt.Tooltip("Avance:Q", title="Avance (%)", format=".0f")]
+    g = alt.Chart(d).mark_bar(cornerRadius=4, height=14).encode(y=y, x=alt.X("Inicio:T", title=None, axis=eje), x2="Fin:T", tooltip=ayuda, color=alt.Color("Estado:N", scale=alt.Scale(domain=I.GRUPOS, range=list(C_ESTADO)), legend=alt.Legend(orient="top", title=None, labelColor=COLORES["texto"], labelLimit=260, offset=18, columns=2)))
+    if d["Real"].notna().any(): g += alt.Chart(d[d["Real"].notna()]).mark_point(shape="diamond", size=90, filled=True, color=COLORES["texto"], stroke="#ffffff", strokeWidth=1, opacity=1).encode(y=y, x="Real:T", tooltip=ayuda)
+    hoy = alt.Chart(pd.DataFrame({"Hoy": [pd.Timestamp(corte)], "Texto": ["Hoy"]}))
+    g += hoy.mark_rule(strokeWidth=2, strokeDash=[5, 4], color=COLORES["texto"]).encode(x="Hoy:T") + hoy.mark_text(baseline="bottom", dy=-4, color=COLORES["texto"], fontSize=11, fontWeight="bold").encode(x="Hoy:T", y=alt.value(0), text="Texto:N")
+    st.altair_chart(g.properties(height=28 * len(d) + 90, background="transparent").configure_view(strokeWidth=0), use_container_width=True, theme=None)
+
+def metricas_valor(z):
+    """Nuestro aporte en cuatro números: de cuánto parte el ratio, en cuánto va, hasta dónde puede bajar y cuánto es en soles."""
+    k, s, est = st.columns(4), lambda x: f"S/ {x:,.2f}", z["Origen"] == "Estimado"
+    if not z["Hay_Ratio"]:  # todavía sin ratio de partida: el aporte ya se puede ver, en soles y por m²
+        k[0].metric("Ahorro logrado, por m²", s(z["M2"][0] + z["M2"][1]), help="Lo aprobado y lo implementado, entre el área construida."); k[1].metric("Ahorro logrado", f"S/ {z['Firme']:,.0f}"); k[2].metric("En evaluación, por m²", s(z["M2"][2]), help="Es potencial: todavía no cuenta."); k[3].metric("En evaluación", f"S/ {z['Ahorro'][2]:,.0f}"); return
+    k[0].metric("Ratio estimado, por m²" if est else "Ratio de partida, por m²", s(z["Partida"]), help="Estimado mientras no haya presupuesto. " + z["Sustento"] if est else "El presupuesto de partida entre el área construida.")
+    k[1].metric("Va quedando en, por m²", s(z["Hoy"]), delta=f"{z['Hoy'] - z['Partida']:,.2f} ({(z['Hoy'] / z['Partida'] - 1) * 100:.2f} %)" if z["Firme"] else None, delta_color="inverse", help="Con los ahorros aprobados y los implementados.")
+    k[2].metric("Podría llegar a, por m²", s(z["Podria"]), delta=f"{z['Podria'] - z['Hoy']:,.2f} más" if z["Ahorro"][2] else None, delta_color="inverse", help="Si se aprueba todo lo que hoy está en evaluación. Es potencial: todavía no cuenta.")
+    k[3].metric("Ahorro logrado", f"S/ {z['Firme']:,.0f}", help="Suma de lo que ya está en los planos y lo aprobado que falta incorporar.")
+    st.caption(f"Implementado, ya en los planos: S/ {z['Ahorro'][0]:,.0f} · Aprobado por implementar: S/ {z['Ahorro'][1]:,.0f} · En evaluación: S/ {z['Ahorro'][2]:,.0f}. Montos en {z['Base'][0].lower()}{z['Base'][1:]}, sobre {z['Area']:,.2f} m² construidos.")
+    if est: st.caption(f"📌 El ratio de partida es **estimado**: {z['Sustento']}. Se reemplaza cuando haya presupuesto; el ahorro en soles no cambia.")
+    elif z["Incluido"]: st.caption(f"El presupuesto recibido, S/ {z['Presupuesto']:,.0f}, ya traía descontado S/ {z['Incluido']:,.0f} de {', '.join(z['Dentro'])}: se suma de vuelta al punto de partida para no contarlo dos veces." + (f" El estimado inicial era S/ {z['Estimado']:,.2f} por m²." if z["Estimado"] else ""))
+    elif z["Estimado"]: st.caption(f"El estimado inicial era S/ {z['Estimado']:,.2f} por m².")
+
+def grafico_ratio(filas, partida, estimado=False):
+    """El ratio baja en escalón cada vez que se aprueba o se implementa una propuesta. La línea punteada es de donde partimos."""
+    nombres, colores = ["Con lo aprobado", "Con lo implementado"], [C_NIVEL[1], C_NIVEL[0]]
+    with st.container(key="tarjeta_ratio"):
+        st.markdown('<div style="font-size:13.5px;font-weight:800;color:var(--texto);margin-bottom:4px;">📉 Cómo va bajando el ratio</div>', unsafe_allow_html=True)
+        d = pd.DataFrame([{"Dia": pd.Timestamp(r["Fecha"]), "Serie": n, "Valor": r[c]} for r in filas for c, n in zip(("Aprobado", "Implementado"), nombres)])
+        marcas, sep = [], max(1, (d["Dia"].max() - d["Dia"].min()).days * 0.11)  # fechas del eje que caben sin encimarse, desde la última
+        for f in sorted(set(d["Dia"]), reverse=True):
+            if not marcas or (marcas[-1] - f).days >= sep: marcas.append(f)
+        aire = max((partida - d["Valor"].min()) * 0.18, partida * 0.004); y = alt.Y("Valor:Q", title="S/ por m²", scale=alt.Scale(domain=[float(d["Valor"].min() - aire), float(max(partida, d["Valor"].max()) + aire)], nice=False), axis=alt.Axis(tickCount=5, format=",.0f", **EJES_GRAFICO))
+        g = alt.Chart(d).mark_line(strokeWidth=2, interpolate="step-after", point=alt.OverlayMarkDef(size=70, filled=True)).encode(x=eje_fechas(marcas, "Fecha"), y=y, color=alt.Color("Serie:N", scale=alt.Scale(domain=nombres, range=colores), legend=alt.Legend(orient="top", title=None, labelColor=COLORES["texto"])),
+            tooltip=[alt.Tooltip("Dia:T", title="Al", format="%d/%m/%Y"), "Serie", alt.Tooltip("Valor:Q", title="S/ por m²", format=",.2f")])
+        ref = alt.Chart(pd.DataFrame({"Valor": [partida], "Texto": [f"{'Partida estimada' if estimado else 'Partida'} {partida:,.2f}"]}))
+        g += ref.mark_rule(strokeWidth=1.5, strokeDash=[5, 4], color=COLORES["suave"]).encode(y=y) + ref.mark_text(align="right", baseline="bottom", dy=-4, fontSize=11.5, fontWeight="bold", color=COLORES["texto"]).encode(y=y, x=alt.value("width"), text="Texto:N")
+        st.altair_chart(g.properties(height=250, background="transparent").configure_view(strokeWidth=0), use_container_width=True, theme=None)
+        st.caption("El eje no empieza en cero, para que se note cada baja.")
+
+def render_valor_especialidad(filas):
+    tope, cuerpo = max((sum(f["M2"]) for f in filas), default=1) or 1, ""
+    for f in filas:
+        det = " · ".join(f"S/ {m:,.0f} {n}" for m, n in zip(f["Montos"], ("implementado", "aprobado", "en evaluación")) if m)
+        cuerpo += fila_grafico(f["Especialidad"], f"{sum(f['M2']):,.2f} por m²", det, tramos_html([(max(0, v), c, "") for v, c in zip(f["M2"], C_NIVEL)], tope), f"{f['Especialidad']}: {det}")
+    tarjeta_grafico("🧩 De dónde sale la baja, en S/ por m²", list(zip(I.NIVELES, C_NIVEL)) if filas else [], cuerpo or '<div style="font-size:12.5px;color:var(--suave);">Aparece con la primera propuesta que tenga costos.</div>')
+
+def render_grupos(titulo, filas, nombres, vacio, nota=""):
+    """Barras de cuántos hay en cada situación. filas = [(nombre, [cuántos por situación], detalle)]; todas a la misma escala, con los colores de estado."""
+    tope, cuerpo = max((sum(g) for _, g, _ in filas), default=1) or 1, ""
+    for nom, g, det in filas: cuerpo += fila_grafico(nom, str(sum(g)), det, tramos_html([(n, c, str(n)) for n, c in zip(g, C_ESTADO)], tope), f"{nom}: " + ", ".join(f"{n} {x.lower()}" for n, x in zip(g, nombres) if n))
+    tarjeta_grafico(titulo, list(zip(nombres, C_ESTADO)) if filas else [], cuerpo or f'<div style="font-size:12.5px;color:var(--suave);">{vacio}</div>', nota)
+
+def boton_excel(df, titulo, archivo, hoja, key, antes=None):
+    """antes = {hoja: tabla} que van delante de la principal, por ejemplo un resumen."""
+    buf = io.BytesIO()
+    with pd.ExcelWriter(buf, engine="openpyxl") as writer:
+        for h, x in {**(antes or {}), hoja: df}.items():
+            x.to_excel(writer, index=False, sheet_name=h)
+            for col in writer.sheets[h].columns: writer.sheets[h].column_dimensions[col[0].column_letter].width = min(50, max(len(str(c.value if c.value is not None else "")) for c in col) + 3)
+    st.download_button(titulo, data=buf.getvalue(), file_name=archivo, mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key=key)
+
 def grafico_hh_semanas(df, acumulado=False):
     """HH ganadas e invertidas de cada semana, en columnas, o su acumulado, en líneas."""
     y, cols = ("HH acumuladas", ("Ganadas_Acum", "Invertidas_Acum")) if acumulado else ("HH de la semana", ("Ganadas_Semana", "Invertidas_Semana"))
@@ -1209,18 +1315,30 @@ try:
     if "pagina_actual" not in st.session_state:
         st.session_state.pagina_actual = pagina_inicial_por_rol(rol_norm) or "mis_tareas"
     mis_paginas = accesos_rol(rol_norm)
+    # Ingeniería es solo para proyectos nuevos: manda el Estado de Maestro_Proyectos. Quien no tiene ninguno no ve el módulo.
+    estado_obra = {p["nombre"]: p["estado"] for p in D.lista_proyectos(df_proyectos)}
+    obras_ing = [p for p in lista_todos_proyectos if I.es_nuevo(estado_obra.get(p.strip(), "")) and (ve_todas or p == obra_usuario)]
+    if not obras_ing and not es_pmo and not INICIO_ROL.get(rol_norm, "").startswith("ing_"): mis_paginas = {c: a for c, a in mis_paginas.items() if not c.startswith("ing_")}
     if st.session_state.pagina_actual not in mis_paginas: st.session_state.pagina_actual = pagina_inicial_por_rol(rol_norm) or "mis_tareas"  # nadie abre una pantalla que no es de su función
 
     # ---------------- SIDEBAR ----------------
     st.sidebar.markdown(f'<div class="sb-logo-wrap"><img src="data:image/png;base64,{logo_b64}" class="sb-logo" alt="Sembra"></div>' if logo_b64 else '<div class="sb-logo-wrap"><span style="font-size:20px;font-weight:800;color:#fff;">SEMBRA</span></div>', unsafe_allow_html=True)
-    st.sidebar.markdown(f'<div class="sb-section-label">Aplicativos</div><div class="sb-pills"><div class="sb-pill {"active" if es_pmo else ""}">PMO</div><div class="sb-pill {"active" if not es_pmo and rol_norm not in ("logistica", "almacen") else ""}">OBRA</div><div class="sb-pill {"active" if rol_norm in ("logistica", "almacen") else ""}">LOG</div></div><div class="sb-user-card"><div class="sb-user-name">👤 {nombre_actual}</div><div class="sb-user-role">Rol: {rol_actual}</div></div>', unsafe_allow_html=True)
+    st.sidebar.markdown(f'<div class="sb-section-label">Aplicativos</div><div class="sb-pills"><div class="sb-pill {"active" if es_pmo or rol_norm in I.ROLES.values() else ""}">PMO</div><div class="sb-pill {"active" if not es_pmo and rol_norm not in ("logistica", "almacen", *I.ROLES.values()) else ""}">OBRA</div><div class="sb-pill {"active" if rol_norm in ("logistica", "almacen") else ""}">LOG</div></div><div class="sb-user-card"><div class="sb-user-name">👤 {nombre_actual}</div><div class="sb-user-role">Rol: {rol_actual}</div></div>', unsafe_allow_html=True)
 
+    en_ing = st.session_state.pagina_actual.startswith("ing_")
+    def elegir_vista(opciones):
+        """Ingeniería lista solo proyectos nuevos y el resto de la app, todos: cada grupo recuerda la obra que se eligió ahí."""
+        k, vistas = "vista_ing" if en_ing else "vista_obra", st.session_state.setdefault("vistas", {})
+        if k not in st.session_state: st.session_state[k] = vistas.get(k, vistas.get("vista_obra"))
+        if st.session_state[k] not in opciones: st.session_state[k] = opciones[0]
+        vistas[k] = st.sidebar.selectbox("Vista de Proyecto", opciones, key=k)
+        return vistas[k]
     if es_pmo:
-        proyecto_global = st.sidebar.selectbox("Vista de Proyecto", ["📊 Portafolio Global (Todos)"] + lista_todos_proyectos)
+        proyecto_global = elegir_vista(["📊 Portafolio Global (Todos)"] + (obras_ing if en_ing else lista_todos_proyectos))
     elif ve_todas and rol_norm in ("logistica", "almacen"):
         proyecto_global = st.sidebar.selectbox("Obra / Centro de Costo", ["📦 Todas las Obras"] + (lista_todos_proyectos or ["Obra General"]))
     elif ve_todas:
-        proyecto_global = st.sidebar.selectbox("Vista de Proyecto", lista_todos_proyectos or ["Obra General"])
+        proyecto_global = elegir_vista((obras_ing if en_ing else lista_todos_proyectos) or ["Sin proyectos nuevos" if en_ing else "Obra General"])
     else:
         proyecto_global = st.sidebar.selectbox("Vista de Proyecto", [obra_usuario or proyecto_asignado or "Obra General"])
         if not obra_usuario: st.sidebar.warning("Tu obra asignada no está en la lista de proyectos. Avisa a la PMO.")
@@ -1228,6 +1346,7 @@ try:
     if st.sidebar.button("🔄 Actualizar Datos", use_container_width=True):
         st.cache_data.clear()
         st.session_state.pop("re_firma", None)
+        st.session_state.n_ing = st.session_state.get("n_ing", 0) + 1
         st.rerun()
 
     st.sidebar.markdown('<div class="sb-section-label">Navegación</div>', unsafe_allow_html=True)
@@ -1244,6 +1363,7 @@ try:
             for clave_m, nombre_m in suyas_m: menu_boton(nombre_m, f"btn_{clave_m}", clave_m)
     if st.sidebar.button("Cerrar Sesión", use_container_width=True):
         del st.session_state.usuario
+        for k in ("vistas", "vista_obra", "vista_ing"): st.session_state.pop(k, None)  # la obra elegida es de cada persona
         st.session_state.pagina_actual = "Home"
         st.rerun()
 
@@ -1273,6 +1393,12 @@ try:
         "accesos": ("Módulos y accesos", "Qué opciones tiene cada función y qué ve cada persona"),
         "ot_valorizaciones": ("Valorizaciones de SC", "Lo aprobado en el avance, al precio del contrato, menos lo que ya se valorizó"),
         "ot_log": ("Cambios y RFI", "Log de adicionales, deductivos, órdenes de cambio y consultas"),
+        "ing_panel": ("Panel de Ingeniería", "Nuestro aporte en el ratio por m², avance de cada especialidad y lo que pide atención"),
+        "ing_valor": ("Ingeniería de valor", "De cuánto parte el ratio por m², cuánto lo vamos bajando y en cuánto va quedando"),
+        "ing_recepcion": ("Anteproyecto aprobado", "Lo que se recibió ya aprobado y con qué documentos: la línea base de la ingeniería"),
+        "ing_compat": ("Compatibilización", "Choques entre los planos de cada especialidad, quién los resuelve y para cuándo"),
+        "ing_construct": ("Constructibilidad", "Lo que conviene cambiar en los planos antes de que se construya"),
+        "ing_plan": ("Ingenierías y entregables", "Quién desarrolla cada especialidad, para cuándo y en qué versión va"),
         "ro_obra": ("Resultado Operativo (RO)", "Costo real de tareo, almacén, concreto, compras y subcontratos contra la meta"),
         "flujo_caja": ("Flujo de Caja", "Lo que entra y sale cada mes, y cuánto dinero falta"),
         "log_panel": ("Panel Logística", "Stock, costo real aprobado y resultado por fase"),
@@ -3210,10 +3336,10 @@ try:
     # ---------------- MODULOS Y ACCESOS ----------------
     elif pagina == "accesos":
         st.markdown("### 👥 Módulos y accesos")
-        st.caption("✏️ registra o configura · ✅ aprueba · 👁️ solo ve · vacío: no le aparece en su menú y no puede abrirla. Cada persona ve únicamente la obra que tiene asignada; «Portafolio» abre todas.")
+        st.caption("✏️ registra o configura · ✅ aprueba · 👁️ solo ve · vacío: no le aparece en su menú y no puede abrirla. Cada persona ve únicamente la obra que tiene asignada; «Portafolio» abre todas. Ingeniería solo le aparece a quien tiene un proyecto nuevo, que todavía no está en ejecución.")
         signo, acc = {"registra": "✏️", "aprueba": "✅", "ve": "👁️"}, {r: accesos_rol(r) for r in NOMBRE_ROL}
         n_r, cel = len(NOMBRE_ROL), 'style="text-align:center;padding:5px 4px;border-top:1px solid #e3eaea"'
-        cab_a = "".join(f'<th style="text-align:center;padding:8px 4px;font-weight:600;width:7%">{n}</th>' for n in NOMBRE_ROL.values())
+        cab_a = "".join(f'<th style="text-align:center;padding:8px 4px;font-weight:600;min-width:{76 if n_r > 10 else 60}px">{n}</th>' for n in NOMBRE_ROL.values())
         cuerpo_a = "".join(f'<tr><td colspan="{n_r + 1}" style="background:#e3f1ee;font-weight:700;padding:6px 10px;letter-spacing:.4px">{m}</td></tr>' + "".join(f'<tr><td style="padding:5px 10px;border-top:1px solid #e3eaea">{n}</td>' + "".join(f"<td {cel}>{signo.get(acc[r].get(c), '')}</td>" for r in NOMBRE_ROL) + "</tr>" for c, n, *_ in ps) for m, ps in MODULOS.items())
         cuerpo_a += f'<tr><td colspan="{n_r + 1}" style="background:#e3f1ee;font-weight:700;padding:6px 10px;letter-spacing:.4px">MONTOS</td></tr><tr><td style="padding:5px 10px;border-top:1px solid #e3eaea">💰 Ve la meta y los precios</td>' + "".join(f"<td {cel}>{'' if r in SIN_MONTOS else '👁️'}</td>" for r in NOMBRE_ROL) + "</tr>"
         st.markdown(f'<div style="overflow-x:auto;background:#fff;border:1px solid #dbe4e4;border-radius:10px;margin-bottom:12px"><table style="width:100%;border-collapse:collapse;font-size:12.5px;margin:0"><thead><tr><th style="text-align:left;padding:8px 10px;font-weight:600">Opción</th>{cab_a}</tr></thead><tbody>{cuerpo_a}</tbody></table></div>', unsafe_allow_html=True)
@@ -3226,6 +3352,439 @@ try:
             filas_u.append({"Nombre": u["nombre"] or "Sin nombre", "Rol": u["rol"], "Obra": u["proyecto"], "Módulos": ", ".join(mods) if a_u else "⚠️ No entra: su rol no está en la lista", "Opciones": len(a_u), "Montos": "Sí" if a_u and r_u not in SIN_MONTOS else "No"})
         if filas_u: st.dataframe(pd.DataFrame(filas_u).sort_values(["Obra", "Rol", "Nombre"]), use_container_width=True, hide_index=True, column_config={"Módulos": st.column_config.TextColumn(width=420)})
         else: st.info("No hay personas en la hoja Usuarios_Roles.")
+
+    # ---------------- GESTIÓN DE INGENIERÍA Y VALOR ----------------
+    elif pagina in ("ing_panel", "ing_valor", "ing_recepcion", "ing_plan", "ing_compat", "ing_construct"):
+        t_in, hoy_in = leer_tablas(libro, tuple(I.HOJAS)), D.hoy()
+        puede_ing = lambda accion: I.puede(rol_actual, accion)
+        st.markdown({"ing_panel": "### 📐 Panel de Ingeniería", "ing_valor": "### 💡 Ingeniería de valor", "ing_recepcion": "### 📥 Anteproyecto aprobado", "ing_plan": "### 🗂️ Ingenierías y entregables", "ing_compat": "### 🧩 Compatibilización", "ing_construct": "### 🛠️ Constructibilidad"}[pagina])
+        sin_estado = [p.strip() for p in lista_todos_proyectos if not estado_obra.get(p.strip())] if es_pmo else []
+        if sin_estado: st.warning(f"Sin estado en Maestro_Proyectos: {', '.join(sin_estado)}. Escribe «Por iniciar» en los que sean nuevos para que aparezcan aquí.", icon="⚠️")
+        if not obras_ing:
+            st.info(f"{proyecto_global} ya está en ejecución: este módulo es solo para proyectos nuevos." if estado_obra.get(proyecto_global.strip()) else "No hay proyectos nuevos. Aparecen aquí los que tengan el estado «Por iniciar» en Maestro_Proyectos."); st.stop()
+        if pagina == "ing_panel" and (es_portafolio or (ve_todas and not es_pmo)) and len(obras_ing) > 1:
+            zs = [I.resumen(t_in, p, hoy_in) for p in obras_ing]
+            if ve_montos:
+                st.markdown("#### Nuestro aporte por proyecto")
+                st.dataframe(pd.DataFrame([{"Proyecto": z["Proyecto"], "Ratio de partida": v["Partida"], "Sale de": {"Presupuesto": "Presupuesto", "Estimado": "📌 Estimado"}.get(v["Origen"], ""), "Va quedando en": v["Hoy"], "Baja (%)": v["Baja_Pct"] if v["Hay_Ratio"] else None, "Ahorro logrado (S/)": v["Firme"] or None, "Ya implementado (S/)": v["Ahorro"][0] or None, "En evaluación (S/)": v["Ahorro"][2] or None, "Podría llegar a": v["Podria"], "Propuestas": sum(p["Nivel"] < 3 for p in v["Props"]) or None} for z in zs for v in [z["Valor"]]]).style.format({c: lambda x: "" if pd.isna(x) else f"{x:,.2f}" for c in ("Ratio de partida", "Va quedando en", "Baja (%)", "Podría llegar a")} | {c: lambda x: "" if pd.isna(x) else f"{x:,.0f}" for c in ("Ahorro logrado (S/)", "Ya implementado (S/)", "En evaluación (S/)", "Propuestas")}),
+                             use_container_width=True, hide_index=True, placeholder="", column_config={"Ratio de partida": st.column_config.Column(help="S/ por m² construido."), "Sale de": st.column_config.Column(help="Estimado mientras el proyecto no tenga presupuesto."), "Va quedando en": st.column_config.Column(help="S/ por m² con lo aprobado y lo implementado."), "Podría llegar a": st.column_config.Column(help="S/ por m² si se aprueba lo que está en evaluación.")})
+            st.markdown("#### Avance de las ingenierías" if ve_montos else "#### Proyectos nuevos")
+            st.dataframe(pd.DataFrame([{"Proyecto": z["Proyecto"], "Etapa": f"{ICONO_ETAPA[z['Etapa']]} {z['Etapa']}", "Avance": z["Avance"] if z["Entregables"] else None, "Aprobados": f"{z['Aprobados']} de {z['Entregables']}" if z["Entregables"] else "", "En revisión": z["En_Revision"] or None, "Observados": z["Observados"] or None, "Vencidos": z["Vencidos"] or None, "Interferencias": sum(r["Por_Resolver"] for r in z["Inter"]) or None, "Críticas": sum(r["Critica"] for r in z["Inter"]) or None,
+                                        "Documentos": f"{z['Recepcion']['Recibidos']} de {z['Recepcion']['Obligatorios']}" if z["Recepcion"]["Vigente"] else "", "Próxima entrega": f"{I.f_corta(z['Proximo']['Comprometida'])} · {z['Proximo']['Codigo']} {z['Proximo']['Entregable']}" if z["Proximo"] else ""} for z in zs]),
+                         use_container_width=True, hide_index=True, placeholder="", column_config={"Avance": st.column_config.ProgressColumn("Avance", format="%.0f %%", min_value=0, max_value=100, width=120), "Documentos": st.column_config.TextColumn("Documentos", width=90, help="Obligatorios del anteproyecto que ya se recibieron."), "Interferencias": st.column_config.Column(help="Por resolver, entre planos de dos especialidades."), "Críticas": st.column_config.Column(help="Interferencias críticas por resolver."), "Próxima entrega": st.column_config.TextColumn(width=280)})
+        proy_op = proyecto_global if proyecto_global in obras_ing else st.selectbox("Proyecto", obras_ing, index=next((n for n, p in enumerate(obras_ing) if I.vigente(t_in, p)), 0), key="sel_proyecto_ing")
+        firma_in = f"{proy_op}_{n_reg}_{st.session_state.get('n_ing', 0)}"  # cambia al guardar y al actualizar: las tablas vuelven a lo último de la hoja
+        lista_in = lambda titulo, op, w=None, **k: st.column_config.SelectboxColumn(titulo, options=op, width=w, **k)
+        fecha_in = lambda titulo, w=138, **k: st.column_config.DateColumn(titulo, width=w, format="DD/MM/YYYY", **k)
+        a_filas = lambda ed: ed.astype(object).where(ed.notna(), None).to_dict(orient="records")
+        con_lista = lambda op, valores: op + [v for v in dict.fromkeys(valores) if v and v not in op]
+
+        def guardar_ing(armar, mensaje):
+            """armar(t) → (partes, errores, avisos). Se arma otra vez con lo último de la hoja: primero los cambios, que se niegan si otra persona ya tocó el registro, y después lo nuevo."""
+            st.cache_data.clear()
+            partes, err, avi = armar(leer_tablas(libro, tuple(I.HOJAS)))
+            if err:
+                for e in err: st.error(e)
+                return
+            if not partes: st.info("No hay cambios por guardar."); return
+            try:
+                for h, _, cam in partes:
+                    if cam: cambiar_registros(libro, h, cam)
+            except ValueError as e: st.error(str(e)); return
+            for h, nue, _ in partes:
+                if nue: agregar_registros(libro, h, nue)
+            agregar_registros(libro, "ING_Auditoria", I.auditar(proy_op, partes, usuario_reg, rol_actual))
+            terminar(" ".join([f"✅ {mensaje}"] + avi))
+
+        def ir_ing(texto, destino, clave):
+            if destino in mis_paginas and st.button(texto, key=clave, type="primary"): st.session_state.pagina_actual = destino; st.rerun()
+
+        def tabla_historial(hs, clave):
+            hs = [h for h in hs if ve_montos or h["Campo"] not in I.MONTOS]
+            if not hs: st.info("Aquí queda cada cambio: quién lo hizo, cuándo y qué decía antes."); return
+            b_h = D.norm(st.text_input("Buscar", key=f"ing_hb_{clave}", placeholder="Código, especialidad, persona o dato"))
+            df_h = pd.DataFrame([{"Fecha y hora": h["Fecha_Hora"], "Qué": h["Que"], "Cuál": h["Clave"], "Dato": h["Campo"], "Antes": h["Antes"], "Después": h["Despues"], "Quién": h["Usuario"], "Rol": h["Rol"]} for h in hs if b_h in D.norm(" ".join(h[c] for c in ("Que", "Clave", "Campo", "Antes", "Despues", "Usuario")))])
+            if df_h.empty: st.caption("Nada con esa búsqueda.")
+            else: st.dataframe(df_h, hide_index=True, use_container_width=True, placeholder=""); boton_excel(df_h, "⬇️ Descargar historial (Excel)", f"Historial_ingenieria_{D.norm(proy_op)}_{hoy_in}.xlsx", "Historial", f"dl_ing_h_{clave}")
+
+        z_in = I.resumen(t_in, proy_op, hoy_in); rec, ents, esps, z_v = z_in["Recepcion"], z_in["Ents"], z_in["Esps"], z_in["Valor"]; vig = rec["Vigente"]
+
+        def bloque_ratio():
+            """Lo primero que se ve: el ratio por m² y nuestro aporte."""
+            if not ve_montos: return
+            if not z_v["Hay_Ratio"]:
+                st.info("Todavía no hay presupuesto. Mientras tanto se puede partir de un **ratio estimado por m²**, tomado de un proyecto parecido: se escribe en «Anteproyecto aprobado»."); ir_ing("Poner el ratio estimado", "ing_recepcion", "ing_ir_ppto")
+                if z_v["Posible"] or z_v["Firme"]: metricas_valor(z_v); render_valor_especialidad(z_v["Por_Especialidad"])
+                return
+            metricas_valor(z_v); a, b = st.columns(2)
+            with a: grafico_ratio(I.evolucion_ratio(t_in, proy_op, hoy_in, z_v), z_v["Partida"], z_v["Origen"] == "Estimado")
+            with b: render_valor_especialidad(z_v["Por_Especialidad"])
+        def ver_inter(ic):
+            a, b = st.columns(2)
+            with a: render_grupos("🚦 Por severidad", [(f"{con_icono(s)}", [sum(r["Severidad"] == s and r["Grupo"] == g for r in ic) for g in range(4)], "") for s in I.SEVERIDADES if any(r["Severidad"] == s for r in ic)], I.GRUPOS_X, "Todavía no hay interferencias.")
+            with b:
+                cr = I.cruces(ic); render_grupos("🔀 Entre qué especialidades hay más choques", [(c["Entre"], c["Grupos"], "") for c in cr[:6]], I.GRUPOS_X, "Todavía no hay interferencias.", f"Los 6 cruces con más por resolver, de {len(cr)}." if len(cr) > 6 else "")
+
+        def atender(cola, clave, titulo, cuerpo, etiquetas, dar, hecho, principal, tope=20):
+            """Lo que esta persona puede mover ahora, uno por uno. etiquetas = {paso: texto del botón}; dar(t, código, paso, datos) → partes."""
+            if not cola: st.success("No tienes nada por atender aquí."); return
+            for r, ps in cola[:tope]:
+                k_ = lambda s: f"ing_{clave}_{s}_{r['Id_Registro']}_{firma_in}"
+                with st.expander(titulo(r)):
+                    cuerpo(r); d_a = {}
+                    if "resolver" in ps: d_a["Solucion"] = st.text_area("Cómo se resuelve y qué planos cambian", value=r["Solucion"], key=k_("so"), height=80, placeholder="Ej. bajar la tubería de desagüe 15 cm entre los ejes B y C; cambian IS-04 e IS-05")
+                    if {"resolver", "verificar", "incorporar"} & set(ps): d_a["Evidencia"] = st.text_input("Enlace del croquis o plano propuesto, si hay" if "resolver" in ps else "Enlace del plano corregido", key=k_("ev"), placeholder="https:// …")
+                    if {"devolver", "descartar", "reabrir"} & set(ps): d_a["Nota"] = st.text_input("Observación o motivo", key=k_("no"), placeholder=f"Obligatorio para {' o '.join({'devolver': 'devolver', 'descartar': 'descartar', 'reabrir': 'volver a abrir'}[p] for p in ps if p in ('devolver', 'descartar', 'reabrir'))}")
+                    for col, paso in zip(st.columns(max(4, len(ps))), ps):
+                        if col.button(etiquetas[paso], key=k_(paso), type="primary" if paso in principal else "secondary", use_container_width=True): guardar_ing(lambda t, c=r["Codigo"], paso=paso, d_a=d_a: dar(t, c, paso, d_a), f"{r['Codigo']}: {hecho[paso]}.")
+            if len(cola) > tope: st.caption(f"Se ven las {tope} primeras de {len(cola)}: las demás aparecen al atender estas.")
+
+        esp_x = con_lista([e["Especialidad"] for e in esps] or list(I.ESPECIALIDADES), []); filtro = lambda col, tit, todos, op, clave: col.selectbox(tit, [todos] + op, key=f"ing_f_{clave}_{proy_op}")
+        if pagina == "ing_panel":
+            st.markdown(f"#### {proy_op} · {ICONO_ETAPA[z_in['Etapa']]} {z_in['Etapa']}")
+            if not vig: st.info("Este proyecto todavía no tiene registrada la recepción de su anteproyecto aprobado. Ahí empieza el control de la ingeniería."); ir_ing("Registrar la recepción" if puede_ing("recibir") else "Ver la recepción", "ing_recepcion", "ing_ir_rec")
+            elif not ents:
+                bloque_ratio()
+                st.info(f"El anteproyecto {vig['Version']} se recibió el {I.f_corta(vig['Fecha_Recepcion'])}. Falta planificar {'los entregables de cada especialidad' if esps else 'las especialidades y sus entregables'}."); ir_ing("Planificar la ingeniería" if puede_ing("planificar") else "Ver ingenierías y entregables", "ing_plan", "ing_ir_plan")
+                if rec["Estado"] != "Completa": render_alertas_ing(I.alertas(t_in, proy_op, hoy_in, z_in))
+            else:
+                if ve_montos: bloque_ratio(); st.markdown("#### Ingenierías")
+                k = st.columns(5)
+                k[0].metric("Avance de ingeniería", f"{z_in['Avance']:.0f} %", help="Promedio de las especialidades según su peso. Un entregable aprobado cuenta 100 %."); k[1].metric("Entregables aprobados", f"{z_in['Aprobados']} de {z_in['Entregables']}")
+                k[2].metric("En revisión", z_in["En_Revision"]); k[3].metric("Observados", z_in["Observados"]); k[4].metric("Vencidos", z_in["Vencidos"], help="Su fecha comprometida ya pasó y no están aprobados.")
+                a, b = st.columns(2)
+                with a: render_estado_ing(esps)
+                with b: render_alertas_ing(I.alertas(t_in, proy_op, hoy_in, z_in)); grafico_entregables(I.curva(ents, hoy_in))
+                if z_in["Inter"] or z_in["Cons"]:
+                    st.markdown("#### Compatibilización y constructibilidad"); ic, co = z_in["Inter"], z_in["Cons"]; k = st.columns(5)
+                    k[0].metric("Interferencias por resolver", sum(r["Por_Resolver"] for r in ic)); k[1].metric("Críticas", sum(r["Critica"] for r in ic)); k[2].metric("Vencidas", sum(r["Vencida"] for r in ic) + sum(r["Vencida"] for r in co), help="Interferencias y observaciones de constructibilidad que pasaron su fecha límite.")
+                    k[3].metric("Resueltas", f"{sum(not r['Por_Resolver'] for r in ic)} de {len(ic)}", help="Interferencias con solución aceptada."); k[4].metric("Constructibilidad pendiente", sum(r["Pendiente"] for r in co), help="Observaciones sin recomendación o por validar.")
+                    ver_inter(ic); ir_ing("Ver compatibilización", "ing_compat", "ing_ir_ic")
+
+        elif pagina == "ing_recepcion":
+            recibe = puede_ing("recibir")
+            if not vig and not recibe: st.info("Todavía no se registra la recepción del anteproyecto de este proyecto."); st.stop()
+            if vig:
+                k = st.columns(4)
+                k[0].metric("Versión aprobada", vig["Version"]); k[1].metric("Recibido el", I.f_corta(vig["Fecha_Recepcion"])); k[2].metric("Área construida", f"{D.num(vig['Area_Construida']):,.2f} m²"); k[3].metric("Documentos obligatorios", f"{rec['Recibidos']} de {rec['Obligatorios']}")
+                if rec["Estado"] == "Completa": st.success("Recepción completa. El anteproyecto llegó aprobado y cerrado: es la línea base de la ingeniería y del ratio de partida.")
+                else: st.warning("La recepción tiene pendientes." + (f" Falta: {', '.join(rec['Faltan'])}." if rec["Faltan"] else "") + (f" Observado: {', '.join(rec['Observados'])}." if rec["Observados"] else ""), icon="⚠️")
+            elif recibe: st.info("Registra aquí el anteproyecto que ya fue aprobado. La app no diseña ni aprueba anteproyectos: parte de lo que se recibe.")
+            tb = st.tabs(["📄 Lo que se recibió", "☑️ Documentos"] if vig else ["📄 Registrar la recepción"])
+
+            def ficha(v, clave):
+                """Datos de la recepción. Ya registrada, lo que tiene dato solo lo corrigen la PMO y Gerencia; los demás completan lo vacío."""
+                x, q = v or {}, lambda c: f"ing_{clave}_{c}_{firma_in}"; fijo = lambda c: bool(x.get(c)) and not puede_ing("cerrar")
+                c1, c2, c3 = st.columns(3)
+                cod = next((str(r.get("ID_Proyecto") or "") for r in df_proyectos.to_dict(orient="records") if str(r.get("Nombre_Proyecto")).strip() == proy_op.strip()), "")
+                d = {"Version": c1.text_input("Versión aprobada", value=x.get("Version", ""), key=q("v"), placeholder="Ej. V1 o Rev. 02", disabled=fijo("Version")), "Fecha_Recepcion": c2.date_input("Fecha de recepción", value=D.a_fecha(x["Fecha_Recepcion"]) if v else hoy_in, max_value=hoy_in, key=q("f"), format="DD/MM/YYYY", disabled=fijo("Fecha_Recepcion")), "Entregado_Por": c3.text_input("Quién lo entrega", value=x.get("Entregado_Por", ""), key=q("e"), placeholder="Persona o estudio de arquitectura", disabled=fijo("Entregado_Por"))}
+                c1, c2, c3, c4 = st.columns(4)
+                c1.text_input("Código del proyecto", value=cod or "Sin código", disabled=True, key=q("cod"))
+                d["Area_Construida"] = c2.number_input("Área construida (m²)", min_value=0.0, value=D.num(x.get("Area_Construida")), step=10.0, key=q("ac"), disabled=fijo("Area_Construida")); d["Area_Util"] = c3.number_input("Área útil (m²)", min_value=0.0, value=D.num(x.get("Area_Util")), step=10.0, key=q("au"), disabled=fijo("Area_Util")); d["Niveles"] = c4.number_input("Número de niveles", min_value=0, value=int(D.num(x.get("Niveles"))), key=q("n"), disabled=fijo("Niveles"), help="Cuenta también los sótanos y la azotea, si tiene área techada.")
+                if ve_montos:
+                    c1, c2, c3, c4 = st.columns([1, 1.5, 1, 1.5])
+                    d["Ratio_Estimado"] = c1.number_input("Ratio estimado (S/ por m²)", min_value=0.0, value=D.num(x.get("Ratio_Estimado")), step=10.0, key=q("re"), disabled=fijo("Ratio_Estimado"), help="Mientras no haya presupuesto. Se toma el de un proyecto parecido, por m² construido."); d["Sustento_Ratio"] = c2.text_input("De dónde sale el estimado", value=x.get("Sustento_Ratio", ""), key=q("sr"), disabled=fijo("Sustento_Ratio"), placeholder="Ej. el mayor de los proyectos en ejecución, diciembre 2026")
+                    d["Presupuesto_Objetivo"] = c3.number_input("Presupuesto de partida (S/)", min_value=0.0, value=D.num(x.get("Presupuesto_Objetivo")), step=1000.0, key=q("p"), disabled=fijo("Presupuesto_Objetivo"), help="Déjalo en 0 hasta que la ingeniería permita presupuestar. Desde que lo pongas, el ratio deja de ser estimado.")
+                    d["Base_Presupuesto"] = c4.selectbox("Esos montos están en", I.BASES, index=I.BASES.index(x["Base_Presupuesto"]) if x.get("Base_Presupuesto") in I.BASES else 0, key=q("b"), disabled=fijo("Presupuesto_Objetivo"), help="Los costos de cada propuesta de valor van en esta misma base, para que el ratio sea comparable.")
+                    hechas = [p["Codigo"] for p in z_v["Props"] if p["Nivel"] == 0]
+                    if d["Presupuesto_Objetivo"] > 0 and hechas:
+                        d["Ya_Descontado"] = st.multiselect("¿Qué ahorros ya vienen descontados en ese presupuesto?", hechas, default=[c for c in (I.codigos_en(x.get("Ya_Descontado")) if D.num(x.get("Presupuesto_Objetivo")) else hechas) if c in hechas], format_func=lambda c: next(f"{c} · {p['Elemento']}" for p in z_v["Props"] if p["Codigo"] == c), key=q("yd"), disabled=fijo("Presupuesto_Objetivo"), help="Son los cambios que ya están en los planos. Si el presupuesto se hizo con esos planos, su ahorro ya está adentro: la app lo suma de vuelta al punto de partida para no contarlo dos veces.")
+                d["Enlace"] = st.text_input("Enlace a los planos aprobados", value=x.get("Enlace", ""), key=q("l"), disabled=fijo("Enlace"), placeholder="https:// … carpeta 02_ALCANCE / 02_Planos_Vigentes")
+                c1, c2, c3 = st.columns(3)
+                for col, c, tit, ej in ((c1, "Restricciones_Tecnicas", "Restricciones técnicas", "Ej. napa freática, colindantes, línea de media tensión"), (c2, "Condicionantes", "Condicionantes normativos", "Ej. altura máxima, retiro, estacionamientos"), (c3, "Observaciones", "Observaciones de recepción", "Ej. falta firmar la lámina A-05")): d[c] = col.text_area(tit, value=x.get(c, ""), key=q(c), height=110, disabled=fijo(c), placeholder=ej)
+                if ve_montos and d["Area_Construida"] > 0:
+                    if d["Presupuesto_Objetivo"] > 0: mas_p = sum(p["Suma"] for p in z_v["Props"] if p["Codigo"] in d.get("Ya_Descontado", [])); st.caption(f"Ratio de partida: **S/ {(d['Presupuesto_Objetivo'] + mas_p) / d['Area_Construida']:,.2f} por m²** construido" + (f", con S/ {mas_p:,.0f} sumados de vuelta." if mas_p else "."))
+                    elif d["Ratio_Estimado"] > 0: st.caption(f"Con {d['Area_Construida']:,.2f} m², ese ratio equivale a **S/ {d['Ratio_Estimado'] * d['Area_Construida']:,.0f}**.")
+                return d
+
+            with tb[0]:
+                if not vig:
+                    d_f = ficha(None, "ficha")
+                    st.caption("Al registrarlo queda cerrado como línea base. Después solo se completa lo que falte.")
+                    if st.button("Registrar recepción", type="primary", key="btn_ing_rec"): guardar_ing(lambda t: I.armar_ficha(t, proy_op, d_f, usuario_reg, rol_actual), "Recepción registrada. Ahora marca qué documentos llegaron.")
+                else:
+                    st.markdown(f"**Entregó:** {vig['Entregado_Por']} · **Área útil:** " + (f"{D.num(vig['Area_Util']):,.2f} m²" if vig["Area_Util"] else "sin dato") + f" · **Niveles:** {vig['Niveles'] or 'sin dato'}")
+                    if ve_montos:
+                        en_b = f"en {z_v['Base'][0].lower()}{z_v['Base'][1:]}"
+                        st.markdown({"Presupuesto": f"**Presupuesto de partida:** S/ {z_v['Presupuesto']:,.2f}, {en_b} · **Ratio de partida:** S/ {z_v['Partida']:,.2f} por m²" + (f", con S/ {z_v['Incluido']:,.0f} sumados de vuelta de {', '.join(z_v['Dentro'])}" if z_v["Incluido"] else ""),
+                                     "Estimado": f"**Ratio de partida estimado:** S/ {z_v['Partida']:,.2f} por m², {en_b} · **Sale de:** {z_v['Sustento']}  \nEl presupuesto se completa aquí mismo cuando haya ingeniería para presupuestar."}.get(z_v["Origen"], "**Ratio de partida:** falta. Mientras no haya presupuesto, escribe un ratio estimado por m²."))
+                    for c, tit in (("Restricciones_Tecnicas", "Restricciones técnicas"), ("Condicionantes", "Condicionantes normativos"), ("Observaciones", "Observaciones de recepción")):
+                        if vig[c]: st.markdown(f"**{tit}:** " + vig[c].replace("\n", "  \n"))
+                    if vig["Enlace"]: st.link_button("Abrir los planos aprobados", vig["Enlace"])
+                    if recibe:
+                        with st.expander("✏️ Completar o corregir un dato" if puede_ing("cerrar") else "✏️ Completar lo que falta", expanded=ve_montos and not z_v["Hay_Ratio"]):
+                            d_f = ficha(vig, "ficha")
+                            if st.button("Guardar", type="primary", key="btn_ing_rec"): guardar_ing(lambda t: I.armar_ficha(t, proy_op, d_f, usuario_reg, rol_actual), "Datos guardados.")
+            if vig:
+                with tb[1]:
+                    docs = rec["Docs"]; base_d = st.session_state.setdefault("ing_base", {}).setdefault(f"docs_{firma_in}", docs)
+                    cols_d = ["Codigo", "Documento", "Obligatorio", "Estado", "Version", "Fecha", "Enlace", "Observacion"]
+                    df_d = pd.DataFrame([{**{c: r[c] or None for c in cols_d}, "Obligatorio": D.es_si(r["Obligatorio"]), "Fecha": D.a_fecha(r["Fecha"])} for r in base_d], columns=cols_d)
+                    for c in cols_d: df_d[c] = pd.to_datetime(df_d[c]) if c == "Fecha" else df_d[c].astype("bool" if c == "Obligatorio" else "string")
+                    cfg_d = {"Codigo": st.column_config.TextColumn("Código", width=75), "Documento": st.column_config.TextColumn("Documento", width=300), "Obligatorio": st.column_config.CheckboxColumn("Obligatorio", width=112, default=False), "Estado": lista_in("Estado", I.EST_DOC, 105, default="Pendiente"), "Version": st.column_config.TextColumn("Versión", width=80), "Fecha": fecha_in("Recibido el", 125, help="Vacío: se toma la fecha de hoy al marcarlo como recibido."), "Enlace": st.column_config.LinkColumn("Enlace", width=170), "Observacion": st.column_config.TextColumn("Observación", width=240)}
+                    if recibe:
+                        ed_d = a_filas(st.data_editor(df_d, key=f"ing_docs_{firma_in}", num_rows="dynamic", placeholder="", hide_index=True, use_container_width=True, disabled=["Codigo"], column_config=cfg_d))
+                        st.caption("La lista es una base: agrega, quita o cambia lo que este proyecto necesite, y marca cuáles son obligatorios. La app guarda el enlace al archivo, no el archivo.")
+                        if st.button("Guardar documentos", type="primary", key="btn_ing_docs"): guardar_ing(lambda t: I.armar_lista(t, proy_op, ed_d, base_d), "Documentos guardados.")
+                    else: st.dataframe(df_d, hide_index=True, use_container_width=True, placeholder="", column_config=cfg_d)
+
+        elif pagina == "ing_valor":
+            if not vig: st.info("Primero se registra la recepción del anteproyecto aprobado: de ahí sale el ratio de partida."); ir_ing("Ir a la recepción", "ing_recepcion", "ing_ir_rec3"); st.stop()
+            props, costea = z_v["Props"], puede_ing("costear"); por_cod = {p["Codigo"]: p for p in props}; ahorro_p = lambda p: p["Suma"] if p["Nivel"] < 2 else p["Neto"]; decide_v = puede_ing("revisar") or costea; nom_p = lambda c: f"{c} · {por_cod[c]['Elemento']}"
+            if not ve_montos:
+                k = st.columns(4); n_e = lambda *es: sum(p["Estado"] in es for p in props)
+                k[0].metric("Propuestas", sum(p["Nivel"] < 3 for p in props)); k[1].metric("Por validar o decidir", n_e(*I.ABIERTAS_V)); k[2].metric("Aprobadas", n_e("Aprobada", "En implementación")); k[3].metric("Implementadas", n_e("Implementada", "Verificada"))
+            nombres_v = ["📉 Cómo va quedando"] + (["💡 Proponer o corregir"] if puede_ing("proponer") else []) + (["✅ Validar y decidir"] if decide_v else []) + ["🧾 Historial"]
+            tv = dict(zip(nombres_v, st.tabs(nombres_v)))
+            with tv["📉 Cómo va quedando"]:
+                bloque_ratio()
+                if not props: st.info("Todavía no hay propuestas. La primera se registra en «Proponer o corregir»: qué elemento se analiza, cómo venía y qué se propone.")
+                else:
+                    f1, f2, f3 = st.columns(3)
+                    q_e = f1.selectbox("Especialidad", ["Todas"] + sorted({p["Especialidad"] for p in props}, key=D.norm), key=f"ing_vfe_{proy_op}"); q_s = f2.selectbox("Estado", ["Todos"] + [e for e in I.EST_VALOR if any(p["Estado"] == e for p in props)], key=f"ing_vfs_{proy_op}"); q_r = f3.selectbox("Responsable", ["Todos"] + sorted({p["Responsable"] for p in props if p["Responsable"]}, key=D.norm), key=f"ing_vfr_{proy_op}")
+                    ver = [p for p in props if q_e in ("Todas", p["Especialidad"]) and q_s in ("Todos", p["Estado"]) and q_r in ("Todos", p["Responsable"])]
+                    if not ver: st.caption("Nada con ese filtro.")
+                    else:
+                        df_v = pd.DataFrame([{"Estado": con_icono(p["Estado"]), "Código": p["Codigo"], "Especialidad": p["Especialidad"], "Elemento": p["Elemento"], "Como venía": p["Solucion_Original"], "Lo que proponemos": p["Solucion_Propuesta"],
+                                              **({n: v if p["Costeada"] else None for n, v in (("Costo original (S/)", D.num(p["Costo_Original"])), ("Costo alternativo (S/)", D.num(p["Costo_Alternativo"])), ("Implementarlo (S/)", D.num(p["Costo_Implementacion"])), ("Ahorro neto (S/)", ahorro_p(p)), ("Ahorro (%)", p["Pct"]), ("Baja por m² (S/)", round(ahorro_p(p) / z_v["Area"], 2) if z_v["Area"] else None))} if ve_montos else {}),
+                                              "¿Suma?": "Rechazada" if p["Nivel"] == 3 else (f"No: alternativa de {p['En_Lugar_De']}" if p["En_Lugar_De"] else ("Sí" if p["Costeada"] else "Falta el costo")), "Plazo (días)": int(D.num(p["Impacto_Plazo"])) or None, "Calidad": p["Impacto_Calidad"], "Responsable": p["Responsable"]} for p in ver])
+                        num_v = [c for c in df_v.columns if c.endswith("(S/)")]
+                        st.dataframe(df_v.style.format({c: lambda x: "" if pd.isna(x) else f"{x:,.2f}" for c in num_v} | {c: lambda x: "" if pd.isna(x) else f"{x:g}" for c in ("Ahorro (%)", "Plazo (días)") if c in df_v.columns}), hide_index=True, use_container_width=True, placeholder="", column_config={"Como venía": st.column_config.Column(width=200), "Lo que proponemos": st.column_config.Column(width=200), "Plazo (días)": st.column_config.Column(help="Negativo: se gana tiempo.")})
+                        st.caption("Lo rechazado no cuenta. Si dos propuestas resuelven lo mismo, solo suma una.")
+                        boton_excel(df_v.assign(Estado=[p["Estado"] for p in ver]), "⬇️ Descargar propuestas (Excel)", f"Ingenieria_de_valor_{D.norm(proy_op)}_{hoy_in}.xlsx", "Ingeniería de valor", "dl_ing_v")
+            if "💡 Proponer o corregir" in tv:
+                with tv["💡 Proponer o corregir"]:
+                    abiertas = [p["Codigo"] for p in props if p["Estado"] in I.ABIERTAS_V and (puede_ing("planificar") or costea or I.mia(p, usuario_reg, nombre_actual))]
+                    c_p = st.selectbox("Qué vas a registrar", ["Nueva propuesta"] + abiertas, format_func=lambda c: c if c == "Nueva propuesta" else f"Corregir {nom_p(c)}", key=f"ing_vp_{firma_in}"); nueva_p = c_p == "Nueva propuesta"
+                    x = {} if nueva_p else st.session_state.setdefault("ing_base", {}).setdefault(f"val_{c_p}_{firma_in}", por_cod[c_p]); q = lambda c: f"ing_vx_{c}_{c_p}_{firma_in}"
+                    if x.get("Observacion"): st.warning(f"Lo observado: {x['Observacion']}", icon="✏️")
+                    op_e = con_lista([e["Especialidad"] for e in esps] or list(I.ESPECIALIDADES), [x.get("Especialidad")]); op_r = con_lista(I.personas(t_in, proy_op), [x.get("Responsable")]); op_a = [""] + [p["Codigo"] for p in props if p["Codigo"] != c_p and p["Nivel"] < 3]
+                    c1, c2, c3 = st.columns(3); d_p = {"Especialidad": c1.selectbox("Especialidad", op_e, index=op_e.index(x["Especialidad"]) if x else None, placeholder="Elige", key=q("es")), "Elemento": c2.text_input("Elemento que se analiza", value=x.get("Elemento", ""), key=q("el"), placeholder="Ej. Losas de los pisos 2 al 17"), "Responsable": c3.selectbox("Responsable", op_r, index=op_r.index(x["Responsable"]) if x.get("Responsable") else None, placeholder="Quién la sustenta", key=q("re"))}
+                    c1, c2 = st.columns(2); d_p["Solucion_Original"] = c1.text_area("Cómo venía en el anteproyecto", value=x.get("Solucion_Original", ""), key=q("so"), height=90, placeholder="Ej. losa maciza de 20 cm"); d_p["Solucion_Propuesta"] = c2.text_area("Qué proponemos", value=x.get("Solucion_Propuesta", ""), key=q("sp"), height=90, placeholder="Ej. losa aligerada con bloque de poliestireno, de 20 cm")
+                    c1, c2, c3 = st.columns(3); d_p["Justificacion"] = c1.text_area("Por qué conviene", value=x.get("Justificacion", ""), key=q("ju"), height=90); d_p["Riesgos"] = c2.text_area("Riesgos", value=x.get("Riesgos", ""), key=q("ri"), height=90); d_p["Impacto_Normativo"] = c3.text_area("Qué norma toca", value=x.get("Impacto_Normativo", ""), key=q("no"), height=90, placeholder="Qué hay que verificar y con quién")
+                    c1, c2, c3, c4 = st.columns(4); d_p["Impacto_Plazo"] = c1.number_input("Impacto en plazo (días)", value=int(D.num(x.get("Impacto_Plazo"))), step=1, key=q("pl"), help="Negativo si se gana tiempo."); d_p["Impacto_Calidad"] = c2.selectbox("Impacto en calidad", I.CALIDAD, index=I.CALIDAD.index(x["Impacto_Calidad"]) if x.get("Impacto_Calidad") in I.CALIDAD else 0, key=q("ca"))
+                    d_p["Alternativa_De"] = c3.selectbox("¿Es alternativa de otra?", con_lista(op_a, [x.get("Alternativa_De")]), index=con_lista(op_a, [x.get("Alternativa_De")]).index(x.get("Alternativa_De") or ""), format_func=lambda c: nom_p(c) if c in por_cod else "No", key=q("al"), help="Si las dos resuelven lo mismo, solo una se puede aprobar y solo una suma."); d_p["Evidencia"] = c4.text_input("Enlace de sustento", value=x.get("Evidencia", ""), key=q("ev"), placeholder="https:// …")
+                    if costea:
+                        c1, c2, c3 = st.columns(3); val = lambda c: D.num(x[c]) if x.get(c) else None
+                        for col, c, tit, ay in ((c1, "Costo_Original", "Costo original (S/)", "Lo que cuesta como venía."), (c2, "Costo_Alternativo", "Costo alternativo (S/)", "Lo que cuesta como se propone. Si el elemento se elimina, pon 0."), (c3, "Costo_Implementacion", "Costo de implementarlo (S/)", "Rediseño, trámites o pruebas que solo existen por este cambio. Se descuenta del ahorro.")): d_p[c] = col.number_input(tit, min_value=0.0, value=val(c), step=100.0, key=q(c), help=ay, placeholder="Sin dato")
+                        if D.num(d_p["Costo_Original"]) > 0 and d_p["Costo_Alternativo"] is not None:
+                            a_p = I.ahorro_de({c: d_p[c] or 0 for c in I.COSTOS}); st.markdown(f"**{'Ahorro neto' if a_p['Neto'] >= 0 else 'Sobrecosto'}: S/ {abs(a_p['Neto']):,.2f}** ({abs(a_p['Pct']):.1f} % del original)" + (f" · **{'baja' if a_p['Neto'] >= 0 else 'sube'} el ratio en S/ {abs(a_p['Neto']) / z_v['Area']:,.2f} por m²**" if z_v["Area"] else ""))
+                        st.caption(f"Los tres costos van en la misma base que el ratio de partida: {z_v['Base'][0].lower()}{z_v['Base'][1:]}.")
+                    else: st.caption("Los costos los pone el responsable de presupuestos o la PMO después de que la registres.")
+                    if st.button("Registrar propuesta" if nueva_p else "Guardar cambios", type="primary", key="btn_ing_val"): guardar_ing(lambda t: I.armar_propuesta(t, proy_op, d_p, usuario_reg, rol_actual, nombre_actual, None if nueva_p else c_p, x or None), "Propuesta registrada." if nueva_p else f"{c_p} guardada.")
+            if decide_v:
+                with tv["✅ Validar y decidir"]:
+                    cola = [(p, I.pasos(p, rol_actual, usuario_reg)) for p in props]; cola = sorted([(p, ps) for p, ps in cola if ps and p["Estado"] != "Rechazada"], key=lambda e: (["Pendiente de aprobación", "Pendiente de validación técnica", "En evaluación", "Implementada", "Aprobada", "En implementación", "Identificada"].index(e[0]["Estado"]), e[0]["Codigo"]))
+                    rech = [p for p in props if p["Estado"] == "Rechazada" and I.pasos(p, rol_actual, usuario_reg)]
+                    if not cola and not rech: st.success("No tienes propuestas por validar ni por decidir.")
+                    for p, ps in cola + [(p, ["reabrir"]) for p in rech]:
+                        c = p["Codigo"]; k_ = lambda s: f"ing_vd_{s}_{p['Id_Registro']}_{firma_in}"
+                        with st.expander(f"{con_icono(p['Estado'])} · {c} · {p['Elemento']}" + (f" · S/ {ahorro_p(p):,.0f}" if ve_montos and p["Costeada"] else "")):
+                            st.markdown(f"**{p['Especialidad']}** · la registró {p['Registrado_Por']}" + (f" · responde {p['Responsable']}" if p["Responsable"] else ""))
+                            c1, c2 = st.columns(2); c1.markdown(f"**Cómo venía:** {p['Solucion_Original']}"); c2.markdown(f"**Qué proponemos:** {p['Solucion_Propuesta']}")
+                            st.markdown(f"**Por qué:** {p['Justificacion']}" + "".join(f"  \n**{n}:** {p[k]}" for n, k in (("Riesgos", "Riesgos"), ("Norma", "Impacto_Normativo"), ("Observación", "Observacion")) if p[k]) + f"  \n**Calidad:** {p['Impacto_Calidad']} · **Plazo:** {int(D.num(p['Impacto_Plazo'])):+d} días" + (f" · [Ver sustento]({p['Evidencia']})" if p["Evidencia"] else ""))
+                            if ve_montos and p["Costeada"]: st.markdown(f"S/ {D.num(p['Costo_Original']):,.2f} como venía − S/ {D.num(p['Costo_Alternativo']):,.2f} como se propone − S/ {D.num(p['Costo_Implementacion']):,.2f} de implementarlo = **S/ {p['Neto']:,.2f}** ({p['Pct']:.1f} %)" + (f" · **S/ {p['Neto'] / z_v['Area']:,.2f} por m²**" if z_v["Area"] else ""))
+                            st.caption(f"Validación económica: {p['Valida_Economica'] or 'falta'} · Validación técnica: {p['Valida_Tecnica'] or 'falta'}" + (f" · No suma: es alternativa de {p['En_Lugar_De']}" if p["En_Lugar_De"] else ""))
+                            d_d = {}
+                            if "tecnica" in ps: d_d["Cumple"] = st.checkbox("Confirmo que cumple la norma, el RNE y la seguridad", key=k_("cu"))
+                            if "implementar" in ps: c1, c2 = st.columns([1, 3]); d_d["Fecha"] = c1.date_input("En los planos desde el", value=hoy_in, max_value=hoy_in, key=k_("fe"), format="DD/MM/YYYY"); d_d["Evidencia"] = c2.text_input("Enlace de la evidencia", value=p["Evidencia"], key=k_("ev"), placeholder="https:// … plano aprobado o documento")
+                            if "verificar" in ps and ve_montos: d_d["Comprobado"] = st.number_input("Ahorro comprobado (S/)", value=float(p["Neto"]), step=100.0, key=k_("co"), help="El que resulta con el metrado de los planos finales. Reemplaza al calculado en el ratio.")
+                            if {"observar", "rechazar", "reabrir", "aprobar"} & set(ps): d_d["Nota"] = st.text_input("Observación o motivo", key=k_("no"), placeholder="Obligatorio para devolver o rechazar")
+                            cols_b = st.columns(max(4, len(ps)))
+                            for col, paso in zip(cols_b, ps):
+                                if col.button(PASOS_VALOR[paso], key=k_(paso), type="secondary" if paso in ("observar", "rechazar", "reabrir") else "primary", use_container_width=True): guardar_ing(lambda t, c=c, paso=paso, d_d=d_d: I.dar_paso(t, proy_op, c, paso, usuario_reg, rol_actual, d_d), f"{c}: " + {"economica": "costos validados", "tecnica": "validada técnicamente", "aprobar": "aprobada", "observar": "devuelta con observación", "rechazar": "rechazada", "iniciar": "en implementación", "implementar": "implementada", "verificar": "ahorro comprobado", "reabrir": "de vuelta en evaluación"}[paso] + ".")
+            with tv["🧾 Historial"]: tabla_historial([h for h in I.historial(t_in, proy_op) if h["Que"] == "Propuesta de valor"], "valor")
+
+        elif pagina == "ing_compat":
+            if not vig: st.info("Primero se registra la recepción del anteproyecto aprobado."); ir_ing("Ir a la recepción", "ing_recepcion", "ing_ir_rec4"); st.stop()
+            ics, dirige = z_in["Inter"], puede_ing("planificar"); cola = [(r, ps) for r in ics for ps in [I.pasos_inter(r, rol_actual, usuario_reg, nombre_actual)] if ps and r["Estado"] != "Cerrada"]; cerradas = [r for r in ics if r["Estado"] == "Cerrada"]
+            nombres_c = ["📊 Cómo va"] + (["➕ Registrar o corregir"] if puede_ing("avanzar") else []) + (["✅ Resolver y cerrar"] if puede_ing("avanzar") else []) + ["🧾 Historial"]; tc = dict(zip(nombres_c, st.tabs(nombres_c)))
+            with tc["📊 Cómo va"]:
+                if not ics: st.info("Todavía no hay interferencias. Se registran al cruzar los planos de dos especialidades, en «Registrar o corregir».")
+                else:
+                    k = st.columns(5); k[0].metric("Por resolver", sum(r["Por_Resolver"] for r in ics)); k[1].metric("Críticas", sum(r["Critica"] for r in ics), help="Críticas que siguen sin solución aceptada."); k[2].metric("Vencidas", sum(r["Vencida"] for r in ics), help="Pasaron su fecha límite sin solución aceptada.")
+                    k[3].metric("Por comprobar en planos", sum(r["Estado"] == "Resuelta" for r in ics), help="La solución se aceptó y falta ver el plano corregido."); k[4].metric("Resueltas", f"{sum(not r['Por_Resolver'] for r in ics)} de {len(ics)}")
+                    ver_inter(ics)
+                    grafico_ot("interferencias", "📈 Detectadas y resueltas", I.curva_interferencias(ics, hoy_in), {"Detectadas": ("Detectadas", C_PLANO), "Resueltas": ("Resueltas", C_MIXERS)}, "Interferencias acumuladas", ",.0f", "Aparece con la primera interferencia.")
+                    f = st.columns(4); q_e = filtro(f[0], "Especialidad", "Todas", sorted({e for r in ics for e in (r["Especialidad_Origen"], r["Especialidad_Afectada"])}, key=D.norm), "ic_e"); q_v = filtro(f[1], "Severidad", "Todas", [s for s in I.SEVERIDADES if any(r["Severidad"] == s for r in ics)], "ic_v"); q_s = filtro(f[2], "Estado", "Todos", [e for e in I.EST_INTER if any(r["Estado"] == e for r in ics)], "ic_s"); q_r = filtro(f[3], "Responsable", "Todos", sorted({r["Responsable"] for r in ics if r["Responsable"]}, key=D.norm), "ic_r")
+                    ver = [r for r in ics if q_e in ("Todas", r["Especialidad_Origen"], r["Especialidad_Afectada"]) and q_v in ("Todas", r["Severidad"]) and q_s in ("Todos", r["Estado"]) and q_r in ("Todos", r["Responsable"])]
+                    if not ver: st.caption("Nada con ese filtro.")
+                    else:
+                        df_i = pd.DataFrame([{"Estado": con_icono(r["Estado"]), "Código": r["Codigo"], "Severidad": con_icono(r["Severidad"]), "Entre": r["Entre"], "Ubicación": r["Ubicacion"], "Qué pasa": r["Descripcion"], "Responsable": r["Responsable"], "Límite": I.f_corta(r["Limite"]), "Plazo": r["Situacion"], "Solución": r["Solucion"], "Plano": r["Plano"], "Referencia BIM": r["Modelo_BIM"], "Imagen o croquis": r["Evidencia"] or None, "Plano corregido": r["Plano_Corregido"] or None, "Detectada": I.f_corta(r["Detectada"])} for r in ver])
+                        st.dataframe(df_i, hide_index=True, use_container_width=True, placeholder="", column_config={"Entre": st.column_config.Column(width=250), "Ubicación": st.column_config.Column(width=170), "Qué pasa": st.column_config.Column(width=260), "Solución": st.column_config.Column(width=220), **{c: st.column_config.LinkColumn(c, display_text="Abrir", width=115) for c in ("Imagen o croquis", "Plano corregido")}})
+                        boton_excel(df_i.assign(Estado=[r["Estado"] for r in ver], Severidad=[r["Severidad"] for r in ver]), "⬇️ Descargar interferencias (Excel)", f"Interferencias_{D.norm(proy_op)}_{hoy_in}.xlsx", "Interferencias", "dl_ing_ic")
+            if "➕ Registrar o corregir" in tc:
+                with tc["➕ Registrar o corregir"]:
+                    st.caption("Una fila por cada choque que salga de la revisión." + (" Al poner responsable y fecha límite queda asignada." if dirige else " El responsable y la fecha límite los pone quien dirige la ingeniería."))
+                    base_i = st.session_state.setdefault("ing_base", {}).setdefault(f"ic_{firma_in}", sorted((r for r in ics if r["Por_Resolver"] and (dirige or r["Registrado_Por"].lower() == usuario_reg.lower())), key=lambda r: r["Codigo"]))
+                    cols_i = ["Codigo", "Severidad", "Especialidad_Origen", "Especialidad_Afectada", "Ubicacion", "Descripcion", "Responsable", "Limite", "Plano", "Modelo_BIM", "Evidencia"]; op_i = con_lista(esp_x, [e for r in base_i for e in (r["Especialidad_Origen"], r["Especialidad_Afectada"])])
+                    df_i = pd.DataFrame([{**{c: r[c] or None for c in cols_i}, "Limite": r["Limite_Dia"] if "Limite_Dia" in r else D.a_fecha(r["Limite"])} for r in base_i], columns=cols_i)
+                    for c in cols_i: df_i[c] = pd.to_datetime(df_i[c]) if c == "Limite" else df_i[c].astype("string")
+                    ed_i = a_filas(st.data_editor(df_i, key=f"ing_ic_{firma_in}", num_rows="dynamic", placeholder="", hide_index=True, use_container_width=True, disabled=["Codigo"] + ([] if dirige else ["Responsable", "Limite"]), column_config={
+                        "Codigo": st.column_config.TextColumn("Código", width=70), "Severidad": lista_in("Severidad", I.SEVERIDADES, 95, help="Crítica: impide seguir con el diseño o cambia algo que ya se aprobó."), "Especialidad_Origen": lista_in("Especialidad", op_i, 165), "Especialidad_Afectada": lista_in("Choca con", op_i, 165), "Ubicacion": st.column_config.TextColumn("Ubicación", width=170, help="Piso y ejes. Ej. Sótano 2, ejes B-C / 4"), "Descripcion": st.column_config.TextColumn("Qué pasa", width=260),
+                        "Responsable": lista_in("Responsable", con_lista(I.personas(t_in, proy_op), [r["Responsable"] for r in base_i]), 160), "Limite": fecha_in("Fecha límite", 125), "Plano": st.column_config.TextColumn("Plano", width=120, help="Códigos de los planos que se cruzaron."), "Modelo_BIM": st.column_config.TextColumn("Referencia BIM", width=135, help="Vista o número del choque en el modelo, si se trabaja en BIM."), "Evidencia": st.column_config.LinkColumn("Imagen o croquis", width=150)}))
+                    st.caption("Las que ya tienen solución aceptada no salen aquí. Si quitas una fila deja de contar, pero queda en el historial.")
+                    if st.button("Guardar interferencias", type="primary", key="btn_ing_ic"): guardar_ing(lambda t: I.armar_interferencias(t, proy_op, ed_i, base_i, usuario_reg, rol_actual, nombre_actual), "Interferencias guardadas.")
+                with tc["✅ Resolver y cerrar"]:
+                    veri = [r["Codigo"] for r in ics if r["Estado"] == "Verificada"]
+                    if puede_ing("cerrar") and len(veri) > 1:
+                        c1, c2 = st.columns([3, 1], vertical_alignment="bottom"); cods = c1.multiselect("Ya comprobadas en los planos", veri, default=veri, key=f"ing_ic_lote_{firma_in}")
+                        if c2.button(f"Cerrar {len(cods)}", type="primary", key="btn_ing_ic_lote", disabled=not cods, use_container_width=True): guardar_ing(lambda t: I.cerrar_interferencias(t, proy_op, cods, usuario_reg, rol_actual), "Interferencia cerrada." if len(cods) == 1 else f"{len(cods)} interferencias cerradas.")
+                    def cuerpo_ic(r):
+                        st.markdown(f"**{r['Entre']}** · {r['Ubicacion']}  \n{r['Descripcion']}" + (f"  \n**Solución enviada por {r['Enviada_Por']}:** {r['Solucion']}" if r["Solucion"] else "") + (f"  \n**Observación:** {r['Observacion']}" if r["Observacion"] else ""))
+                        st.caption(" · ".join(x for x in (f"Responsable: {r['Responsable'] or 'sin asignar'}", f"Límite: {I.f_corta(r['Limite'])}" if r["Limite"] else "", r["Situacion"], f"Planos: {r['Plano']}" if r["Plano"] else "", f"BIM: {r['Modelo_BIM']}" if r["Modelo_BIM"] else "", f"[Imagen o croquis]({r['Evidencia']})" if r["Evidencia"] else "", f"[Solución]({r['Evidencia_Solucion']})" if r["Evidencia_Solucion"] else "", f"[Plano corregido]({r['Plano_Corregido']})" if r["Plano_Corregido"] else "") if x))
+                    atender(cola, "ic", lambda r: f"{con_icono(r['Severidad'])} · {r['Codigo']} · {r['Entre']} · {r['Ubicacion']} · {r['Estado'].lower()}" + (f" · {r['Situacion'].lower()}" if r["Situacion"].startswith("Ven") else ""), cuerpo_ic, PASOS_INTER, lambda t, c, paso, d_a: I.paso_inter(t, proy_op, c, paso, usuario_reg, rol_actual, d_a, nombre_actual),
+                            {"resolver": "solución enviada", "aceptar": "resuelta", "devolver": "devuelta al responsable", "verificar": "comprobada en los planos", "cerrar": "cerrada", "reabrir": "abierta otra vez"}, ("resolver", "aceptar", "verificar", "cerrar"))
+                    if puede_ing("cerrar") and cerradas:
+                        c_r = st.selectbox("Volver a abrir una cerrada", [""] + [r["Codigo"] for r in cerradas], format_func=lambda c: next((f"{c} · {r['Entre']} · {r['Ubicacion']}" for r in cerradas if r["Codigo"] == c), "Elige solo si el choque volvió a aparecer"), key=f"ing_ic_re_{firma_in}")
+                        if c_r:
+                            m_r = st.text_input("Por qué se vuelve a abrir", key=f"ing_ic_rm_{firma_in}")
+                            if st.button(f"Volver a abrir {c_r}", key="btn_ing_ic_re"): guardar_ing(lambda t: I.paso_inter(t, proy_op, c_r, "reabrir", usuario_reg, rol_actual, {"Nota": m_r}, nombre_actual), f"{c_r}: abierta otra vez.")
+            with tc["🧾 Historial"]: tabla_historial([h for h in I.historial(t_in, proy_op) if h["Que"] == "Interferencia"], "ic")
+
+        elif pagina == "ing_construct":
+            if not vig: st.info("Primero se registra la recepción del anteproyecto aprobado."); ir_ing("Ir a la recepción", "ing_recepcion", "ing_ir_rec5"); st.stop()
+            cos, costea = z_in["Cons"], puede_ing("costear"); por_co = {r["Codigo"]: r for r in cos}; cola = [(r, ps) for r in cos for ps in [I.pasos_cons(r, rol_actual, usuario_reg)] if ps and r["Estado"] not in ("Incorporada", "Descartada")]
+            nombres_o = ["📊 Cómo va"] + (["➕ Registrar o corregir"] if puede_ing("proponer") else []) + (["✅ Validar e incorporar"] if puede_ing("revisar") else []) + ["🧾 Historial"]; to = dict(zip(nombres_o, st.tabs(nombres_o)))
+            with to["📊 Cómo va"]:
+                if not cos: st.info("Todavía no hay observaciones. Se registran al revisar en los planos qué será difícil, lento o riesgoso de construir.")
+                else:
+                    vivas = [r for r in cos if r["Estado"] != "Descartada"]; n_o = lambda e: sum(r["Estado"] == e for r in cos)
+                    k = st.columns(5); k[0].metric("Observaciones", len(vivas), help="Sin contar las descartadas."); k[1].metric("Sin recomendación", n_o("Por resolver")); k[2].metric("Por validar", n_o("Por validar")); k[3].metric("Por incorporar", n_o("Validada"), help="La recomendación se validó y falta llevarla a los planos."); k[4].metric("Ya en los planos", n_o("Incorporada"))
+                    a, b = st.columns([1.2, 1]); pt = I.por_tema(cos)
+                    with a: render_grupos("🛠️ Por tema", [(x["Tema"], x["Grupos"], "") for x in sorted(pt, key=lambda x: -x["Total"]) if x["Total"]], I.GRUPOS_C, "Todavía no hay observaciones.", (lambda s: "Sin observaciones en: " + ", ".join(s) + "." if s else "")([x["Tema"] for x in pt if not x["Total"]]))
+                    with b:
+                        firmes = [r for r in vivas if r["Estado"] in ("Validada", "Incorporada")]; pl, ec = sum(int(D.num(r["Impacto_Plazo"])) for r in firmes), sum(D.num(r["Impacto_Economico"]) for r in firmes)
+                        cuerpo_i = fila_grafico("Plazo", (f"{abs(pl)} días {'menos' if pl < 0 else 'más'}" if pl else "Sin cambio"), "Suma de lo validado, sin ver cuáles van en paralelo", "") + (fila_grafico("Costo", (f"S/ {abs(ec):,.0f} {'menos' if ec < 0 else 'más'}" if ec else "Sin dato"), "Referencia: no mueve el ratio por m²", "") if ve_montos else "")
+                        tarjeta_grafico("⚖️ Efecto de lo ya validado", [], cuerpo_i)
+                    f = st.columns(4); q_t = filtro(f[0], "Tema", "Todos", [x["Tema"] for x in pt if any(r["Tema"] == x["Tema"] for r in cos)], "co_t"); q_e = filtro(f[1], "Especialidad", "Todas", sorted({r["Especialidad"] for r in cos}, key=D.norm), "co_e"); q_s = filtro(f[2], "Estado", "Todos", [e for e in I.EST_CONS if n_o(e)], "co_s"); q_r = filtro(f[3], "Responsable", "Todos", sorted({r["Responsable"] for r in cos if r["Responsable"]}, key=D.norm), "co_r")
+                    ver = [r for r in cos if q_t in ("Todos", r["Tema"]) and q_e in ("Todas", r["Especialidad"]) and q_s in ("Todos", r["Estado"]) and q_r in ("Todos", r["Responsable"])]
+                    if not ver: st.caption("Nada con ese filtro.")
+                    else:
+                        df_o = pd.DataFrame([{"Estado": con_icono(r["Estado"]), "Código": r["Codigo"], "Tema": r["Tema"], "Especialidad": r["Especialidad"], "Elemento": r["Elemento"], "Problema": r["Problema"], "Recomendación": r["Recomendacion"], "Plazo (días)": int(D.num(r["Impacto_Plazo"])) or None, **({"Costo (S/)": D.num(r["Impacto_Economico"]) if r["Impacto_Economico"] else None} if ve_montos else {}), "Responsable": r["Responsable"], "Límite": I.f_corta(r["Limite"]), "Situación": r["Situacion"], "Validó": r["Valida_Tecnica"], "Enlace": r["Evidencia"] or None} for r in ver])
+                        st.dataframe(df_o.style.format({"Plazo (días)": lambda x: "" if pd.isna(x) else f"{x:+g}", "Costo (S/)": lambda x: "" if pd.isna(x) else f"{x:+,.2f}"} if ve_montos else {"Plazo (días)": lambda x: "" if pd.isna(x) else f"{x:+g}"}), hide_index=True, use_container_width=True, placeholder="", column_config={"Problema": st.column_config.Column(width=230), "Recomendación": st.column_config.Column(width=250), "Plazo (días)": st.column_config.Column(help="Negativo: se gana tiempo."), "Costo (S/)": st.column_config.Column(help="Negativo: ahorra. Es referencia."), "Enlace": st.column_config.LinkColumn("Enlace", display_text="Abrir", width=80)})
+                        boton_excel(df_o.assign(Estado=[r["Estado"] for r in ver]), "⬇️ Descargar informe de constructibilidad (Excel)", f"Constructibilidad_{D.norm(proy_op)}_{hoy_in}.xlsx", "Observaciones", "dl_ing_co", antes={"Resumen por tema": pd.DataFrame([{"Tema": x["Tema"], **dict(zip(I.GRUPOS_C, x["Grupos"])), "Total": x["Total"]} for x in pt])})
+            if "➕ Registrar o corregir" in to:
+                with to["➕ Registrar o corregir"]:
+                    abiertas = [r["Codigo"] for r in cos if r["Pendiente"] and (puede_ing("planificar") or costea or I.mia(r, usuario_reg, nombre_actual))]
+                    c_o = st.selectbox("Qué vas a registrar", ["Nueva observación"] + abiertas, format_func=lambda c: c if c == "Nueva observación" else f"Corregir {c} · {por_co[c]['Elemento']}", key=f"ing_co_{firma_in}"); nueva_o = c_o == "Nueva observación"
+                    x = {} if nueva_o else st.session_state.setdefault("ing_base", {}).setdefault(f"co_{c_o}_{firma_in}", por_co[c_o]); q = lambda c: f"ing_cx_{c}_{c_o}_{firma_in}"
+                    if x.get("Observacion"): st.warning(f"Lo observado: {x['Observacion']}", icon="✏️")
+                    op_t, op_e, op_r = con_lista(list(I.TEMAS), [x.get("Tema")]), con_lista(esp_x, [x.get("Especialidad")]), con_lista(I.personas(t_in, proy_op), [x.get("Responsable")]); pos = lambda op, v: op.index(v) if v else None
+                    c1, c2, c3 = st.columns(3); d_o = {"Tema": c1.selectbox("Tema", op_t, index=pos(op_t, x.get("Tema")), placeholder="Elige", key=q("te")), "Especialidad": c2.selectbox("Especialidad", op_e, index=pos(op_e, x.get("Especialidad")), placeholder="Elige", key=q("es")), "Elemento": c3.text_input("Elemento", value=x.get("Elemento", ""), key=q("el"), placeholder="Ej. Cisterna del sótano 3")}
+                    c1, c2 = st.columns(2); d_o["Problema"] = c1.text_area("Qué problema tiene para construirse", value=x.get("Problema", ""), key=q("pr"), height=95, placeholder="Ej. no hay acceso para el equipo de bombeo con la losa cerrada"); d_o["Recomendacion"] = c2.text_area("Qué se recomienda", value=x.get("Recomendacion", ""), key=q("rc"), height=95, placeholder="Ej. dejar una abertura de montaje de 2 x 2 m en la losa del sótano 2")
+                    c1, c2, c3 = st.columns(3); d_o["Responsable"] = c1.selectbox("Responsable", op_r, index=pos(op_r, x.get("Responsable")), placeholder="Quién la resuelve", key=q("re")); d_o["Limite"] = c2.date_input("Fecha límite", value=D.a_fecha(x.get("Limite")), key=q("li"), format="DD/MM/YYYY"); d_o["Evidencia"] = c3.text_input("Enlace de sustento", value=x.get("Evidencia", ""), key=q("ev"), placeholder="https:// …")
+                    c1, c2, _ = st.columns(3); d_o["Impacto_Plazo"] = c1.number_input("Impacto en plazo (días)", value=int(D.num(x.get("Impacto_Plazo"))), step=1, key=q("pl"), help="Negativo si se gana tiempo.")
+                    if costea: d_o["Impacto_Economico"] = c2.number_input("Impacto económico (S/)", value=D.num(x["Impacto_Economico"]) if x.get("Impacto_Economico") else None, step=100.0, key=q("ie"), placeholder="Sin dato", help="Positivo si cuesta más, negativo si ahorra. Es referencia y no mueve el ratio: si es un ahorro, regístralo también en «Ingeniería de valor».")
+                    if st.button("Registrar observación" if nueva_o else "Guardar cambios", type="primary", key="btn_ing_co"): guardar_ing(lambda t: I.armar_constructibilidad(t, proy_op, d_o, usuario_reg, rol_actual, nombre_actual, None if nueva_o else c_o, x or None), "Observación registrada." if nueva_o else f"{c_o} guardada.")
+            if "✅ Validar e incorporar" in to:
+                with to["✅ Validar e incorporar"]:
+                    def cuerpo_co(r):
+                        st.markdown(f"**{r['Tema']}** · {r['Especialidad']}  \n**Problema:** {r['Problema']}  \n**Recomendación:** {r['Recomendacion'] or 'todavía no tiene'}" + (f"  \n**Observación:** {r['Observacion']}" if r["Observacion"] else ""))
+                        st.caption(" · ".join(x for x in (f"Registró: {r['Registrado_Por']}", f"Responsable: {r['Responsable'] or 'sin asignar'}", f"Límite: {I.f_corta(r['Limite'])}" if r["Limite"] else "", r["Situacion"], f"Plazo: {int(D.num(r['Impacto_Plazo'])):+d} días" if D.num(r["Impacto_Plazo"]) else "", f"Costo: S/ {D.num(r['Impacto_Economico']):+,.2f}" if ve_montos and r["Impacto_Economico"] else "", f"[Sustento]({r['Evidencia']})" if r["Evidencia"] else "") if x))
+                    dar_co = lambda t, c, paso, d_a: I.paso_cons(t, proy_op, c, paso, usuario_reg, rol_actual, d_a); hecho_co = {"validar": "validada", "devolver": "devuelta con observación", "incorporar": "ya está en los planos", "descartar": "descartada", "reabrir": "abierta otra vez"}
+                    tit_co = lambda r: f"{con_icono(r['Estado'])} · {r['Codigo']} · {r['Elemento']} · {r['Tema']}" + (f" · {r['Situacion'].lower()}" if r["Situacion"].startswith("Ven") else "")
+                    atender(sorted(cola, key=lambda e: (["Por validar", "Validada", "Por resolver"].index(e[0]["Estado"]), e[0]["Codigo"])), "co", tit_co, cuerpo_co, PASOS_CONS, dar_co, hecho_co, ("validar", "incorporar"))
+                    fin_o = [(r, ["reabrir"]) for r in cos if r["Estado"] in ("Incorporada", "Descartada") and puede_ing("cerrar")]
+                    if fin_o:
+                        st.markdown("##### Terminadas"); atender(fin_o, "cof", tit_co, cuerpo_co, PASOS_CONS, dar_co, hecho_co, ())
+            with to["🧾 Historial"]: tabla_historial([h for h in I.historial(t_in, proy_op) if h["Que"] == "Constructibilidad"], "co")
+
+        else:
+            if not vig: st.info("Primero se registra la recepción del anteproyecto aprobado: sin esa línea base no se planifica la ingeniería."); ir_ing("Ir a la recepción", "ing_recepcion", "ing_ir_rec2"); st.stop()
+            dirige, avanza, gente = puede_ing("planificar"), puede_ing("avanzar"), I.personas(t_in, proy_op)
+            esperan = I.por_revisar(t_in, proy_op, hoy_in)
+            tb = st.tabs(["🗓️ Cronograma", "🧭 Especialidades", "📐 Entregables", "🔁 Versiones y revisión", "🧾 Historial"])
+            with tb[0]:
+                if not ents: st.info("El cronograma aparece cuando se registren los entregables." if esps else "Empieza por la pestaña «Especialidades»: quién desarrolla cada una y para cuándo.")
+                else:
+                    f1, f2, f3 = st.columns(3)
+                    q_e = f1.selectbox("Especialidad", ["Todas"] + [e["Especialidad"] for e in esps], key=f"ing_fe_{proy_op}"); q_r = f2.selectbox("Responsable", ["Todos"] + sorted({e["Responsable"] for e in ents if e["Responsable"]}, key=D.norm), key=f"ing_fr_{proy_op}"); q_s = f3.selectbox("Estado", ["Todos"] + I.GRUPOS, key=f"ing_fs_{proy_op}")
+                    ver = [e for e in ents if q_e in ("Todas", e["Especialidad"]) and q_r in ("Todos", e["Responsable"]) and q_s in ("Todos", I.GRUPOS[e["Grupo"]])]
+                    por_esp = (q_e, q_r, q_s) == ("Todas", "Todos", "Todos")
+                    barras = [{**e, "Nombre": f"{e['Especialidad']} · {e['Avance']:.0f} %", "Grupo": 0 if e["Estado"] in I.LISTOS else (2 if e["Vencidos"] or e["Observados"] else (3 if e["Estado"] == "No iniciado" else 1))} for e in esps] if por_esp else [{**e, "Nombre": f"{e['Codigo']} · {e['Entregable']}"} for e in ver]
+                    con_f = [b for b in barras if b["Comprometida"]]
+                    if con_f: grafico_cronograma(con_f, hoy_in); st.caption(("Una barra por especialidad; en rojo, la que tiene algo vencido u observado. Elige una para ver sus entregables." if por_esp else "Cada barra va del inicio a la fecha comprometida.") + (" El rombo es la fecha de aprobación." if any(b["Fecha_Real"] for b in con_f) else "") + (f" {cuantos(len(barras) - len(con_f), 'fila')} sin fecha comprometida no se dibuja{'n' if len(barras) - len(con_f) != 1 else ''}." if len(con_f) < len(barras) else ""))
+                    elif ver: st.info("Pon la fecha comprometida para ver el cronograma.")
+                    if not ver: st.caption("Nada con ese filtro.")
+                    else:
+                        df_e = pd.DataFrame([{"Estado": con_icono("Vencido" if e["Vencido"] and e["Estado"] != "Observado" else e["Estado"]), "Código": e["Codigo"], "Entregable": e["Entregable"], "Especialidad": e["Especialidad"], "Responsable": e["Responsable"], "Versión": e["Version"], "Avance (%)": e["Avance"], "Comprometida": I.f_corta(e["Comprometida"]), "Aprobado el": I.f_corta(e["Fecha_Real"]), "Días tarde": e["Atraso"] if e["Atraso"] > 0 else None, "Movida (días)": e["Reprogramado"] or None, "Observación": e["Observacion"]} for e in ver])
+                        st.dataframe(df_e, hide_index=True, use_container_width=True, placeholder="", column_config={"Movida (días)": st.column_config.NumberColumn(help="Cuánto cambió la fecha comprometida desde la primera que se dio."), "Avance (%)": st.column_config.NumberColumn(format="%.0f")})
+                        boton_excel(df_e.assign(Estado=[e["Estado"] for e in ver]), "⬇️ Descargar entregables (Excel)", f"Entregables_{D.norm(proy_op)}_{hoy_in}.xlsx", "Entregables", "dl_ing")
+            with tb[1]:
+                cols_s = ["Id_Registro", "Especialidad", "Responsable", "Proyectista", "Inicio", "Comprometida", "Peso", "Estado", "Avance", "Observaciones"]
+                base_s = st.session_state.setdefault("ing_base", {}).setdefault(f"esp_{firma_in}", esps or ([{"Especialidad": n, "Peso": 1.0, "Inicio": None, "Comprometida": None} for n in I.ESPECIALIDADES] if dirige else []))
+                df_s = pd.DataFrame([{**{c: r.get(c) for c in cols_s}, "Estado": con_icono(r["Estado"]) if r.get("Estado") else None} for r in base_s], columns=cols_s)
+                for c in cols_s: df_s[c] = pd.to_datetime(df_s[c]) if c in ("Inicio", "Comprometida") else df_s[c].astype("float64" if c in ("Peso", "Avance") else "string")
+                cfg_s = {"Id_Registro": None, "Especialidad": st.column_config.TextColumn("Especialidad", width=175, pinned=True), "Responsable": lista_in("Responsable", con_lista(gente, [r.get("Responsable") for r in base_s]), 155, help="Quien responde por ella dentro de SEMBRA. Sale de la hoja de usuarios."), "Proyectista": st.column_config.TextColumn("Proyectista asignado", width=165), "Inicio": fecha_in("Inicio"), "Comprometida": fecha_in("Comprometida"), "Estado": st.column_config.TextColumn("Estado", width=125), "Avance": st.column_config.NumberColumn("Avance (%)", width=88, format="%.0f"), "Observaciones": st.column_config.TextColumn("Observaciones", width=220)}
+                if dirige:
+                    ed_s = a_filas(rejilla(df_s, {"Peso": ("Peso", "Cuánto pesa en el avance total frente a las demás. Con 1 en todas, valen lo mismo.", False, 65)}, key=f"ing_esp_{firma_in}", column_config=cfg_s, num_rows="dynamic", placeholder="", hide_index=True, use_container_width=True, disabled=["Estado", "Avance"]))
+                    st.caption(("Es una propuesta: quita las que no apliquen y agrega las tuyas. " if not esps else "") + "El estado y el avance los calcula la app con los entregables de cada especialidad.")
+                    if st.button("Guardar especialidades", type="primary", key="btn_ing_esp"): guardar_ing(lambda t: I.armar_especialidades(t, proy_op, ed_s, base_s if esps else []), "Especialidades guardadas.")
+                elif esps: st.dataframe(df_s, hide_index=True, use_container_width=True, placeholder="", column_config=cfg_s)
+                else: st.info("Todavía no se definen las especialidades de este proyecto.")
+            with tb[2]:
+                suyas = [e for e in esps if dirige or not avanza or any(I.es_suyo(x, esps, nombre_actual) for x in ents if x["Especialidad"] == e["Especialidad"])]
+                if not esps: st.info("Primero define las especialidades en la pestaña anterior.")
+                elif not suyas: st.info("No tienes entregables a tu cargo en este proyecto. Te los asigna quien planifica la ingeniería.")
+                else:
+                    q_n = st.selectbox("Especialidad", [e["Especialidad"] for e in suyas], format_func=lambda n: next(f"{n} · {e['Aprobados']} de {e['Entregables']} aprobados" if e["Entregables"] else f"{n} · sin entregables" for e in suyas if e["Especialidad"] == n), key=f"ing_en_{proy_op}")
+                    esp_n = next(e for e in suyas if e["Especialidad"] == q_n); de_n = [e for e in ents if e["Especialidad"] == q_n and (dirige or not avanza or I.es_suyo(e, esps, nombre_actual))]
+                    base_n = st.session_state.setdefault("ing_base", {}).setdefault(f"ent_{q_n}_{firma_in}", de_n or (I.propuesta(q_n, esp_n) if dirige else []))
+                    cols_n = ["Codigo", "Entregable", "Responsable", "Inicio", "Comprometida", "Avance", "Estado", "Version", "Observacion"]
+                    df_n = pd.DataFrame([{**{c: r.get(c) or None for c in cols_n}, "Avance": r.get("Avance"), "Estado": con_icono(r["Estado"]) if r.get("Estado") else None} for r in base_n], columns=cols_n)
+                    for c in cols_n: df_n[c] = pd.to_datetime(df_n[c]) if c in ("Inicio", "Comprometida") else df_n[c].astype("float64" if c == "Avance" else "string")
+                    cfg_n = {"Codigo": st.column_config.TextColumn("Código", width=75, pinned=True), "Entregable": st.column_config.TextColumn("Entregable", width=260, pinned=True), "Responsable": lista_in("Responsable", con_lista(gente, [r.get("Responsable") for r in base_n]), 150), "Inicio": fecha_in("Inicio"), "Comprometida": fecha_in("Comprometida"), "Estado": st.column_config.TextColumn("Estado", width=125, help="Lo pone la app según el avance y la revisión de cada versión."), "Version": st.column_config.TextColumn("Versión", width=80), "Observacion": st.column_config.TextColumn("Lo observado", width=220)}
+                    if avanza:
+                        ed_n = a_filas(rejilla(df_n, {"Avance": ("Avance (%)", "De 0 a 99. El 100 % lo pone la aprobación.", False, 112)}, key=f"ing_ent_{q_n}_{firma_in}", column_config=cfg_n, num_rows="dynamic" if dirige else "fixed", placeholder="", hide_index=True, use_container_width=True, disabled=["Codigo", "Estado", "Version", "Observacion"] + ([] if dirige else ["Entregable", "Responsable", "Inicio", "Comprometida"])))
+                        if dirige and not de_n: st.caption("Es una propuesta con lo típico de la especialidad: ajústala y guárdala. Mientras no la guardes, no existe.")
+                        else: st.caption("El avance va de 0 a 99 %. Cuando esté listo, envía la versión en la pestaña «Versiones y revisión»: al aprobarse, cuenta 100 %.")
+                        _, _, avi_n = I.armar_entregables(t_in, proy_op, q_n, ed_n, base_n if de_n else [], rol_actual, nombre_actual)
+                        for x in avi_n: st.warning(x, icon="⚠️")
+                        if st.button("Guardar entregables" if dirige else "Guardar mi avance", type="primary", key="btn_ing_ent"): guardar_ing(lambda t: (lambda r: (r[0], r[1], []))(I.armar_entregables(t, proy_op, q_n, ed_n, base_n if de_n else [], rol_actual, nombre_actual)), f"Entregables de {q_n} guardados." if dirige else "Avance guardado.")
+                    elif de_n: st.dataframe(df_n, hide_index=True, use_container_width=True, placeholder="", column_config={**cfg_n, "Avance": st.column_config.NumberColumn("Avance (%)", format="%.0f")})
+                    else: st.info("Esta especialidad todavía no tiene entregables.")
+            with tb[3]:
+                nom_e = {e["Codigo"]: f"{e['Codigo']} · {e['Entregable']}" for e in ents}
+                if not ents: st.info("Aquí se envían y revisan las versiones cuando existan los entregables.")
+                else:
+                    if puede_ing("revisar"):
+                        st.markdown(f"#### Esperan revisión ({len(esperan)})")
+                        if not esperan: st.success("No hay versiones por revisar.")
+                        for v in esperan:
+                            with st.expander(f"🟣 {v['Codigo']} · {v['Entregable']} · {v['Version']} · {cuantos(v['Dias'], 'día')}", expanded=len(esperan) == 1):
+                                st.markdown(f"{v['Especialidad']} · la envió **{v['Enviado_Por']}** el {I.f_corta(v['Fecha'])}" + (f" · {v['Comentario']}" if v["Comentario"] else ""))
+                                if v["Enlace"]: st.link_button("Abrir el archivo", v["Enlace"])
+                                else: st.caption("Se envió sin enlace al archivo.")
+                                com_v = st.text_area("Observación", key=f"ing_rv_{v['Id_Registro']}_{n_reg}", height=80, placeholder="Obligatoria si la devuelves. Ej. falta el corte por la rampa del sótano 2")
+                                b1, b2, _ = st.columns([1, 1, 2])
+                                for col, dec, tit in ((b1, True, "Aprobar"), (b2, False, "Devolver con observación")):
+                                    if col.button(tit, key=f"ing_rb{int(dec)}_{v['Id_Registro']}", type="primary" if dec else "secondary", use_container_width=True): guardar_ing(lambda t, v=v, dec=dec: I.revisar_version(t, proy_op, v["Codigo"], v["Version"], dec, com_v, usuario_reg, rol_actual), f"{v['Codigo']} {v['Version']} {'aprobada' if dec else 'devuelta con observación'}.")
+                    env = [e for e in ents if e["Estado"] != "Cerrado" and (dirige or (avanza and I.es_suyo(e, esps, nombre_actual)))]
+                    if env:
+                        st.markdown("#### Enviar una versión")
+                        c_v = st.selectbox("Entregable", [e["Codigo"] for e in env], index=None, format_func=nom_e.get, placeholder="Elige o escribe para buscar", key=f"ing_vc_{firma_in}")
+                        if c_v:
+                            vs, e_v = I.versiones(t_in, proy_op, c_v), next(e for e in env if e["Codigo"] == c_v)
+                            if e_v["Estado"] == "Observado": st.warning(f"Lo observado: {e_v['Observacion']}", icon="✏️")
+                            if e_v["Estado"] == "Aprobado": st.warning("Este entregable ya está aprobado. Si envías otra versión, vuelve a revisión hasta que se apruebe.", icon="⚠️")
+                            c1, c2, c3 = st.columns([1, 1, 3])
+                            d_v = {"Version": c1.text_input("Versión", value=I.sugerir_version(vs), key=f"ing_vv_{c_v}_{firma_in}"), "Fecha": c2.date_input("Fecha de entrega", value=hoy_in, max_value=hoy_in, key=f"ing_vf_{c_v}_{firma_in}", format="DD/MM/YYYY"), "Enlace": c3.text_input("Enlace al archivo", key=f"ing_vl_{c_v}_{firma_in}", placeholder="https:// … plano o carpeta en la nube")}
+                            d_v["Comentario"] = st.text_input("Qué cambia en esta versión (opcional)", key=f"ing_vm_{c_v}_{firma_in}")
+                            if st.button("Enviar a revisión", type="primary", key="btn_ing_ver"): guardar_ing(lambda t: I.enviar_version(t, proy_op, c_v, d_v, usuario_reg, rol_actual, nombre_actual), f"{c_v} {d_v['Version'].strip()} enviada a revisión.")
+                    todas_v = [v for v in I.versiones(t_in, proy_op) if v["Codigo"] in nom_e]
+                    if todas_v:
+                        st.markdown("#### Versiones enviadas")
+                        st.dataframe(pd.DataFrame([{"Estado": con_icono(v["Estado"]), "Entregable": nom_e[v["Codigo"]], "Versión": v["Version"], "Entregada el": I.f_corta(v["Fecha"]), "Archivo": v["Enlace"] or None, "Envió": v["Enviado_Por"], "Revisó": v["Revisado_Por"], "Revisada el": I.f_corta(v["Fecha_Revision"]), "Observación": v["Observacion"], "Qué cambió": v["Comentario"]} for v in sorted(todas_v, key=lambda v: (v["Fecha"], v["_Fila"]), reverse=True)]), hide_index=True, use_container_width=True, placeholder="", column_config={"Archivo": st.column_config.LinkColumn("Archivo", display_text="Abrir")})
+                        st.caption("Vale solo la versión aprobada. Las reemplazadas quedan como antecedente.")
+                    listos = [e["Codigo"] for e in ents if e["Estado"] == "Aprobado"]
+                    if puede_ing("cerrar") and listos:
+                        with st.expander(f"🔒 Cerrar entregables aprobados ({len(listos)})"):
+                            st.caption("Cierra lo que ya no se va a tocar: después no se aceptan más versiones.")
+                            c_c = st.multiselect("Entregables", listos, format_func=nom_e.get, key=f"ing_cc_{firma_in}", placeholder="Elige uno o varios")
+                            if st.button("Cerrar los elegidos", key="btn_ing_cerrar", disabled=not c_c): guardar_ing(lambda t: I.cerrar(t, proy_op, c_c, rol_actual), f"{cuantos(len(c_c), 'entregable')} cerrado{'s' if len(c_c) != 1 else ''}.")
+            with tb[4]:
+                tabla_historial(I.historial(t_in, proy_op), "plan")
 
     # ---------------- OFICINA TÉCNICA: VALORIZACIONES DE SC ----------------
     elif pagina == "ot_valorizaciones":
