@@ -75,12 +75,12 @@ MODULOS = {
         ("ot_valorizaciones", "💼 Valorizaciones de SC", "oficina_tecnica", "residencia administracion"),
         ("ot_log", "📒 Cambios y RFI", "oficina_tecnica residencia proyectos", "")],
     "ALMACÉN Y COMPRAS": [
-        ("log_panel", "📊 Panel Logística", "", "logistica oficina_tecnica"),
+        ("log_panel", "📊 Panel Logística", "", "logistica almacen oficina_tecnica"),
         ("log_pedidos", "🧺 Pedidos de material", "capataz produccion residencia", "logistica almacen administracion"),
-        ("log_compras", "📝 Requerimientos y Compras", "logistica administracion", ""),
+        ("log_compras", "📝 Requerimientos y Compras", "logistica almacen administracion", ""),
         ("log_kardex", "🔄 Ingresos y salidas", "almacen logistica administracion", ""),
         ("log_stock", "📦 Inventario y Stock", "", "almacen logistica residencia oficina_tecnica administracion"),
-        ("log_reportes", "📑 Reportes y Exportación", "", "logistica oficina_tecnica")],
+        ("log_reportes", "📑 Reportes y Exportación", "", "logistica almacen oficina_tecnica")],
     "ADMINISTRACIÓN": [
         ("plan_personal", "👷 Personal y planilla", "administracion residencia oficina_tecnica", "")],
     "COSTO Y CAJA": [
@@ -110,7 +110,7 @@ def accesos_rol(rol_norm):
     return out
 # Funciones que no ven los montos del presupuesto meta.
 SIN_MONTOS = ROLES_CAMPO + ["proyectos", "ssoma", "almacen", "coordinador", "arquitecto", "especialista"]
-UNIDADES = ["m2", "m3", "ml", "und", "kg", "tn", "bol", "gln", "glb", "pto", "mes"]
+UNIDADES = ["m2", "m3", "ml", "und", "kg", "tn", "bol", "gln", "glb", "pto", "mes", "cja", "rll", "pqt", "par", "jgo", "lt"]
 
 # Registros que pasan por validación: nombre, columnas que se muestran y campos que el autor puede corregir.
 VALIDABLES = {
@@ -807,6 +807,9 @@ def guardar_cierre(libro, fin_mes, usuario):
     escribir_hoja_completa(ws, [enc] + conservar + [fila_a_texto(r, enc) for r in nuevas], previos=previos)
     return len(nuevas)
 
+@st.cache_data(ttl=900, max_entries=4, show_spinner="Leyendo el log…")
+def leer_log(contenido): return D.leer_log_almacen(contenido)
+
 @st.cache_data(max_entries=40, show_spinner=False)
 def leer_formato(contenido, nombre): return D.leer_formato(contenido, nombre)
 
@@ -839,7 +842,7 @@ def guardar_formatos(libro, leidos, usuario):
         for hoja, filas in r["tablas"].items():
             d = destino.setdefault(hoja, {})
             d[nombre] = [{**f, "Proyecto": nombre} for f in filas]
-    actuales = leer_tablas(libro, tuple(destino))
+    actuales = leer_tablas(libro, tuple(destino), ("Insumos_Proyecto",) if "Insumos_Proyecto" in destino else ())
     resumen, bitacora, ahora = [], [], D.ahora().strftime("%Y-%m-%d %H:%M:%S")
     for hoja, por_proy in destino.items():
         for nombre in [n for n, f in por_proy.items() if not f and hoja not in ("Cambios_Alcance", "Contratos_SC")]:
@@ -849,6 +852,7 @@ def guardar_formatos(libro, leidos, usuario):
         real = (detectar_hoja_fases(libro) or hoja) if hoja == "Fases_Proyecto" else hoja
         columnas = COLUMNAS_FASES if hoja == "Fases_Proyecto" else HOJAS_REQUERIDAS[hoja]
         ws_d, enc_d = asegurar_columnas_hoja(libro, real, columnas)
+        if hoja == "Insumos_Proyecto": por_proy = {n: D.conservar_agregados(actuales, n, f) for n, f in por_proy.items()}
         filas = [fila_a_texto(f, enc_d) for lista in por_proy.values() for f in lista]
         reemplazar_filas_proyecto(ws_d, enc_d, list(por_proy), filas)
         resumen.append(f"✅ {real}: {len(filas)} filas de {', '.join(por_proy)}.")
@@ -1358,6 +1362,11 @@ try:
     es_ot = es_pmo or rol_norm == "oficina_tecnica"
     puede_validar = es_pmo or rol_norm in D.NIVEL
     ve_montos = rol_norm not in SIN_MONTOS
+    ve_costos = ve_montos or rol_norm == "almacen"  # el almacén registra los costos de compra, así que los ve; los montos de la meta, no
+    def sin_precio_meta(t):
+        # Para quien no ve la meta, el almacén se valoriza solo con precios de compra.
+        ins = t.get("Insumos_Proyecto")
+        return t if ve_montos or ins is None or ins.empty else {**t, "Insumos_Proyecto": ins.assign(**{c: 0 for c in ("Ppto_Unitario_Base", "Ppto_Base", "Meta_Unidad", "Meta_Total") if c in ins.columns})}
     sin_meta = lambda df: df if ve_montos else df.drop(columns=["Meta", "Total_Meta", "PU_Meta", "Valor_Plan", "Valor_Ganado"], errors="ignore")
     # Quien tiene una obra asignada trabaja solo en ella; «Portafolio» abre todas.
     obra_usuario = next((p for p in lista_todos_proyectos if p.strip().lower() == proyecto_asignado.strip().lower()), None)
@@ -1483,24 +1492,32 @@ try:
         s = donde.selectbox(titulo, list(subs), index=list(subs).index(valor) if valor in subs else None, placeholder="Elige o escribe para buscar", format_func=lambda k: f"{k} · {subs[k]['Nombre']}", key=f"{key}_{proy}_{valor}")
         return {"Subfase": s or "", "Fase": subs[s]["Fase"] if s else ""}
 
-    def catalogo_con_extras(t, proy):
-        """Materiales que se pueden elegir y los que se acaban de agregar a mano en esta sesión."""
-        extras = st.session_state.setdefault("kx_extras", {}).setdefault(proy, {})
-        return D.catalogo_almacen(t, proy, extras, st.session_state.get(f"kx_sc_{proy}", False)), extras
+    def catalogo_obra(t, proy): return D.catalogo_almacen(t, proy, con_sc=st.session_state.get(f"kx_sc_{proy}", False))
 
-    def formulario_material(cat, extras, proy):
-        with st.expander("¿El material no está en la lista?"):
-            st.checkbox("Mostrar también los materiales que, según el presupuesto, pone el subcontratista", key=f"kx_sc_{proy}")
-            x1, x2, x3, x4 = st.columns([1, 2.4, 1, 1], vertical_alignment="bottom")
-            n_cod, n_mat, n_und = x1.text_input("Código (opcional)", key=f"nx_c_{proy}_{len(extras)}"), x2.text_input("Descripción", key=f"nx_m_{proy}_{len(extras)}"), x3.selectbox("Unidad", UNIDADES, key=f"nx_u_{proy}_{len(extras)}")
-            if x4.button("Agregar", key="btn_nx", use_container_width=True):
-                igual = next((c for c, v in cat.items() if D.norm(v["Material"]) == D.norm(n_mat)), None)
-                cod_n = n_cod.strip().upper() or f"MX-{max([int(c[3:]) for c in cat if re.fullmatch(r'MX-[0-9]+', c)], default=0) + 1:03d}"
-                if not n_mat.strip(): st.warning("Escribe la descripción.")
-                elif D.es_concreto(n_mat): st.warning("El concreto premezclado se registra en Control de concreto.")
-                elif igual: st.warning(f"Ya está en la lista con el código {igual}.")
-                elif cod_n in cat: st.warning(f"El código {cod_n} ya existe: {cat[cod_n]['Material']}.")
-                else: extras[cod_n] = {"Material": " ".join(n_mat.split()), "Unidad": n_und}; st.rerun()
+    def lista_fresca(t, *hojas):
+        # Antes de dar un código nuevo se relee la lista: otra persona pudo agregar materiales mientras tanto.
+        pide = ("Insumos_Proyecto",) + hojas
+        return {**t, **leer_tablas(libro, pide, pide)}
+
+    def casilla_sc(proy): st.checkbox("Mostrar también en la lista los materiales que, según el presupuesto, pone el subcontratista", key=f"kx_sc_{proy}")
+
+    def formulario_material(t, cat, proy, casilla=True):
+        """Agrega un material a la lista de la obra: queda guardado y lo ven todos, en ingresos, pedidos, salidas y conteos."""
+        with st.expander("➕ ¿El material no está en la lista? Agrégalo aquí"):
+            if casilla: casilla_sc(proy)
+            n_nx = st.session_state.get("n_nx", 0)
+            x1, x2, x3, x4 = st.columns([2.4, 1, 1, 1.2], vertical_alignment="bottom")
+            n_mat, n_und, n_cod = x1.text_input("Descripción, con su medida", placeholder="Ej. Disco de corte para metal de 4 1/2\"", key=f"nx_m_{proy}_{n_nx}"), x2.selectbox("Unidad", UNIDADES, index=None, placeholder="Elige", key=f"nx_u_{proy}_{n_nx}"), x3.text_input("Código (opcional)", key=f"nx_c_{proy}_{n_nx}")
+            if n_mat.strip() and (par_m := D.material_parecido(n_mat, cat)): st.warning(f"Se parece a «{cat[par_m]['Material']}» ({par_m}). Si es el mismo, elígelo de la lista.")
+            if x4.button("Agregar a la lista", key="btn_nx", use_container_width=True):
+                cods_n, altas_n, err_n, _ = D.alta_materiales(lista_fresca(t), proy, [{"Material": n_mat, "Unidad": n_und, "Codigo": n_cod}], usuario_reg)
+                if err_n: st.warning(err_n[0])
+                elif not altas_n: st.warning(f"Ya está en la lista con el código {cods_n[0]}." + ("" if cods_n[0] in cat else " Según el presupuesto lo pone el subcontratista: marca la casilla para verlo."))
+                else:
+                    agregar_registros(libro, "Insumos_Proyecto", altas_n)
+                    st.session_state.setdefault("recien", set()).add(cods_n[0])  # para que salga en el conteo aunque todavía no tenga stock
+                    st.session_state.update(n_nx=n_nx + 1, aviso_carga=f"✅ «{altas_n[0]['Material']}» ya está en la lista de {proy} con el código {cods_n[0]}.")
+                    st.rerun()
 
     def rejilla_lista(key, filas, listas, numeros, textos, orden, minimo=5):
         """Tabla para llenar con listas en cada fila. listas = {columna: {código: etiqueta}}; numeros, como en rejilla(); textos = {columna: (título, ancho)}.
@@ -1846,7 +1863,9 @@ try:
                     st.caption(f"Filas válidas: **{len(df_proc)}** | Ppto Base: **S/ {df_proc['Ppto_Base'].sum():,.2f}** | Meta: **S/ {df_proc['Meta_Total'].sum():,.2f}**")
                     if st.button("💾 Guardar Insumos en Google Sheets", key="btn_save_insumos"):
                         ws_ins, encabezados_ins = asegurar_columnas_hoja(libro, "Insumos_Proyecto", HOJAS_REQUERIDAS["Insumos_Proyecto"])
-                        filas_ins = [fila_a_texto(r, encabezados_ins) for r in df_proc.to_dict(orient="records")]
+                        lista_ins = df_proc.to_dict(orient="records")
+                        if modo_ins == "Reemplazar insumos del proyecto seleccionado": lista_ins = D.conservar_agregados(leer_tablas(libro, ("Insumos_Proyecto",), ("Insumos_Proyecto",)), proy_ins_sel, lista_ins)
+                        filas_ins = [fila_a_texto(r, encabezados_ins) for r in lista_ins]
                         if modo_ins == "Reemplazar insumos del proyecto seleccionado": reemplazar_filas_proyecto(ws_ins, encabezados_ins, [proy_ins_sel], filas_ins)
                         else: escribir(ws_ins, "append_rows", filas_ins)
                         agregar_registro(libro, "ETL_Logs", {"Fecha_Hora": D.ahora().strftime("%Y-%m-%d %H:%M:%S"), "Usuario": email_actual or nombre_actual, "Hoja": "Insumos_Proyecto", "Modo": modo_ins, "Filas": len(df_proc), "Estado": "OK"})
@@ -2851,6 +2870,32 @@ try:
                     guardar_parametros(libro, proy_op, nv, usuario_reg)
                     terminar("✅ Costos por HH y jornada guardados.")
 
+    # ---------------- PANEL DE ALMACÉN: el de quien no ve la meta ----------------
+    elif pagina == "log_panel" and not ve_montos:
+        st.markdown("### 📊 Panel de almacén")
+        proy_op = resolver_proyecto()
+        t_pa = sin_precio_meta(leer_tablas(libro, tuple(D.HOJAS_TABLERO + ["Pedidos_Material"])))
+        df_ex, df_pe, df_vm, df_cs_p = D.existencias(t_pa, proy_op), D.pedidos(t_pa, proy_op), D.stock_mensual(t_pa, proy_op), D.del_proyecto(t_pa["CS_Compras"], proy_op)
+        ult = df_vm.iloc[-1] if not df_vm.empty else {"Ingresos": 0.0, "Consumido": 0.0}
+        por_pedir = df_ex[df_ex["Situacion"].isin(D.SIT_PEDIR)] if not df_ex.empty else df_ex
+        n_at = int(df_pe["Estado"].isin(["Por atender", "Atendido en parte"]).sum()) if not df_pe.empty else 0
+        tarj = [("Valor del almacén", f"S/ {df_ex['Valorizado'].sum() if not df_ex.empty else 0:,.2f}", cuantos(int((df_ex["Stock"] > 0).sum()) if not df_ex.empty else 0, "material", "es") + " con stock"), ("Ingresó este mes", f"S/ {ult['Ingresos']:,.2f}", "Sin IGV"), ("Salió este mes", f"S/ {ult['Consumido']:,.2f}", "Ya está en el costo de la obra"), ("Por atender", cuantos(n_at, "línea") + " de pedido", cuantos(len(por_pedir), "material", "es") + " por pedir")]
+        st.markdown('<div class="alm-kpi-grid">' + "".join(f'<div class="alm-kpi"><div class="alm-kpi-label">{a}</div><div class="alm-kpi-val">{v}</div><div class="alm-kpi-sub">{s}</div></div>' for a, v, s in tarj) + "</div>", unsafe_allow_html=True)
+        cg1, cg2 = st.columns(2)
+        with cg1: render_barras_svg("📦 Los 10 materiales de mayor valor en almacén (S/)", [(html.escape(str(r["Material"])), float(r["Valorizado"])) for r in df_ex.sort_values("Valorizado", ascending=False).head(10).to_dict(orient="records") if r["Valorizado"] > 0] if not df_ex.empty else [], color=COLORES["azul"])
+        with cg2: render_barras_svg("📌 Requerimientos por estado", list(df_cs_p["Estado"].astype(str).value_counts().to_dict().items()) if not df_cs_p.empty else [], color=COLORES["ambar"], dec=0)
+        if not df_vm.empty: st.markdown("#### Valor del almacén al cierre de cada mes"); grafico_stock_mes(df_vm)
+        st.markdown(f"#### Hay que pedir ({len(por_pedir)})")
+        if len(por_pedir): mostrar_alm(por_pedir.assign(Situacion=[f"{ICONO_STOCK[x]} {x}" for x in por_pedir["Situacion"]])[["Situacion", "Material", "Stock", "Unidad", "Dias", "Uso_Semanal", "Codigo"]], NOMBRES_ALM)
+        else: st.success("Ningún material por pedir.")
+        df_plan = D.del_proyecto(t_pa["Plan_Compras"], proy_op)
+        if not df_plan.empty:
+            df_plan["_f"] = df_plan["Fecha_Limite"].map(D.a_fecha)
+            prox = df_plan[df_plan["_f"].notna() & ~df_plan["Codigo"].isin(set(D.columna(D.solo_aprobados(df_cs_p), "Compra_Plan").astype(str)) if not df_cs_p.empty else set())].sort_values("_f")
+            prox = prox[prox["_f"] <= D.hoy() + timedelta(days=30)]
+            st.markdown(f"#### 🛒 Compras del plan con fecha límite hasta el {D.hoy() + timedelta(days=30):%d/%m/%Y} ({len(prox)})")
+            if len(prox): st.dataframe(tabla_visible(prox, ["Codigo", "Compra", "Primera_Necesidad", "Fecha_Limite", "Se_Registra_En"]), use_container_width=True, hide_index=True)
+
     # ---------------- LOGÍSTICA: PANEL ----------------
     elif pagina == "log_panel":
         st.markdown("### 📊 Panel Logística — Stocks, Costo Real y Resultado por Fase")
@@ -2906,10 +2951,10 @@ try:
             recursos = ["MAT", "SC", "EQ", "MO"]
             c_rec = c5.selectbox("Recurso", recursos, index=recursos.index(pl["Recurso"]) if pl.get("Recurso") in recursos else 0, format_func=lambda r: dict(D.RECURSOS)[r])
             c_dest = c6.selectbox("Destino", ["Almacén", "Directo a obra", "Control de concreto"], index=0 if lc else (2 if D.es_concreto(pl.get("Compra")) else (0 if a_almacen or not pl else 1)))
-            c7, c8, c9, c10 = st.columns(4)
+            c7, c8, *c9, c10 = st.columns(4 if ve_montos else 3)
             und_c = UNIDADES + ([lc["Unidad"]] if lc.get("Unidad") and lc["Unidad"] not in UNIDADES else [])
             c_cant, c_unid = c7.number_input("Cantidad", min_value=0.0, value=float(lc.get("Falta_Comprar") or 1.0), step=1.0), c8.selectbox("Unidad", und_c, index=und_c.index(lc.get("Unidad") or "und"))
-            c_mp, c_mr = c9.number_input("Monto presupuestado sin IGV (S/)", min_value=0.0, value=0.0, step=100.0), c10.number_input("Monto real sin IGV (S/)", min_value=0.0, value=0.0, step=100.0)
+            c_mp, c_mr = c9[0].number_input("Monto presupuestado sin IGV (S/)", min_value=0.0, value=0.0, step=100.0) if c9 else "", c10.number_input("Monto real sin IGV (S/)", min_value=0.0, value=0.0, step=100.0)
             c11, c12 = st.columns(2)
             c_prov, c_coment = c11.text_input("Proveedor"), c12.text_input("Comentario")
             st.caption("Lo comprado para almacén pasa a costo cuando sale en el kardex; lo directo a obra, cuando la compra está Comprada o Recibida y aprobada por la PMO; el concreto premezclado, con cada vaciado.")
@@ -2923,7 +2968,7 @@ try:
         df_cs = D.del_proyecto(t_cs["CS_Compras"], proy_op)
         if df_cs.empty: st.info("Sin compras registradas en esta obra.")
         else:
-            st.dataframe(tabla_visible(D.con_subfase(df_cs.tail(30), t_cs, proy_op), ["Fecha", "Fase", "Subfase", "Codigo_Req", "Descripcion", "Recurso", "Destino", "Cantidad", "Unidad", "Estado", "Monto_Presupuestado", "Monto_Real", "Proveedor", "Estado_Validacion"]), use_container_width=True, hide_index=True)
+            st.dataframe(tabla_visible(D.con_subfase(df_cs.tail(30), t_cs, proy_op), ["Fecha", "Fase", "Subfase", "Codigo_Req", "Descripcion", "Recurso", "Destino", "Cantidad", "Unidad", "Estado"] + (["Monto_Presupuestado"] if ve_montos else []) + ["Monto_Real", "Proveedor", "Estado_Validacion"]), use_container_width=True, hide_index=True)
             abiertas = {str(r["Codigo_Req"]) + f" · {r.get('Descripcion', '')} ({r.get('Estado', '')})": {**r, "_Fila": n} for n, r in df_cs.to_dict(orient="index").items() if str(r.get("Estado", "")).strip() in ("Pendiente", "Cotizado", "Aprobado") and D.norm(r.get("Estado_Validacion")) not in ("rechazado", "anulado")}
             if abiertas:
                 with st.expander("Actualizar el estado de un requerimiento"):
@@ -2941,20 +2986,20 @@ try:
     elif pagina == "log_stock":
         st.markdown("### 📦 Inventario y Stock")
         proy_op = resolver_proyecto()
-        t_st = leer_tablas(libro, tuple(D.HOJAS_TABLERO))
+        t_st = sin_precio_meta(leer_tablas(libro, tuple(D.HOJAS_TABLERO)))
         df_ex = D.existencias(t_st, proy_op)
-        tabs_s = st.tabs(["📦 Stock", "📈 Ingresos y salidas", "🎯 Contra el presupuesto", "🤝 Entregado a SC"] + (["💰 Valor por mes"] if ve_montos else []))
+        tabs_s = st.tabs(["📦 Stock", "📈 Ingresos y salidas", "🎯 Contra el presupuesto", "🤝 Entregado a SC"] + (["💰 Valor por mes"] if ve_costos else []))
         with tabs_s[0]:
             if df_ex.empty: st.info("Aún no hay stock. Se forma con los ingresos o con el primer conteo físico, en Ingresos y salidas.")
             else:
                 m1, m2, m3, m4 = st.columns(4)
                 m1.metric("Materiales con stock", int((df_ex["Stock"] > 0).sum())); m2.metric("Hay que pedir", int(df_ex["Situacion"].isin(D.SIT_PEDIR).sum())); m3.metric("Con movimientos por validar", int((df_ex["Por_Validar"] != 0).sum()))
-                if ve_montos: m4.metric("Valor del almacén", f"S/ {df_ex['Valorizado'].sum():,.0f}")
+                if ve_costos: m4.metric("Valor del almacén", f"S/ {df_ex['Valorizado'].sum():,.0f}")
                 ver_s = st.radio("Mostrar", ["Todos", "Los que hay que pedir", "Con stock"], horizontal=True, key="st_ver", label_visibility="collapsed")
                 v_s = df_ex if ver_s == "Todos" else df_ex[df_ex["Situacion"].isin(D.SIT_PEDIR) if ver_s != "Con stock" else df_ex["Stock"] > 0]
                 v_s = v_s.assign(Situacion=[f"{ICONO_STOCK[x]} {x}" for x in v_s["Situacion"]])
                 if v_s.empty: st.success("Ningún material por pedir.")
-                else: mostrar_alm(v_s[["Situacion", "Material", "Stock", "Unidad", "Dias", "Uso_Semanal", "Por_Validar", "Codigo"] + (["Costo_Promedio", "Valorizado"] if ve_montos else [])], NOMBRES_ALM)
+                else: mostrar_alm(v_s[["Situacion", "Material", "Stock", "Unidad", "Dias", "Uso_Semanal", "Por_Validar", "Codigo"] + (["Costo_Promedio", "Valorizado"] if ve_costos else [])], NOMBRES_ALM)
                 st.caption(f"Incluye lo que todavía espera validación, porque ya está en el almacén o en obra. El uso por semana sale de las últimas {D.SEMANAS_USO} semanas. 🔴 alcanza para {D.DIAS_URGENTE} días o menos; 🟠 para {D.DIAS_PEDIR} días o menos.")
         with tabs_s[1]:
             et_g = {} if df_ex.empty else {r["Codigo"]: f"{r['Codigo']} · {r['Material']} ({r['Unidad']})" for r in df_ex.to_dict(orient="records")}
@@ -2984,12 +3029,12 @@ try:
             else:
                 sc_e = c2.selectbox("Subcontratista", ["Todos"] + list(dict.fromkeys(df_e["SC"])), key=f"st_sc_{proy_op}")
                 v_e = df_e if sc_e == "Todos" else df_e[df_e["SC"] == sc_e]
-                if ve_montos: st.metric("Falta descontar en su valorización", f"S/ {D.descuento_pendiente(t_st, proy_op, f_sc, set(v_e['SC'])):,.2f}")
-                cols_e = ["SC", "Material", "Unidad", "Entregado", "A_Descontar"] + (["Monto_Descontar"] if ve_montos else []) + ["Por_Validar", "Lo_Pone"]
+                if ve_costos: st.metric("Falta descontar en su valorización", f"S/ {D.descuento_pendiente(t_st, proy_op, f_sc, set(v_e['SC'])):,.2f}")
+                cols_e = ["SC", "Material", "Unidad", "Entregado", "A_Descontar"] + (["Monto_Descontar"] if ve_costos else []) + ["Por_Validar", "Lo_Pone"]
                 mostrar_alm(v_e[cols_e], NOMBRES_ALM)
                 st.caption("Entregado es lo aprobado, menos lo que devolvió. Solo lo marcado «se descuenta» tiene monto: no entra como costo de materiales en el RO, porque se recupera al valorizar al SC.")
                 st.download_button("⬇️ Descargar (CSV)", data=v_e[cols_e].rename(columns=NOMBRES_ALM).to_csv(index=False).encode("utf-8-sig"), file_name=f"entregado_sc_{proy_op.replace(' ', '_')}_{f_sc}.csv", mime="text/csv", key="dl_esc")
-        if ve_montos:
+        if ve_costos:
             with tabs_s[4]:
                 df_vm = D.stock_mensual(t_st, proy_op)
                 if df_vm.empty: st.info("Todavía no hay ingresos aprobados para valorizar.")
@@ -3014,13 +3059,13 @@ try:
         tabs_p = st.tabs((["📝 Pedir"] if puede_pedir else []) + ["📋 Seguimiento"])
         if puede_pedir:
             with tabs_p[0]:
-                cat, extras = catalogo_con_extras(t_pe, proy_op)
+                cat = catalogo_obra(t_pe, proy_op)
                 p1, p2, p3 = st.columns([1, 1, 2.6])
                 p_fecha, p_para, p_com = D.hoy(), p1.date_input("¿Para cuándo se necesita?", value=D.hoy() + timedelta(days=1), min_value=D.hoy(), key=f"pe_f_{n_reg}"), p3.text_input("Comentario (opcional)", key=f"pe_c_{n_reg}")
                 p2.text_input("Pedido", value=D.siguiente_pedido(t_pe, proy_op), disabled=True, key=f"pe_n_{proy_op}_{n_reg}")
                 hay_p = D.stock_disponible(t_pe, proy_op)
                 filas_p = rejilla_materiales(t_pe, proy_op, f"pe_{proy_op}_{n_reg}", {c: f"{c} · {v['Material']} ({v['Unidad']})" + (f", hay {D.cant(hay_p[c])}" if hay_p.get(c, 0) > 0 else "") for c, v in cat.items()})
-                formulario_material(cat, extras, proy_op)
+                formulario_material(t_pe, cat, proy_op)
                 regs_p, err_p, avi_p = D.armar_pedido(t_pe, proy_op, {"Fecha": p_fecha, "Para_Cuando": p_para, "Comentario": p_com}, filas_p, cat, D.partidas_obra(t_pe, proy_op))
                 for a in avi_p: st.warning(a)
                 if st.button("Enviar pedido", type="primary", key="btn_pedido"):
@@ -3051,13 +3096,13 @@ try:
         t_kx = leer_tablas(libro, tuple(D.HOJAS_TABLERO + ["Personal_Obra", "Pedidos_Material"]))
         df_ins, df_mov = D.del_proyecto(t_kx["Insumos_Proyecto"], proy_op), D.del_proyecto(t_kx["CS_Movimientos"], proy_op)
         hay, partidas_k = D.stock_disponible(t_kx, proy_op), D.partidas_obra(t_kx, proy_op)
-        cat, extras = catalogo_con_extras(t_kx, proy_op)
+        cat = catalogo_obra(t_kx, proy_op)
         nombre_m = lambda c_: f"{c_} · {cat[c_]['Material']} ({cat[c_]['Unidad']})"
         sin_costo = []  # ingresos antiguos, de antes de que el costo fuera obligatorio
-        if es_pmo or es_logistica or rol_norm in ("oficina_tecnica", "administracion"):
+        if es_pmo or es_logistica or rol_norm in ("oficina_tecnica", "administracion", "almacen"):
             ent = D.solo_aprobados(D.del_proyecto(D.con_pendientes(t_kx)["CS_Movimientos"], proy_op))
             if not ent.empty: sin_costo = sorted({str(c_).strip().upper() for c_ in D.columna(ent, "Codigo")[D.columna(ent, "Tipo_Movimiento").map(D.norm).str.contains("entrada") & (D.cnum(ent, "Costo_Unitario") <= 0)]})
-        tabs_k = st.tabs(["📥 Ingreso", "📤 Salida a obra", "↩️ Devolución", "🔢 Conteo físico", "📒 Movimientos"] + (["💲 Precios que faltan"] if sin_costo else []))
+        tabs_k = st.tabs(["📥 Ingreso", "📤 Salida a obra", "↩️ Devolución", "🔢 Conteo físico", "📒 Movimientos", "📄 Cargar log de Excel"] + (["💲 Precios que faltan"] if sin_costo else []))
 
         with tabs_k[0]:
             i1, i2, i3, i4 = st.columns([1, 1.2, 1.6, 1.8])
@@ -3067,22 +3112,32 @@ try:
             ocs = {str(r["Codigo_Req"]): r for r in df_oc.to_dict(orient="records") if D.norm(r.get("Estado")) in ("aprobado", "comprado", "recibido") and D.norm(r.get("Destino")).startswith("almacen")} if not df_oc.empty else {}
             g_oc = i4.selectbox("Compra que se recibe (opcional)", [""] + list(ocs), format_func=lambda c_: f"{c_} · {ocs[c_].get('Descripcion', '')}, {D.cant(ocs[c_].get('Cantidad'))} {ocs[c_].get('Unidad', '')}" if c_ else "Sin compra asociada", key=f"in_o_{proy_op}_{n_reg}")
             con_igv = st.radio("Los costos que vas a escribir están", ["Sin IGV", "Con IGV"], horizontal=True, key=f"in_igv_{n_reg}", help="Si la factura trae el precio con IGV, marca «Con IGV» y la app lo descuenta.") == "Con IGV"
-            filas_in = rejilla_lista(f"in_{proy_op}_{n_reg}", [], {"Codigo": {c_: nombre_m(c_) for c_ in cat}, "Conformidad": {x: x for x in D.ESTADOS_RECIBO}}, {"Cant_Guia": ("Según guía", "Si lo dejas vacío, se toma lo recibido.", False, 105), "Recibido": ("Recibido", "Solo lo que quedó bueno y entra al almacén.", False, 105), "Costo": ("Costo unitario (S/) *", "Obligatorio. Con este costo sale el material al RO.", True, 150)},
-                                      {"Codigo": ("Material", 320), "Conformidad": ("Estado", 115), "Observacion": ("Observación", 210)}, ["Codigo", "Cant_Guia", "Recibido", "Costo", "Conformidad", "Observacion"])
-            regs_in, err_in = D.armar_ingreso(proy_op, {"Fecha": g_fecha, "Documento": g_doc, "Proveedor": g_prov, "Compra": g_oc, "Responsable": str(nombre_actual)}, filas_in, cat, D.num(D.parametros(t_kx, proy_op)["IGV_PCT"]) if con_igv else 0.0)
+            filas_in = rejilla_lista(f"in_{proy_op}_{n_reg}", [], {"Codigo": {c_: nombre_m(c_) for c_ in cat}, "Und_Nuevo": {u_: u_ for u_ in UNIDADES}, "Conformidad": {x: x for x in D.ESTADOS_RECIBO}}, {"Cant_Guia": ("Según guía", "Si lo dejas vacío, se toma lo recibido.", False, 95), "Recibido": ("Recibido", "Solo lo que quedó bueno y entra al almacén.", False, 95), "Costo": ("Costo unitario (S/) *", "Obligatorio. Con este costo sale el material al RO.", True, 145)},
+                                      {"Codigo": ("Material de la lista", 290), "Nuevo": ("O escribe uno nuevo", 230), "Und_Nuevo": ("Su unidad", 95), "Conformidad": ("Estado", 110), "Observacion": ("Observación", 190)}, ["Codigo", "Nuevo", "Und_Nuevo", "Recibido", "Costo", "Cant_Guia", "Conformidad", "Observacion"])
+            def armar_in(t_):
+                f_, c_, altas_, e1_, avi_ = D.con_materiales_nuevos(t_, proy_op, filas_in, cat, usuario_reg)
+                regs_, e2_ = D.armar_ingreso(proy_op, {"Fecha": g_fecha, "Documento": g_doc, "Proveedor": g_prov, "Compra": g_oc, "Responsable": str(nombre_actual)}, f_, c_, D.num(D.parametros(t_kx, proy_op)["IGV_PCT"]) if con_igv else 0.0)
+                return regs_, altas_, e1_ + [x for x in e2_ if not e1_ or "elige el material" not in x], avi_
+            regs_in, altas_in, err_in, avi_in = armar_in(t_kx)
             tot_in = sum(D.num(f_.get("Recibido")) * D.num(f_.get("Costo")) for f_ in filas_in) / ((1 + D.num(D.parametros(t_kx, proy_op)["IGV_PCT"]) / 100) if con_igv else 1)
             st.caption(f"**Total del ingreso: S/ {tot_in:,.2f} sin IGV.** Una fila por material. El costo unitario es obligatorio. Si no pones el estado, la app compara lo recibido con la guía.")
-            formulario_material(cat, extras, proy_op)
+            st.caption("¿No está en la lista? Escríbelo en «O escribe uno nuevo», con su medida y su unidad. Al registrar el ingreso queda en la lista de la obra, para todos.")
+            casilla_sc(proy_op)
+            for a in avi_in: st.warning(a)
             antes_in = D.ingreso_repetido(t_kx, proy_op, g_doc, g_prov)
             sigue_in = st.checkbox(f"La {g_doc.strip()} de {g_prov} ya se registró el {antes_in:%d/%m/%Y}. Es la misma y faltaba agregar estos materiales.", key=f"in_rep_{n_reg}") if antes_in else True
             if st.button("Registrar ingreso", type="primary", key="btn_ingreso"):
                 if err_in: st.error("  \n".join(err_in))
                 elif not sigue_in: st.warning("Ese documento ya está registrado. Marca la casilla si solo faltaba agregar materiales.")
                 else:
-                    regs_in = registros_almacen(t_kx, regs_in, usuario_reg, es_pmo); agregar_registros(libro, "CS_Movimientos", regs_in)
-                    caro_in = [r["Material"] for r in regs_in if r["Estado_Validacion"] == "Pendiente"]
-                    dif_in = [f"{r['Material']} ({r['Conformidad'].lower()})" for r in regs_in if r["Conformidad"] != "Conforme"]
-                    terminar(f"✅ Ingreso {g_doc.strip()} registrado: {cuantos(len(regs_in), 'material', 'es')}, S/ {sum(r['Costo_Total'] for r in regs_in):,.2f} sin IGV. Ya está en el stock." + (f" ⚠️ Revisa el costo de {', '.join(caro_in)}: se sale de lo usual. Pasa al RO cuando la PMO lo confirme." if caro_in else "") + (f" ⚠️ Con diferencia: {', '.join(dif_in)}." if dif_in else ""))
+                    if altas_in: regs_in, altas_in, err_in, _ = armar_in(lista_fresca(t_kx))
+                    if err_in: st.error("  \n".join(err_in))
+                    else:
+                        if altas_in: agregar_registros(libro, "Insumos_Proyecto", altas_in)
+                        regs_in = registros_almacen(t_kx, regs_in, usuario_reg, es_pmo); agregar_registros(libro, "CS_Movimientos", regs_in)
+                        caro_in = [r["Material"] for r in regs_in if r["Estado_Validacion"] == "Pendiente"]
+                        dif_in = [f"{r['Material']} ({r['Conformidad'].lower()})" for r in regs_in if r["Conformidad"] != "Conforme"]
+                        terminar(f"✅ Ingreso {g_doc.strip()} registrado: {cuantos(len(regs_in), 'material', 'es')}, S/ {sum(r['Costo_Total'] for r in regs_in):,.2f} sin IGV. Ya está en el stock." + (" Se agregó a la lista: " + ", ".join(f"{a['Material']} ({a['Codigo']})" for a in altas_in) + "." if altas_in else "") + (f" ⚠️ Revisa el costo de {', '.join(caro_in)}: se sale de lo usual. Pasa al RO cuando la PMO lo confirme." if caro_in else "") + (f" ⚠️ Con diferencia: {', '.join(dif_in)}." if dif_in else ""))
 
         with tabs_k[1]:
             con_stock = [c_ for c_ in cat if hay.get(c_, 0) > 0]
@@ -3148,7 +3203,8 @@ try:
             f_ct = q1.date_input("Fecha del conteo", value=D.hoy(), max_value=D.hoy(), key=f"ct_f_{proy_op}")
             st_ct = D.stock_al(t_kx, proy_op, f_ct); en_app = {} if st_ct.empty else {c_: s for c_, s in zip(st_ct["Codigo"], st_ct["Stock"]) if c_ in cat}
             todos_ct = q2.checkbox("Mostrar todos los materiales de la obra (para el primer inventario)", value=not en_app, key=f"ct_t_{proy_op}_{bool(en_app)}")
-            cods_ct = list(cat) if todos_ct else sorted(en_app, key=lambda c_: cat[c_]["Material"])
+            cods_ct = list(cat) if todos_ct else sorted(set(en_app) | (st.session_state.get("recien", set()) & set(cat)), key=lambda c_: cat[c_]["Material"])
+            formulario_material(t_kx, cat, proy_op, casilla=False)
             if not cods_ct: st.info("No hay materiales por contar.")
             else:
                 base_c = pd.DataFrame([{"Codigo": c_, "Material": cat[c_]["Material"], "Unidad": cat[c_]["Unidad"], "App": D.cant(en_app.get(c_, 0.0)), "Contado": None, "Motivo": None} for c_ in cods_ct])
@@ -3197,8 +3253,76 @@ try:
                                 except ValueError as e: st.error(str(e))
                                 else: terminar("✅ Movimiento anulado. Si corresponde, regístralo de nuevo.")
 
+        with tabs_k[5]:
+            st.markdown("Sube el Excel donde la obra viene llevando su log de materiales. La app reconoce las columnas por su título, **salta lo que ya está cargado** y muestra todo antes de guardar. Puedes volver a subirlo cada vez que el log avance.")
+            arch_l, hojas_l, quedan_l, van_l = st.file_uploader("Log de almacén (.xlsx)", type=["xlsx"], key=f"lg_up_{proy_op}_{st.session_state.get('n_lg', 0)}"), {}, [], []
+            if arch_l is not None:
+                try: hojas_l, quedan_l = leer_log(arch_l.getvalue())
+                except Exception as e: st.error(f"No se pudo leer el archivo: {e}")
+                else:
+                    if not hojas_l and not quedan_l: st.warning("No se encontró ninguna hoja con fecha, descripción, cantidad y precio.")
+            t_l = D.TablasObra(t_kx) if arch_l is not None else None
+            if hojas_l:
+                sel_l = st.multiselect("Hojas con ingresos de almacén", list(hojas_l), default=[h for h in hojas_l if D.es_hoja_ingresos(h)], key=f"lg_h_{proy_op}_{arch_l.name}", help="Deja fuera servicios, alquileres y concreto premezclado: no son ingresos de almacén.")
+                base_l = [f for h in sel_l for f in hojas_l[h]]
+                cruce_l, nuevos_l = D.cruzar_log(t_l, proy_op, base_l)
+                if nuevos_l:
+                    st.markdown(f"##### Materiales que no están en la lista ({len(nuevos_l)})")
+                    st.caption("Se agregarán con este nombre. Corrígelo si hace falta: si ya existe, escribe su nombre o su código; si dos filas son el mismo material, ponles el mismo nombre; y si no es de almacén, escribe «No va».")
+                    df_nl = pd.DataFrame(nuevos_l)[["Clave", "En_Log", "Material", "Unidad", "Veces", "Total", "Parecido"]]
+                    ed_l = st.data_editor(df_nl, key=f"lg_ed_{proy_op}_{arch_l.name}_{len(nuevos_l)}_{n_reg}", use_container_width=True, hide_index=True, disabled=["En_Log", "Veces", "Total", "Parecido"], column_config={"Clave": None, "En_Log": st.column_config.TextColumn("Como está en el log", width="medium"), "Material": st.column_config.TextColumn("Nombre en la app", width="medium", required=True), "Unidad": st.column_config.SelectboxColumn("Unidad", options=list(dict.fromkeys(UNIDADES + list(df_nl["Unidad"]))), required=True, width="small"), "Total": st.column_config.NumberColumn("Total (S/)", format="%.2f"), "Parecido": "Se parece a"})
+                    cruce_l, _ = D.cruzar_log(t_l, proy_op, base_l, {r["Clave"]: (r["Material"], r["Unidad"]) for r in ed_l.to_dict(orient="records")})
+                van_l = [f for f in cruce_l if f["Situacion"] == "Por cargar"]
+                df_l = pd.DataFrame(cruce_l)
+                if len(df_l):
+                    st.markdown("##### Cuadre con el log (S/ sin IGV)")
+                    cua_l = df_l.pivot_table(index="Hoja", columns="Situacion", values="Total", aggfunc="sum", fill_value=0.0, sort=False).reindex(columns=[x for x in ("Por cargar", "Ya cargado", "Por corregir", "Aparte") if x in set(df_l["Situacion"])])
+                    cua_l.insert(0, "Total del log", cua_l.sum(axis=1)); cua_l.insert(0, "Filas", df_l.groupby("Hoja", sort=False).size())
+                    if len(cua_l) > 1: cua_l.loc["Todo"] = cua_l.sum()
+                    st.dataframe(cua_l.reset_index().style.format({c_: "{:,.0f}" if c_ == "Filas" else "{:,.2f}" for c_ in cua_l.columns}), use_container_width=True, hide_index=True)
+                    nom_l = {"Documento": "Factura o guía", "Nombre": "Material en la app", "Material": "En el log", "Costo": "Costo unitario (S/)", "Total": "Total (S/)", "Nota": "Qué revisar"}
+                    mal_l, duda_l = df_l[df_l["Situacion"] == "Por corregir"], df_l[(df_l["Situacion"] == "Por cargar") & (df_l["Nota"] != "")]
+                    if len(mal_l):
+                        st.error(f"{cuantos(len(mal_l), 'fila')} no se {'puede' if len(mal_l) == 1 else 'pueden'} cargar hasta corregir{'la' if len(mal_l) == 1 else 'las'} en el Excel. Lo demás sí.")
+                        mostrar_alm(mal_l[["Hoja", "Fila", "Documento", "Material", "Nota"]], nom_l)
+                    if len(duda_l):
+                        with st.expander(f"Se cargan, pero conviene confirmarlas ({len(duda_l)})"): mostrar_alm(duda_l[["Hoja", "Fila", "Documento", "Material", "Cantidad", "Total", "Nota"]], nom_l)
+                    with st.expander(f"Ver las {len(df_l)} filas"): mostrar_alm(df_l.assign(Fecha=[f"{x:%d/%m/%Y}" if x else "" for x in df_l["Fecha"]])[["Hoja", "Fila", "Situacion", "Fecha", "Documento", "Proveedor", "Codigo", "Nombre", "Cantidad", "Unidad", "Costo", "Total", "Material", "Nota"]], {**nom_l, "Situacion": "Situación", "Codigo": "Código"})
+                if len(df_l) and not van_l and not len(mal_l): st.success("No hay ingresos por cargar: la app ya tiene todo lo del log.")
+                if van_l and st.button(f"Cargar {cuantos(len(van_l), 'ingreso')} por S/ {sum(f['Total'] for f in van_l):,.2f}", type="primary", key="btn_log"):
+                    t_f = D.TablasObra(lista_fresca(t_kx, "CS_Movimientos"))
+                    corr_l = {r["Clave"]: (r["Material"], r["Unidad"]) for r in ed_l.to_dict(orient="records")} if nuevos_l else None
+                    altas_l, regs_l, err_l = D.armar_ingresos_log(t_f, proy_op, D.cruzar_log(t_f, proy_op, base_l, corr_l)[0], usuario_reg, str(nombre_actual))
+                    if err_l: st.error("  \n".join(err_l[:15]))
+                    else:
+                        with st.spinner("Guardando en Google Sheets…"):
+                            if altas_l: agregar_registros(libro, "Insumos_Proyecto", altas_l)
+                            regs_l = registros_almacen(t_f, regs_l, usuario_reg, es_pmo)
+                            if regs_l: agregar_registros(libro, "CS_Movimientos", regs_l)
+                        if not quedan_l: st.session_state.n_lg = st.session_state.get("n_lg", 0) + 1  # suelta el archivo: ya no hace falta
+                        esp_l = sum(r["Estado_Validacion"] == "Pendiente" for r in regs_l)
+                        terminar(f"✅ {cuantos(len(regs_l), 'ingreso')} del log por S/ {sum(r['Costo_Total'] for r in regs_l):,.2f} sin IGV." + (f" Se {'agregó' if len(altas_l) == 1 else 'agregaron'} a la lista {cuantos(len(altas_l), 'material', 'es')}." if altas_l else "") + (f" {cuantos(esp_l, 'ingreso')} con un costo fuera de lo usual {'espera' if esp_l == 1 else 'esperan'} a la PMO." if esp_l else ""))
+            if quedan_l:
+                st.markdown("##### Saldo de arranque")
+                if van_l: st.info(f"El Excel trae lo que queda de {cuantos(len(quedan_l), 'material', 'es')}. Carga primero los ingresos y después aparece aquí el consumo.")
+                else:
+                    f_sal = st.date_input("Fecha en que se contó lo que queda", value=D.hoy(), max_value=D.hoy(), key=f"lg_f_{proy_op}")
+                    regs_s, err_s, igual_s = D.armar_saldo(t_l, proy_op, f_sal, quedan_l, str(nombre_actual))
+                    if err_s: st.error("  \n".join(err_s[:15]))
+                    elif not regs_s: st.success(f"El stock de la app ya coincide con lo que queda ({cuantos(igual_s, 'material', 'es')}).")
+                    else:
+                        s_sal = D.stock_al(t_l, proy_op, f_sal); cp_s = dict(zip(s_sal["Codigo"], s_sal["Costo_Promedio"])); nom_s = D.nombres_subfase(t_l, proy_op)
+                        df_s = pd.DataFrame([{"Subfase": f"{r['Subfase']} {nom_s.get(r['Subfase'], '')}".strip(), "Material": r["Material"], "Usado": r["Cantidad"], "Unidad": r["Unidad"], **({"Total": r["Cantidad"] * cp_s.get(r["Codigo"], 0.0)} if ve_costos else {})} for r in regs_s])
+                        st.markdown(f"De {cuantos(len(regs_s), 'material', 'es')} ya se usó una parte. Al registrarlo, el stock queda en lo contado y ese consumo entra al RO el {f_sal:%d/%m/%Y}, en la subfase que dice el Excel.")
+                        if ve_costos: mostrar_alm(df_s.groupby("Subfase", as_index=False).agg(Materiales=("Material", "size"), Total=("Total", "sum")), {"Total": "Pasa al RO (S/)"})
+                        with st.expander("Ver material por material"): mostrar_alm(df_s, {"Total": "Costo (S/)"})
+                        if st.button("Registrar el consumo", type="primary", key="btn_saldo"):
+                            agregar_registros(libro, "CS_Movimientos", registros_almacen(t_l, regs_s, usuario_reg, es_pmo))
+                            st.session_state.n_lg = st.session_state.get("n_lg", 0) + 1
+                            terminar(f"✅ Consumo de {cuantos(len(regs_s), 'material', 'es')} registrado al {f_sal:%d/%m/%Y}. El stock quedó en lo contado: desde ahora lleva los ingresos y vales en la app.")
+
         if sin_costo:
-            with tabs_k[5]:
+            with tabs_k[6]:
                 ref_p, P_ = D.precios_ref(t_kx), proy_op.strip().upper()
                 st.markdown(f"**{cuantos(len(sin_costo), 'material', 'es')}** ingresaron sin costo antes de que fuera obligatorio. Mientras no pongas su precio, sus salidas pasan al RO con el precio meta.")
                 meta_u = {str(c_).strip().upper(): D.num(u) for c_, u in zip(df_ins["Codigo"], df_ins["Meta_Unidad"])} if not df_ins.empty else {}
@@ -4105,13 +4229,15 @@ try:
     elif pagina == "log_reportes":
         st.markdown("### 📑 Reportes y Exportación (CSV / Excel)")
         proy_op = proyecto_global if proyecto_global in lista_todos_proyectos else st.selectbox("Proyecto", lista_todos_proyectos or ["Obra General"], index=idx_obra, key="rep_proy_sel")
-        t_rep = leer_tablas(libro, tuple(D.HOJAS_TABLERO + ["CS_Recepciones", "Pedidos_Material"]))
+        t_rep = sin_precio_meta(leer_tablas(libro, tuple(D.HOJAS_TABLERO + ["CS_Recepciones", "Pedidos_Material"])))
         REPORTES = {"1. Meta y costo real por fase": lambda: calcular_ro_fases(libro, proy_op), "2. Requerimientos y Compras (CS)": lambda: D.del_proyecto(t_rep["CS_Compras"], proy_op), "3. Inventario y Stock Valorizado": lambda: D.tabla_stock(t_rep, proy_op), "4. Movimientos / Kardex": lambda: D.del_proyecto(t_rep["CS_Movimientos"], proy_op),
                     "5. Ingresos con diferencias": lambda: (lambda x: x if x.empty else x[D.columna(x, "Conformidad").astype(str).str.strip().isin(["Faltó", "Sobró", "Dañado"])])(D.del_proyecto(t_rep["CS_Movimientos"], proy_op)), "6. Insumos del presupuesto": lambda: D.del_proyecto(t_rep["Insumos_Proyecto"], proy_op), "7. Plan de compras": lambda: D.del_proyecto(t_rep["Plan_Compras"], proy_op), "8. Paquetes de subcontratos": lambda: D.del_proyecto(t_rep["Paquetes_SC"], proy_op)}
         REPORTES["9. Pedidos de material"] = lambda: D.pedidos(t_rep, proy_op).drop(columns=["_Fila"], errors="ignore")
         if not D.del_proyecto(t_rep["CS_Recepciones"], proy_op).empty: REPORTES["R. Recepciones anteriores"] = lambda: D.del_proyecto(t_rep["CS_Recepciones"], proy_op)
+        if not ve_montos: REPORTES = {k: f for k, f in REPORTES.items() if k[:2] not in ("1.", "8.")}  # son montos de la meta
         tipo_reporte = st.selectbox("Selecciona el reporte a descargar", list(REPORTES))
         df_exp = REPORTES[tipo_reporte]()
+        if not ve_montos: df_exp = df_exp.drop(columns=["Monto_Presupuestado", "Ppto_Unitario_Base", "Ppto_Base", "Meta_Unidad", "Meta_Total", "Meta"], errors="ignore")
         if df_exp.empty: st.info("No hay datos disponibles para el reporte seleccionado.")
         else:
             st.dataframe(tabla_visible(df_exp), use_container_width=True, hide_index=True)

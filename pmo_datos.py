@@ -1653,6 +1653,7 @@ def ppto_materiales(t, proyecto):
     ins, uni, out = del_proyecto(t.get("Insumos_Proyecto"), proyecto), codigos_unicos(t), {}
     if ins.empty: return out
     for f, c, q, s in zip(columna(ins, "Fase"), columna(ins, "Codigo"), cnum(ins, "Metrado"), columna(ins, "Suministra")):
+        if not q and not str(f).strip(): continue  # agregado en obra: está en la lista, pero el presupuesto no lo prevé
         out.setdefault((str(f).strip(), _cod(uni, proyecto, c)), [0.0, 0.0])[1 if norm(s) == "subcontratista" else 0] += q
     return out
 
@@ -1919,6 +1920,197 @@ def armar_pedido(t, proyecto, cab, filas, cat, partidas):
         if a and a not in avi: avi.append(a)
         regs.append({"Fecha": str(cab["Fecha"]), "Proyecto": proyecto, "Pedido": num_p, "Linea": len(regs) + 1, "Fase": fase, "Subfase": s, "Codigo_Partida": i, "Partida": partidas[i]["Partida"] if i else "", "Codigo": c, "Material": cat[c]["Material"], "Unidad": cat[c]["Unidad"], "Cantidad": q, "Para_Cuando": str(cab["Para_Cuando"] or ""), "Comentario": _dato(cab.get("Comentario"))})
     return ([] if err else regs), err, avi
+
+
+# ---------------------------------------------------------------- almacén: materiales que no estaban en la lista y log de Excel
+AGREGADO_OBRA = "Agregado en obra"  # la categoría con la que quedan en Insumos_Proyecto
+
+def _es_premezclado(m):
+    k = _rotulo(m)
+    return es_concreto(m) or bool(re.search(r"(^|_)concreto(?=_|$).*_f_?c(_|\d)", k) or re.match(r"f_?c_?\d{3}", k))
+
+def conservar_agregados(t, proyecto, filas):
+    """La lista de insumos que se va a cargar más los materiales que la obra agregó: volver a subir el formato no los borra."""
+    x, ya = del_proyecto(t.get("Insumos_Proyecto"), proyecto), {str(f.get("Codigo") or "").strip().upper() for f in filas}
+    return list(filas) + ([] if x.empty else [r for r in x[columna(x, "Categoria").map(norm) == norm(AGREGADO_OBRA)].to_dict(orient="records") if str(r.get("Codigo") or "").strip().upper() not in ya])
+
+def material_parecido(nombre, cat):
+    """El código de un material que se escribe casi igual y tiene las mismas medidas, o vacío."""
+    from difflib import SequenceMatcher
+    n = _rotulo(nombre); med, mejor = sorted(re.findall(r"\d+", n)), ("", 0.86)
+    for c, v in cat.items():
+        m = _rotulo(v["Material"])
+        if m == n or abs(len(m) - len(n)) > 8 or sorted(re.findall(r"\d+", m)) != med: continue
+        s = SequenceMatcher(None, n, m)
+        if s.quick_ratio() > mejor[1] and (q := s.ratio()) > mejor[1]: mejor = (c, q)
+    return mejor[0]
+
+def alta_materiales(t, proyecto, nuevos, usuario=""):
+    """Pone en la lista de la obra los materiales que no estaban. nuevos = [{Material, Unidad, Codigo (opcional)}]. Si ya hay uno con ese nombre, vale el suyo.
+    Devuelve (códigos en el mismo orden, filas para Insumos_Proyecto, errores, avisos)."""
+    cat, ocupados, nombre = catalogo_almacen(t, proyecto, con_sc=True), set(), {}
+    for h in ("Insumos_Proyecto", "CS_Movimientos", "Inventario_Stock", "Pedidos_Material"):
+        x = del_proyecto(t.get(h), proyecto)
+        if not x.empty: ocupados |= {str(c).strip().upper() for c in columna(x, "Codigo")}
+    for c, v in cat.items(): nombre.setdefault(_rotulo(v["Material"]), c)
+    sig = max([int(c[3:]) for c in ocupados if re.fullmatch(r"MX-\d+", c)], default=0)
+    cods, altas, err, avi = [], [], [], []
+    for x in nuevos:
+        m, u, c = _dato(x.get("Material")), _dato(x.get("Unidad")), _dato(x.get("Codigo")).upper(); k = _rotulo(m); cods.append("")
+        if not k: err.append("Escribe la descripción del material nuevo.")
+        elif _es_premezclado(m): err.append(f"{m}: el concreto premezclado se registra en Control de concreto.")
+        elif k in nombre:
+            ya = cat[nombre[k]]
+            if u and ya["Unidad"] and not _igual_und(u, ya["Unidad"]): err.append(f"{m}: ya está en la lista y se mide en {ya['Unidad']}. Elígelo de la lista o, si es otra presentación, dilo en el nombre.")
+            else: cods[-1] = nombre[k]
+        elif not u: err.append(f"{m}: elige la unidad.")
+        elif c and c in ocupados: err.append(f"{m}: el código {c} ya es de {cat[c]['Material'] if c in cat else 'otro material'}.")
+        else:
+            if not c: sig += 1; c = f"MX-{sig:03d}"
+            if (p := material_parecido(m, cat)): avi.append(f"«{m}» se parece a «{cat[p]['Material']}» ({p}). Si es el mismo, elígelo de la lista.")
+            ocupados.add(c); cat[c] = {"Material": m, "Unidad": u}; nombre[k] = c; cods[-1] = c
+            altas.append({"Proyecto": proyecto, "Fase": "", "Codigo": c, "Material": m, "Categoria": AGREGADO_OBRA, "Unidad": u, "Metrado": 0, "Ppto_Unitario_Base": 0, "Ppto_Base": 0, "Meta_Unidad": 0, "Meta_Total": 0, "Stock_Minimo": 0, "Registrado_Por": usuario, "Fecha_Carga": f"{ahora():%Y-%m-%d %H:%M:%S}", "Suministra": "SEMBRA", "Compra_Plan": ""})
+    return cods, altas, err, avi
+
+def con_materiales_nuevos(t, proyecto, filas, cat, usuario=""):
+    """Las filas de un ingreso con el código de los materiales que se escribieron en «Material nuevo». Devuelve (filas, catálogo, altas, errores, avisos)."""
+    filas = [dict(f) for f in filas]; pos = [i for i, f in enumerate(filas) if _dato(f.get("Nuevo"))]
+    err = [f"Fila {i + 1}: elige el material de la lista o escribe uno nuevo, no los dos." for i in pos if _dato(filas[i].get("Codigo"))]
+    pos = [i for i in pos if not _dato(filas[i].get("Codigo"))]
+    if not pos: return filas, cat, [], err, []
+    cods, altas, e, avi = alta_materiales(t, proyecto, [{"Material": filas[i]["Nuevo"], "Unidad": filas[i].get("Und_Nuevo")} for i in pos], usuario)
+    todos = catalogo_almacen(t, proyecto, con_sc=True); todos.update({a["Codigo"]: {"Material": a["Material"], "Unidad": a["Unidad"]} for a in altas})
+    for i, c in zip(pos, cods): filas[i]["Codigo"] = c or None
+    return filas, {**cat, **{c: todos[c] for c in cods if c}}, altas, err + e, avi
+
+# El log: cualquier Excel con una fila de títulos y una fila por material recibido. Cada columna se reconoce por su título.
+_COL_LOG = [("App_Cant", r"cantidad_en_la_app"), ("App_Und", r"unidad_en_la_app"), ("App", r"(material|codigo)_en_la_app"), ("Fecha", r"fecha"), ("Documento", r"(factura|comprobante|documento|boleta)"), ("Guia", r"guia"), ("OC", r"(o_c|oc|orden)(_|$)"), ("Proveedor", r"proveedor"), ("Queda", r"queda"), ("Subfase", r"subfase"),
+            ("Material", r"(descripcion|material|insumo)"), ("Cantidad", r"cant(idad)?(_|$)"), ("Unidad", r"(unidad|und)(_|$)"), ("Total", r"(total(_sin_igv|$)|sub_?total|parcial|importe)"), ("Precio_Soles", r"precio.*(_mn|_s$|soles)"), ("Precio", r"(precio|p_u|costo_unit)"), ("Control", r"(p_control|partida)")]
+_UND_LOG = {x: k for k, v in {"cja": "caja cajas cj", "rll": "rollo rollos rol", "pqt": "paquete paquetes paq pqte", "gln": "gl gal galon galones", "lt": "litro litros lts l", "jgo": "juego juegos kit", "par": "pares pr", "bol": "bolsa bolsas bls", "und": "un u unid unidad unidades pza pzas pieza piezas varilla varillas", "kg": "kgs kilo kilos", "m": "ml mt mts metro metros", "m2": "mt2", "m3": "mt3"}.items() for x in v.split()}
+
+def unidad_log(u): k = _rotulo(u); return _UND_LOG.get(k, k)  # en un log de almacén, GL es galón y no global
+
+def _igual_und(a, b): return unidad_log(a) == unidad_log(b) or misma_unidad(a, b)
+
+def _fecha_log(v):
+    f = v if not isinstance(v, str) else re.sub(r"\s*[./]\s*", "/", v.strip())
+    f = a_fecha(f); return f if f and date(2015, 1, 1) <= f <= date(2100, 1, 1) else None
+
+def leer_log_almacen(contenido):
+    """Lee el log que la obra lleva en Excel. Devuelve ({hoja: filas de ingresos}, filas con lo que queda en almacén)."""
+    from openpyxl import load_workbook
+    hojas, quedan = {}, []
+    for ws in load_workbook(io.BytesIO(contenido), data_only=True).worksheets:
+        filas = _filas(ws, min(ws.max_column or 1, 40)); col = {}
+        for i, f in enumerate(filas[:20]):
+            tit, col = [_rotulo(x) if x is not None else "" for x in f], {}
+            for j, x in enumerate(tit):
+                k = next((k for k, p in _COL_LOG if x and len(x) <= 40 and re.match(p, x) and k not in col), None)
+                if k: col[k] = j
+            if {"App", "Queda"} <= col.keys() or ({"Fecha", "Material", "Cantidad"} <= col.keys() and {"Total", "Precio", "Precio_Soles"} & col.keys()): break
+            col = {}
+        if not col: continue
+        for n, f in enumerate(filas[i + 1:], i + 2):
+            v = {k: (f[j] if j < len(f) else None) for k, j in col.items()}
+            if "Queda" in col:
+                if _dato(v["App"]) and _celda_num(v["Queda"]) is not None: quedan.append({"Fila": n, "Material": _dato(v["App"]), "Queda": _celda_num(v["Queda"]), "Subfase": _codigo_subfase(v.get("Subfase"))[:5].strip()})
+                continue
+            q, tot, pu = (_celda_num(v.get(k)) for k in ("Cantidad", "Total", "Precio_Soles")); pu = pu if pu is not None else _celda_num(v.get("Precio"))
+            if not _dato(v.get("Material")) or (not q and not tot) or not (_dato(v.get("Fecha")) or _dato(v.get("Documento")) or _dato(v.get("Proveedor"))): continue
+            real = _celda_num(v.get("App_Cant")) or q or 0.0; real_log = q or real; monto = tot if tot else (q or 0.0) * (pu or 0.0)
+            hojas.setdefault(ws.title.strip(), []).append({"Hoja": ws.title.strip(), "Fila": n, "Fecha": _fecha_log(v.get("Fecha")), "Fecha_Log": _dato(v.get("Fecha"))[:10], "Documento": _dato(v.get("Documento")) or _dato(v.get("Guia")), "Guia": _dato(v.get("Guia")), "OC": _dato(v.get("OC")).removesuffix(".0"), "Proveedor": _dato(v.get("Proveedor")), "Material": _dato(v.get("Material")), "Cantidad": real, "Cant_Log": real_log, "Und_Log": _dato(v.get("Unidad")), "Total": round(monto, 4), "Costo": monto / real if real else 0.0,
+                                                           "Control": _dato(v.get("Control")), "App": _dato(v.get("App")), "App_Und": _dato(v.get("App_Und")).lower(), "Convertida": _celda_num(v.get("App_Cant")) is not None})
+    return hojas, quedan
+
+def es_hoja_ingresos(nombre): return bool(re.search(r"material|acero|fierro|ingreso|almacen|insumo|epp|ferreter", norm(nombre)))
+
+def _clave_doc(v): return re.sub(r"[^a-z0-9]", "", norm(v))
+
+def cruzar_log(t, proyecto, filas, nombres=None):
+    """Compara el log con lo que ya tiene la app. nombres = {clave del material: (nombre o código, unidad)} corregidos en pantalla.
+    Devuelve (filas con Clave, Codigo, Nombre, Unidad, Situacion y Nota, materiales nuevos). Situacion: Por cargar, Ya cargado, Por corregir o Aparte."""
+    t = t if isinstance(t, TablasObra) else TablasObra(t); cat = catalogo_almacen(t, proyecto, con_sc=True); por_nombre, visto, cargado, prov, equiv = {}, {}, {}, {}, {}
+    for c, v in cat.items(): por_nombre.setdefault(_rotulo(v["Material"]), c)
+    limpio = lambda x: re.sub(r"(_s_?a_?c(_s)?|_s_?a_?a?|_s_?r_?l|_e_?i_?r_?l)$", "", _rotulo(x))
+    for p in proveedores(t, proyecto): prov.setdefault(limpio(p), p)
+    for m in _movs(t, proyecto):
+        if m["_t"] != "entrada": continue
+        if (x := re.match(r"En el log: (.+?)(?: \[(.*?) = ([\d.]+)\])?(?: · |$)", _dato(m.get("Observacion")))):  # así se aprende cómo llama el almacenero a cada material y en qué unidad lo anota
+            visto[_rotulo(x[1])] = m["_c"]
+            if x[3]: equiv[(_rotulo(x[1]), unidad_log(x[2]))] = num(x[3])
+        cargado.setdefault((_clave_doc(m.get("Documento_Ref")), m["_c"]), []).append(m["_q"] * num(m.get("Costo_Unitario")))
+    corr, out, nuevos, iguales, unds = nombres or {}, [], {}, {}, {}
+    for f in filas:
+        k, nota, sit = f"{_rotulo(f['App'] or f['Material'])}|{f['App_Und'] or unidad_log(f['Und_Log'])}", [], "Por cargar"
+        nom, und = corr.get(k) or (f["App"] or f["Material"], f["App_Und"]); nom, und = _dato(nom), _dato(und); n = _rotulo(nom)
+        c = nom.upper() if nom.upper() in cat else (por_nombre.get(n) or ("" if f["App"] or k in corr else visto.get(n, "")))
+        u = und or unidad_log(f["Und_Log"]) or "und"
+        if c and not und and (x := equiv.get((_rotulo(f["Material"]), unidad_log(f["Und_Log"])), 0.0)) > 0: f = {**f, "Cantidad": round(f["Cantidad"] * x, 4), "Costo": f["Costo"] / x, "Convertida": True}
+        ya_c = cargado.get((_clave_doc(f["Documento"]), c), []) if c else []; igual = next((i for i, x in enumerate(ya_c) if abs(x - f["Total"]) <= max(0.05, f["Total"] * 0.001)), None)
+        if n in ("no_va", "aparte") or re.match(r"(movilidad|flete|transporte|servicio|alquiler)(_|$)", n): sit = "Aparte"; nota.append("No es material de almacén: si es un servicio, va como compra directa.")
+        elif _es_premezclado(nom) or _es_premezclado(f["Material"]): sit = "Aparte"; nota.append("Va en Control de concreto.")
+        elif igual is not None: ya_c.pop(igual); sit = "Ya cargado"  # el mismo documento, material y monto, aunque se haya cargado en otra unidad
+        else:
+            if not f["Fecha"]: nota.append(f"la fecha «{f['Fecha_Log']}» no existe")
+            elif f["Fecha"] > hoy(): nota.append("la fecha todavía no llega")
+            if not f["Documento"]: nota.append("falta la factura o guía")
+            if not f["Proveedor"]: nota.append("falta el proveedor")
+            if f["Cantidad"] <= 0: nota.append("falta la cantidad")
+            elif f["Costo"] <= 0: nota.append("falta el precio")
+            if c and not f["Convertida"] and cat[c]["Unidad"] and not _igual_und(cat[c]["Unidad"], u): nota.append(f"la app lo mide en {cat[c]['Unidad']} y aquí está en {u}: pon cuánto es en una columna «Cantidad en la app»")
+            if not c and not _igual_und(unds.setdefault(n, u), u): nota.append(f"el mismo material está en {unds[n]} y en {u}: usa una sola unidad, o un nombre para cada presentación")
+            if nota: sit = "Por corregir"
+        costo = round(f["Costo"], 4)
+        if sit == "Por cargar":
+            ig = (_clave_doc(f["Documento"]), n, f["Cantidad"], costo)
+            if ig in iguales: nota.append(f"igual a la fila {iguales[ig]}: confirma que no esté repetida")
+            iguales.setdefault(ig, f["Fila"])
+            if not f["Und_Log"] and not und: nota.append("sin unidad en el log: se toma como und")
+        if not c and sit != "Aparte":
+            nom = nom[:1].upper() + nom[1:].lower() if nom.isupper() else nom
+            x = nuevos.setdefault(k, {"Clave": k, "En_Log": f["Material"], "Material": nom, "Unidad": u, "Veces": 0, "Total": 0.0, "Parecido": ""}); x["Veces"] += 1; x["Total"] += f["Total"]
+        out.append({**f, "Clave": k, "Codigo": c, "Nombre": cat[c]["Material"] if c else nom, "Unidad": cat[c]["Unidad"] if c else unds.get(n, u), "Costo": costo, "Proveedor": prov.setdefault(limpio(f["Proveedor"]), f["Proveedor"]), "Situacion": sit, "Nota": "; ".join(nota)})
+    ya = dict(cat)
+    for i, x in enumerate(nuevos.values() if nombres is None else ()):
+        if (p := material_parecido(x["Material"], ya)): x["Parecido"] = ya[p]["Material"]
+        ya[f"_{i}"] = x
+    return out, list(nuevos.values())
+
+def armar_ingresos_log(t, proyecto, filas, usuario="", responsable=""):
+    """Los ingresos de las filas «Por cargar». Devuelve (materiales que se agregan a la lista, registros, errores)."""
+    van, faltan = [f for f in filas if f["Situacion"] == "Por cargar"], {}
+    for f in van:
+        if not f["Codigo"]: faltan.setdefault(_rotulo(f["Nombre"]), {"Material": f["Nombre"], "Unidad": f["Unidad"]})
+    cods, altas, err, _ = alta_materiales(t, proyecto, list(faltan.values()), usuario); cod = dict(zip(faltan, cods))
+    cat, regs, grupo = catalogo_almacen(t, proyecto, con_sc=True), [], {}
+    cat.update({a["Codigo"]: {"Material": a["Material"], "Unidad": a["Unidad"]} for a in altas})
+    if err: return [], [], err
+    for f in van:
+        veces = round(f["Cantidad"] / f["Cant_Log"], 4); anota = f" [{f['Und_Log'] or '-'} = {veces:g}]" if veces != 1 or not _igual_und(f["Und_Log"] or "und", f["Unidad"]) else ""
+        obs = " · ".join(x for x in (f"En el log: {f['Material']}{anota}", f["Control"], f"Guía {f['Guia']}" if f["Guia"] and f["Guia"] != f["Documento"] else "") if x)
+        grupo.setdefault((f["Fecha"], f["Documento"], f["Proveedor"], f["OC"]), []).append({"Codigo": f["Codigo"] or cod[_rotulo(f["Nombre"])], "Recibido": f["Cantidad"], "Costo": f["Costo"], "Observacion": obs})
+    for (d, doc, p, oc), lin in sorted(grupo.items(), key=lambda x: x[0][0]):
+        r, e = armar_ingreso(proyecto, {"Fecha": d, "Documento": doc, "Proveedor": p, "Compra": f"OC {oc}" if oc else "", "Responsable": responsable}, lin, cat)
+        regs += r; err += e
+    return ([], [], err) if err else (altas, regs, [])
+
+def armar_saldo(t, proyecto, fecha, quedan, responsable=""):
+    """Con lo que queda de cada material en una fecha, la salida de todo lo que ya se usó: su costo pasa al RO en la subfase indicada. Devuelve (registros, errores, cuántos no cambian)."""
+    cat, s = catalogo_almacen(t, proyecto, con_sc=True), stock_al(t, proyecto, fecha); hay = {} if s.empty else dict(zip(s["Codigo"], s["Stock"])); fin = stock_disponible(t, proyecto)
+    nombre, queda, filas, err, igual = {}, {}, [], [], 0
+    for c, v in cat.items(): nombre.setdefault(_rotulo(v["Material"]), c)
+    for f in quedan:
+        c = f["Material"].upper() if f["Material"].upper() in cat else nombre.get(_rotulo(f["Material"]), "")
+        if not c: err.append(f"{f['Material']}: no está en la lista de la obra. Carga primero sus ingresos."); continue
+        if c in queda: err.append(f"{f['Material']}: está dos veces en la hoja del saldo."); continue
+        queda[c] = f["Queda"]; usado = round(hay.get(c, 0.0) - f["Queda"], 4)
+        if usado < -1e-6: err.append(f"{f['Material']}: quedan {cant(f['Queda'])} y según los ingresos solo hay {cant(hay.get(c, 0.0))} {cat[c]['Unidad']}. Falta un ingreso, o hay que corregirlo con un conteo.")
+        elif usado < 1e-6: igual += 1
+        elif usado > fin.get(c, 0.0) + 1e-6: err.append(f"{f['Material']}: después de esa fecha ya se registraron salidas. Usa la fecha de hoy.")
+        else: filas.append({"Codigo": c, "Cantidad": usado, "Subfase": f["Subfase"] or None})
+    if err or not filas: return [], err, igual
+    regs, err, _ = armar_salida(t, proyecto, {"Fecha": fecha, "Vale": f"Consumo al {fecha:%d/%m/%Y}", "A_SC": False, "Retira": "Consumo antes de llevar el almacén en la app"}, filas, cat, partidas_obra(t, proyecto))
+    return [{**r, "Observacion": f"Saldo de arranque: quedan {cant(queda[r['Codigo']])}"} for r in regs], err, igual
 
 
 # ---------------------------------------------------------------- resultado operativo y flujo de caja
@@ -2511,7 +2703,10 @@ def misma_unidad(a, b):
     a, b = (_UND.get(x, x) for x in (_rotulo(a), _rotulo(b)))
     return bool(a) and a == b
 
-def _rotulo(v): return re.sub(r"_*\+_*", "+", re.sub(r"[^a-z0-9+]+", "_", norm(v))).strip("_")
+def _rotulo(v): return _rotulo_txt("" if v is None else str(v))
+
+@lru_cache(maxsize=20000)
+def _rotulo_txt(v): return re.sub(r"_*\+_*", "+", re.sub(r"[^a-z0-9+]+", "_", norm(v))).strip("_")
 
 def _celda_num(v):
     """El número de una celda, o None si no tiene. Acepta «S/ 1,200.50»."""
