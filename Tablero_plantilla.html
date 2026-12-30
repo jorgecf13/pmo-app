@@ -732,8 +732,8 @@ dash.draw('scatter', (el) => {
   const {svg, w, h} = PM.svg(el, 290, 'Matriz de CPI contra SPI por obra');
   const m = {t: 10, r: 14, b: 36, l: 44};
   const xs = rows.map((r) => +r.spi), ys = rows.map((r) => +r.cpi);
-  const x = d3.scaleLinear().domain([Math.min(0.8, (d3.min(xs) || 1) - 0.03), Math.max(1.06, (d3.max(xs) || 1) + 0.03)]).range([m.l, w - m.r]);
-  const y = d3.scaleLinear().domain([Math.min(0.88, (d3.min(ys) || 1) - 0.03), Math.max(1.12, (d3.max(ys) || 1) + 0.03)]).range([h - m.b, m.t]);
+  const x = d3.scaleLinear().domain([0, Math.max(1.5, (d3.max(xs) || 1) + 0.25)]).range([m.l, w - m.r]);
+  const y = d3.scaleLinear().domain([0, Math.max(1.5, (d3.max(ys) || 1) + 0.4)]).range([h - m.b, m.t]);
   svg.append('rect').attr('x', x(1)).attr('y', m.t).attr('width', w - m.r - x(1)).attr('height', y(1) - m.t).style('fill', 'var(--color-ok)').style('opacity', 0.08);
   svg.append('rect').attr('x', m.l).attr('y', y(1)).attr('width', x(1) - m.l).attr('height', h - m.b - y(1)).style('fill', 'var(--color-bad)').style('opacity', 0.08);
   svg.append('g').attr('transform', `translate(0,${h - m.b})`).call(d3.axisBottom(x).ticks(Math.max(3, Math.floor(w / 80))).tickFormat(d3.format('.2f')));
@@ -744,7 +744,7 @@ dash.draw('scatter', (el) => {
   svg.append('text').attr('x', m.l + 6).attr('y', m.t + 12).text('Atrasada, con ahorro');
   svg.append('text').attr('x', w - m.r - 6).attr('y', m.t + 12).attr('text-anchor', 'end').text('En plazo y costo');
   svg.append('text').attr('x', m.l + 6).attr('y', h - m.b - 6).text('Atraso y sobrecosto');
-  svg.append('text').attr('x', w - m.r - 6).attr('y', h - m.b - 6).attr('text-anchor', 'end').text('En plazo, con sobrecosto');
+  svg.append('text').attr('x', w - m.r - 6).attr('y', h - m.b - 6).attr('text-anchor', 'end').text(w - m.r - x(1) > 150 ? 'En plazo, con sobrecosto' : 'Con sobrecosto');
   if (!rows.length) svg.append('text').attr('class', 'pm-lbl').attr('x', w / 2).attr('y', (h - m.b) / 2 + 30).attr('text-anchor', 'middle').text('Aún no hay obras con avance y costo aprobados');
   const r = d3.scaleSqrt().domain([0, d3.max(rows, (k) => +k.meta_vigente) || 1]).range([6, 24]);
   const tip = PM.tip(el);
@@ -869,8 +869,9 @@ dash.draw('gauges', (el) => {
   if (!k || k.tiene_datos !== 'Sí') return PM.empty(el, 'Sin datos para este proyecto.');
   el.replaceChildren();
   const {svg, w} = PM.svg(el, 180, 'Indicadores CPI y SPI con bandas de semáforo');
-  const defs = [['CPI', +k.cpi, [0.85, 1.20], PM.T.cpi], ['SPI', +k.spi, [0.80, 1.10], PM.T.spi]];
-  const R = Math.min(78, w / 4 - 10);
+  const escala = (v) => [0, Math.max(1.5, Math.ceil((v || 0) * 10) / 10)];  // desde cero, para que la aguja muestre el valor completo
+  const defs = [['CPI', +k.cpi, escala(+k.cpi), PM.T.cpi], ['SPI', +k.spi, escala(+k.spi), PM.T.spi]];
+  const R = Math.min(78, w / 4 - 14);
   defs.forEach(([name, v, dom, t], i) => {
     const cx = w * (i === 0 ? 0.25 : 0.75), cy = 112;
     const a = d3.scaleLinear().domain(dom).range([-Math.PI / 2, Math.PI / 2]).clamp(true);
@@ -882,8 +883,8 @@ dash.draw('gauges', (el) => {
     g.append('circle').attr('r', 5).style('fill', 'var(--color-fg)');
     g.append('text').attr('class', 'pm-lbl').attr('y', -R - 8).attr('text-anchor', 'middle').style('font-weight', 600).text(name);
     g.append('text').attr('class', 'pm-big').attr('y', 40).attr('text-anchor', 'middle').text(PM.num2(v));
-    g.append('text').attr('x', -R).attr('y', 16).attr('text-anchor', 'middle').text(d3.format('.2f')(dom[0]));
-    g.append('text').attr('x', R).attr('y', 16).attr('text-anchor', 'middle').text(d3.format('.2f')(dom[1]));
+    g.append('text').attr('x', -R).attr('y', 16).attr('text-anchor', 'middle').text(d3.format('~g')(dom[0]));
+    g.append('text').attr('x', R).attr('y', 16).attr('text-anchor', 'middle').text(d3.format('~g')(dom[1]));
   });
 });
 dash.draw('curvas', (el) => {
@@ -924,27 +925,28 @@ dash.draw('puente', (el) => {
   if (!rows.length) return PM.empty(el, 'Sin datos para este proyecto.');
   el.replaceChildren();
   const {svg, w, h} = PM.svg(el, 270, 'Puente del margen desde la línea base hasta el proyectado');
-  const m = {t: 22, r: 10, b: 40, l: 46};
+  const paso = (w - 56) / (rows.length + 0.28), m = {t: 22, r: 10, b: paso < 66 ? 66 : 40, l: 46};  // con muchos conceptos los nombres van inclinados
+  // Todas las barras salen del cero, hacia arriba lo que suma y hacia abajo lo que resta; el margen que se va juntando se lee al pasar el cursor.
   let run = 0; const bars = rows.map((r) => {
-    const v = +r.monto / 1e6;
-    if (r.total === 'Sí') { run = v; return {r, a: 0, b: v, v, tot: true}; }
-    const a = run; run += v; return {r, a, b: run, v, tot: false};
+    const tot = r.total === 'Sí', v = +r.monto / 1e6; run = tot ? v : run + v;
+    return {r, v: Math.abs(v) < 0.005 ? Math.abs(v) : v, run, tot};
   });
-  const lo = Math.min(0, d3.min(bars, (b) => Math.min(b.a, b.b))), hi = Math.max(0, d3.max(bars, (b) => Math.max(b.a, b.b)));
+  const lo = Math.min(0, d3.min(bars, (b) => b.v)), hi = Math.max(0, d3.max(bars, (b) => b.v));
   const y = d3.scaleLinear().domain([lo * 1.15, hi * 1.15 || 0.05]).nice().range([h - m.b, m.t]);
   const x = d3.scaleBand().domain(bars.map((b) => b.r.concepto)).range([m.l, w - m.r]).padding(0.28);
   svg.append('g').attr('class', 'pm-grid-l').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickSize(-(w - m.l - m.r)).tickFormat(''));
   svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickFormat(d3.format('.2f')));
-  svg.append('line').attr('x1', m.l).attr('x2', w - m.r).attr('y1', y(0)).attr('y2', y(0)).style('stroke', 'var(--cds-chart-axis)');
   const tip = PM.tip(el);
   const g = svg.append('g').selectAll('g').data(bars).join('g');
-  g.append('rect').attr('x', (b) => x(b.r.concepto)).attr('width', x.bandwidth()).attr('y', (b) => y(Math.max(b.a, b.b))).attr('height', (b) => Math.max(1, Math.abs(y(b.a) - y(b.b))))
+  g.append('rect').attr('x', (b) => x(b.r.concepto)).attr('width', x.bandwidth()).attr('y', (b) => y(Math.max(0, b.v))).attr('height', (b) => Math.max(1, Math.abs(y(b.v) - y(0))))
     .style('fill', (b) => b.tot ? (b.r.orden == 1 ? C.gray : C.navy) : (b.v >= 0 ? C.acc : C.red));
   g.append('text').attr('class', 'pm-lbl').attr('x', (b) => x(b.r.concepto) + x.bandwidth() / 2).attr('text-anchor', 'middle')
-    .attr('y', (b) => (b.v >= 0 ? y(Math.max(b.a, b.b)) - 5 : y(Math.min(b.a, b.b)) + 13)).text((b) => (b.v > 0 && !b.tot ? '+' : '') + d3.format('.2f')(b.v));
+    .attr('y', (b) => (b.v >= 0 ? y(b.v) - 5 : y(b.v) + 13)).text((b) => (b.v > 0 && !b.tot ? '+' : '') + d3.format('.2f')(b.v));
   const short = {'Margen línea base (meta original)': 'Margen base', 'Cambios de alcance': 'Alcance', 'Venta aprobada por cambios': 'Venta aprob.', 'Ya ejecutado': 'Ejecutado', 'Subcontratos firmados': 'SC firmados', 'Materiales a precio de compra': 'Materiales', 'Staff y tendencia': 'Tendencia', 'Margen proyectado': 'Proyectado'};
-  svg.append('g').selectAll('text').data(bars).join('text').attr('x', (b) => x(b.r.concepto) + x.bandwidth() / 2).attr('y', h - m.b + 16).attr('text-anchor', 'middle').text((b) => short[b.r.concepto] || b.r.concepto);
-  g.on('pointermove', (ev, b) => tip.show(ev, [b.r.concepto, PM.mon(b.r.monto)])).on('pointerleave', () => tip.hide());
+  svg.append('g').selectAll('text').data(bars).join('text').attr('transform', (b) => `translate(${x(b.r.concepto) + x.bandwidth() / 2 + (paso < 66 ? 5 : 0)},${h - m.b + 16})` + (paso < 66 ? ' rotate(-38)' : '')).attr('text-anchor', paso < 66 ? 'end' : 'middle')
+    .each(function (b) { const n = short[b.r.concepto] || b.r.concepto; d3.select(this).selectAll('tspan').data(paso >= 66 && paso < 88 ? n.split(' ') : [n]).join('tspan').attr('x', 0).attr('dy', (q, i) => i ? 14 : 0).text(String); });
+  svg.append('line').attr('x1', m.l).attr('x2', w - m.r).attr('y1', y(0)).attr('y2', y(0)).style('stroke', 'var(--color-fg)').style('stroke-width', 1);
+  g.on('pointermove', (ev, b) => tip.show(ev, [b.r.concepto, PM.mon(b.r.monto)].concat(b.tot ? [] : ['Margen hasta aquí ' + PM.mon(b.run * 1e6)]))).on('pointerleave', () => tip.hide());
 });
 dash.draw('evolucion', (el) => {
   const d = dash.data('evolucion');
@@ -956,7 +958,7 @@ dash.draw('evolucion', (el) => {
   const m = {t: 14, r: 16, b: 28, l: 46};
   const x = d3.scalePoint().domain(rows.map((r) => r.cierre)).range([m.l + 10, w - m.r - 10]);
   const vals = rows.flatMap((r) => [+r.eac, +r.meta_vigente]).map((v) => v / 1e6);
-  const y = d3.scaleLinear().domain([d3.min(vals) * 0.985, d3.max(vals) * 1.015]).nice().range([h - m.b, m.t]);
+  const y = d3.scaleLinear().domain([0, d3.max(vals) * 1.15 || 1]).nice().range([h - m.b, m.t]);
   svg.append('g').attr('class', 'pm-grid-l').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickSize(-(w - m.l - m.r)).tickFormat(''));
   svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickFormat(d3.format('.2f')));
   svg.append('g').attr('transform', `translate(0,${h - m.b})`).call(d3.axisBottom(x).tickFormat((c) => PM.fdate(c).slice(0, 5)));
@@ -964,6 +966,9 @@ dash.draw('evolucion', (el) => {
     svg.append('path').datum(rows).attr('d', d3.line().x((r) => x(r.cierre)).y((r) => y(+r[f] / 1e6))).style('fill', 'none').style('stroke', c).style('stroke-width', 2.2);
     svg.append('g').selectAll('circle').data(rows).join('circle').attr('cx', (r) => x(r.cierre)).attr('cy', (r) => y(+r[f] / 1e6)).attr('r', 3.5).style('fill', c);
   });
+  const fin = rows[rows.length - 1];  // desde cero las dos líneas casi se tocan: el último cierre se lee en cifras
+  svg.append('text').attr('class', 'pm-lbl').attr('x', rows.length > 1 ? w - m.r : x(fin.cierre)).attr('text-anchor', rows.length > 1 ? 'end' : 'middle').attr('y', y(Math.max(+fin.eac, +fin.meta_vigente) / 1e6) - 10)
+    .text('Proyectado ' + d3.format('.2f')(fin.eac / 1e6) + ' · meta ' + d3.format('.2f')(fin.meta_vigente / 1e6));
   const tip = PM.tip(el);
   svg.append('g').selectAll('rect').data(rows).join('rect').attr('x', (r) => x(r.cierre) - 18).attr('width', 36).attr('y', m.t).attr('height', h - m.t - m.b).style('fill', 'transparent')
     .on('pointermove', (ev, r) => tip.show(ev, ['Cierre ' + PM.fdate(r.cierre), 'Costo proyectado ' + PM.mon(r.eac), 'Meta vigente ' + PM.mon(r.meta_vigente), 'Margen proyectado ' + PM.mon(r.margen_proyectado) + ' (' + PM.pct(r.pct_margen) + ')', 'CPI ' + PM.num2(r.cpi)]))

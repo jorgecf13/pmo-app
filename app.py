@@ -987,7 +987,7 @@ def grafico_concreto(df, volumen=False, ppto=None):
     d = pd.DataFrame([{"Fecha": f"{r['_f']:%d/%m/%y}", "Serie": s, "Valor": r[c], "Elementos": r["Elementos"]} for r in df.to_dict(orient="records") for s, (c, _) in series.items()])
     g = alt.Chart(d).mark_line(strokeWidth=2, point=alt.OverlayMarkDef(size=75, filled=True)).encode(
         x=alt.X("Fecha:O", sort=list(dict.fromkeys(d["Fecha"])), title="Fecha de vaciado", axis=alt.Axis(labelAngle=0, labelOverlap=True, **{**EJES_GRAFICO, "grid": False})),
-        y=alt.Y("Valor:Q", title=eje, axis=alt.Axis(tickCount=5, **EJES_GRAFICO)),
+        y=alt.Y("Valor:Q", title=eje, scale=alt.Scale(zero=True), axis=alt.Axis(tickCount=5, **EJES_GRAFICO)),
         color=alt.Color("Serie:N", scale=alt.Scale(domain=list(series), range=[c for _, c in series.values()]), legend=alt.Legend(orient="top", title=None, labelColor=COLORES["texto"])),
         tooltip=["Fecha", "Serie", alt.Tooltip("Valor:Q", title=eje, format=",.1f"), "Elementos"])
     if ppto is not None and not volumen:
@@ -1065,7 +1065,7 @@ def fila_grafico(nombre, valor, detalle, barra, ayuda=""):
 
 def tramos_html(tramos, tope):
     """Barra de tramos: [(valor, color, texto de adentro)]."""
-    return '<div style="display:flex;gap:2px;margin-top:4px;">' + "".join(f'<div style="width:{v / tope * 100:.2f}%;min-width:{22 if t else 3}px;box-sizing:border-box;height:{18 if t else 14}px;line-height:18px;text-align:center;font-size:11.5px;font-weight:700;color:{"#1d2327" if c in (C_ESTADO[1], C_ESTADO[3]) else "#ffffff"};background:{c};border-radius:2px;">{t}</div>' for v, c, t in tramos if v > 0) + "</div>"
+    return '<div style="display:flex;gap:2px;margin-top:4px;">' + "".join(f'<div style="width:{v / tope * 100:.2f}%;min-width:{22 if t else 3}px;box-sizing:border-box;height:{18 if t else 14}px;line-height:18px;text-align:center;font-size:11.5px;font-weight:700;color:{"#1d2327" if c in (C_ESTADO[1], C_ESTADO[3], C_RESTO) else "#ffffff"};background:{c};border-radius:2px;">{t}</div>' for v, c, t in tramos if v > 0) + "</div>"
 
 def render_estado_contratos(filas, tope_filas=10):
     cuerpo = ""
@@ -1192,22 +1192,21 @@ def metricas_valor(z):
     elif z["Estimado"]: st.caption(f"El estimado inicial era S/ {z['Estimado']:,.2f} por m².")
 
 def grafico_ratio(filas, partida, estimado=False):
-    """El ratio baja en escalón cada vez que se aprueba o se implementa una propuesta. La línea punteada es de donde partimos."""
-    nombres, colores = ["Con lo aprobado", "Con lo implementado"], [C_NIVEL[1], C_NIVEL[0]]
+    """Cuánto le vamos bajando al ratio: parte de cero y sube en escalón cada vez que se aprueba o se implementa una propuesta."""
+    nombres, colores = ["Aprobado", "Implementado"], [C_NIVEL[1], C_NIVEL[0]]
     with st.container(key="tarjeta_ratio"):
-        st.markdown('<div style="font-size:13.5px;font-weight:800;color:var(--texto);margin-bottom:4px;">📉 Cómo va bajando el ratio</div>', unsafe_allow_html=True)
-        d = pd.DataFrame([{"Dia": pd.Timestamp(r["Fecha"]), "Serie": n, "Valor": r[c]} for r in filas for c, n in zip(("Aprobado", "Implementado"), nombres)])
+        st.markdown('<div style="font-size:13.5px;font-weight:800;color:var(--texto);margin-bottom:4px;">📉 Cuánto le vamos bajando al ratio</div>', unsafe_allow_html=True)
+        d = pd.DataFrame([{"Dia": pd.Timestamp(r["Fecha"]), "Serie": n, "Valor": round(partida - r[c], 4), "Queda": r[c]} for r in filas for c, n in zip(("Aprobado", "Implementado"), nombres)])
         marcas, sep = [], max(1, (d["Dia"].max() - d["Dia"].min()).days * 0.11)  # fechas del eje que caben sin encimarse, desde la última
         for f in sorted(set(d["Dia"]), reverse=True):
             if not marcas or (marcas[-1] - f).days >= sep: marcas.append(f)
-        aire = max((partida - d["Valor"].min()) * 0.18, partida * 0.004); y = alt.Y("Valor:Q", title="S/ por m²", scale=alt.Scale(domain=[float(d["Valor"].min() - aire), float(max(partida, d["Valor"].max()) + aire)], nice=False), axis=alt.Axis(tickCount=5, format=",.0f", **EJES_GRAFICO))
+        alto, bajo, hoy = float(d["Valor"].max()), min(0.0, float(d["Valor"].min())), filas[-1]["Aprobado"]
+        y = alt.Y("Valor:Q", title="S/ por m² que bajó", scale=alt.Scale(domain=[bajo * 1.15, max(alto * 1.25, 1.0)], nice=False), axis=alt.Axis(tickCount=5, format=",.0f" if alto - bajo > 8 else ",.1f", **EJES_GRAFICO))
         g = alt.Chart(d).mark_line(strokeWidth=2, interpolate="step-after", point=alt.OverlayMarkDef(size=70, filled=True)).encode(x=eje_fechas(marcas, "Fecha"), y=y, color=alt.Color("Serie:N", scale=alt.Scale(domain=nombres, range=colores), legend=alt.Legend(orient="top", title=None, labelColor=COLORES["texto"])),
-            tooltip=[alt.Tooltip("Dia:T", title="Al", format="%d/%m/%Y"), "Serie", alt.Tooltip("Valor:Q", title="S/ por m²", format=",.2f")])
-        ref = alt.Chart(pd.DataFrame({"Valor": [partida], "Texto": [f"{'Partida estimada' if estimado else 'Partida'} {partida:,.2f}"]}))
-        g += ref.mark_rule(strokeWidth=1.5, strokeDash=[5, 4], color=COLORES["suave"]).encode(y=y) + ref.mark_text(align="right", baseline="bottom", dy=-4, fontSize=11.5, fontWeight="bold", color=COLORES["texto"]).encode(y=y, x=alt.value("width"), text="Texto:N")
+            tooltip=[alt.Tooltip("Dia:T", title="Al", format="%d/%m/%Y"), "Serie", alt.Tooltip("Valor:Q", title="Bajó, S/ por m²", format=",.2f"), alt.Tooltip("Queda:Q", title="Va quedando en, S/ por m²", format=",.2f")])
+        if partida - hoy >= 0.005: g += alt.Chart(pd.DataFrame({"Valor": [partida - hoy], "Texto": [f"{partida - hoy:,.2f} menos"]})).mark_text(align="right", baseline="bottom", dy=-8, fontSize=11.5, fontWeight="bold", color=COLORES["texto"]).encode(y=y, x=alt.value("width"), text="Texto:N")
         st.altair_chart(g.properties(height=250, background="transparent").configure_view(strokeWidth=0), use_container_width=True, theme=None)
-        st.caption("El eje no empieza en cero, para que se note cada baja.")
-
+        st.caption(f"El cero es el ratio de partida{' estimado' if estimado else ''}: S/ {partida:,.2f} por m². Hoy va quedando en S/ {hoy:,.2f}.")
 def render_valor_especialidad(filas):
     tope, cuerpo = max((sum(f["M2"]) for f in filas), default=1) or 1, ""
     for f in filas:
@@ -1215,11 +1214,12 @@ def render_valor_especialidad(filas):
         cuerpo += fila_grafico(f["Especialidad"], f"{sum(f['M2']):,.2f} por m²", det, tramos_html([(max(0, v), c, "") for v, c in zip(f["M2"], C_NIVEL)], tope), f"{f['Especialidad']}: {det}")
     tarjeta_grafico("🧩 De dónde sale la baja, en S/ por m²", list(zip(I.NIVELES, C_NIVEL)) if filas else [], cuerpo or '<div style="font-size:12.5px;color:var(--suave);">Aparece con la primera propuesta que tenga costos.</div>')
 
-def render_grupos(titulo, filas, nombres, vacio, nota=""):
+C_REVISION = {"V": ("#0f8a6a", "#1f7fd1", "#5f7179", "#dfe6e7"), "C": ("#0f8a6a", "#b8322a", "#5f7179", "#dfe6e7")}  # lo que falta revisar va en claro
+def render_grupos(titulo, filas, nombres, vacio, nota="", colores=C_ESTADO, valor=None):
     """Barras de cuántos hay en cada situación. filas = [(nombre, [cuántos por situación], detalle)]; todas a la misma escala, con los colores de estado."""
     tope, cuerpo = max((sum(g) for _, g, _ in filas), default=1) or 1, ""
-    for nom, g, det in filas: cuerpo += fila_grafico(nom, str(sum(g)), det, tramos_html([(n, c, str(n)) for n, c in zip(g, C_ESTADO)], tope), f"{nom}: " + ", ".join(f"{n} {x.lower()}" for n, x in zip(g, nombres) if n))
-    tarjeta_grafico(titulo, list(zip(nombres, C_ESTADO)) if filas else [], cuerpo or f'<div style="font-size:12.5px;color:var(--suave);">{vacio}</div>', nota)
+    for nom, g, det in filas: cuerpo += fila_grafico(nom, valor(g) if valor else str(sum(g)), det, tramos_html([(n, c, str(n)) for n, c in zip(g, colores)], tope), f"{nom}: " + ", ".join(f"{n} {x.lower()}" for n, x in zip(g, nombres) if n))
+    tarjeta_grafico(titulo, list(zip(nombres, colores)) if filas else [], cuerpo or f'<div style="font-size:12.5px;color:var(--suave);">{vacio}</div>', nota)
 
 def boton_excel(df, titulo, archivo, hoja, key, antes=None):
     """antes = {hoja: tabla} que van delante de la principal, por ejemplo un resumen."""
@@ -1237,7 +1237,7 @@ def grafico_hh_semanas(df, acumulado=False):
     aire = max(0.3, 1 - 50 * len(df) / 900)  # columnas de unos 24 px, haya pocas o muchas semanas
     ejes = EJES_GRAFICO
     base = alt.Chart(d).encode(
-        x=alt.X("Semana al:O", sort=None, scale=alt.Scale(paddingInner=aire, paddingOuter=0.3), axis=alt.Axis(labelAngle=0, labelOverlap=True, **{**ejes, "grid": False})), y=alt.Y(f"{y}:Q", axis=alt.Axis(tickCount=5, format=",.0f", **ejes)),
+        x=alt.X("Semana al:O", sort=None, scale=alt.Scale(paddingInner=aire, paddingOuter=0.3), axis=alt.Axis(labelAngle=0, labelOverlap=True, **{**ejes, "grid": False})), y=alt.Y(f"{y}:Q", scale=alt.Scale(zero=True), axis=alt.Axis(tickCount=5, format=",.0f", **ejes)),
         color=alt.Color("Serie:N", scale=alt.Scale(domain=["HH ganadas", "HH invertidas"], range=[C_GANADAS, C_INVERTIDAS]), legend=alt.Legend(orient="top", title=None, labelColor=COLORES["texto"])),
         tooltip=["Semana al", "Serie", alt.Tooltip(f"{y}:Q", format=",.1f")])
     if acumulado: g = base.mark_line(strokeWidth=2, point=alt.OverlayMarkDef(size=70, filled=True))
@@ -3802,6 +3802,45 @@ try:
                         if col.button(etiquetas[paso], key=k_(paso), type="primary" if paso in principal else "secondary", use_container_width=True): guardar_ing(lambda t, c=r["Codigo"], paso=paso, d_a=d_a: dar(t, c, paso, d_a), f"{r['Codigo']}: {hecho[paso]}.")
             if len(cola) > tope: st.caption(f"Se ven las {tope} primeras de {len(cola)}: las demás aparecen al atender estas.")
 
+        def bloque_checklist(lista):
+            """Lo que conviene revisar en todo edificio, por especialidad o por tema. Se responde en la misma fila y se guarda todo junto."""
+            L, es_v, llena = I.LISTAS[lista], lista == "V", puede_ing("proponer"); pts = st.session_state.setdefault("ing_base", {}).setdefault(f"rev{lista}_{firma_in}", I.revision(t_in, proy_op, lista)); grupos = I.por_grupo(pts, lista); n_g = lambda g: sum(p["Grupo"] == g for p in pts)
+            st.caption("Optimizaciones usuales en edificios de vivienda. Ninguna cambia el anteproyecto aprobado. Al marcar **Aplica** se crea la propuesta y sigue su camino: costos, validación y ratio por m²." if es_v else "Lo que conviene comprobar en los planos antes de construir. Al marcar **No cumple** se crea la observación con su recomendación, lista para validar.")
+            k = st.columns(4); k[0].metric("Puntos revisados", f"{len(pts) - n_g(3)} de {len(pts)}")
+            for c, g, tit in zip(k[1:], (0, 1, 2), ("Ya son propuesta", "Ya vienen así", "No aplican") if es_v else ("Cumplen", "No cumplen", "No aplican")): c.metric(tit, n_g(g))
+            a, b = st.columns(2)
+            with a: render_grupos("☑️ Avance por especialidad" if es_v else "☑️ Avance por tema", [(g["Nombre"], g["Grupos"], "") for g in grupos], L["Grupos"], "", "", C_REVISION[lista], lambda g: f"{sum(g[:3])} de {sum(g)}")
+            with b:
+                foco = list({(p["Especialidad"], p["Elemento"]): p for p in reversed(pts) if p["Grupo"] == 3 and p["Impacto"] == "Alto" and not any(o["Grupo"] == 0 and o["Elemento"] == p["Elemento"] for o in pts)}.values())[::-1] if es_v else [p for p in pts if p["Grupo"] == 1]
+                lineas = "".join(f'<div style="padding:7px 0;border-top:1px solid var(--linea);"><div style="font-size:12.5px;font-weight:600;color:var(--texto);">{html.escape(p["Elemento"])}</div><div style="font-size:11.5px;color:var(--suave);">{html.escape(p["Especialidad"] + (" · " + p["Sustento"] if es_v else f" · {p["Vinculo"]} {p["Situacion"].lower()}"))}</div></div>' for p in foco[:7])
+                tarjeta_grafico("🎯 Por dónde empezar" if es_v else "🔧 Lo que no cumple", [], lineas or f'<div style="font-size:12.5px;color:var(--suave);">{"✅ Ya se revisó todo lo de mayor impacto." if es_v else "✅ Nada marcado como «No cumple»."}</div>', f"Los primeros 7 de {len(foco)}." if len(foco) > 7 else "")
+            cab = {"Estado": "¿Aplica?", "Punto": "Qué optimizar", "Detalle": "Cómo viene hoy, o por qué no", "Creada": "Propuesta", "Impacto": "Impacto", "Sustento": "De dónde sale el ahorro", "Cuidado": "Qué cuidar", "Norma": "Norma", "Codigo": "Código"} if es_v else {"Estado": "¿Cumple?", "Punto": "Qué comprobar", "Detalle": "Qué pasa, o por qué no aplica", "Creada": "Observación", "Sustento": "Qué recomendar si no cumple", "Especialidad": "Especialidad", "Codigo": "Código"}
+            ancho = {"Codigo": 92, "Punto": 310, "Estado": 118, "Detalle": 235, "Creada": 130, "Sustento": 250, "Cuidado": 290, "Norma": 110, "Impacto": 82, "Especialidad": 150}; editadas = []
+            tabla_r = lambda ps: pd.DataFrame([{**{c: p.get(c) or None for c in cab}, "Punto": f"{p['Elemento']}: {p['Revisar'][0].lower() + p['Revisar'][1:]}", "Creada": f"{p['Vinculo']} · {p['Situacion']}" if p["Vinculo"] else None} for p in ps], columns=list(cab)).astype("string")
+            cfg_r = {c: (lista_in(n, [I.SIN_REVISAR] + L["Opciones"], ancho[c], required=True) if c == "Estado" else st.column_config.TextColumn(n, width=ancho[c])) for c, n in cab.items()}
+            for n, g in enumerate(grupos):
+                falta = g["Grupos"][3]; tot = len(g["Puntos"])
+                with st.expander(f"{'✅' if not falta else ('🟡' if falta < tot else '⚪')} {g['Nombre']} · {tot - falta} de {tot} revisados", expanded=n == 0):
+                    d_r, alto = tabla_r(g["Puntos"]), 74 * tot + 40
+                    if llena: editadas += a_filas(st.data_editor(d_r, key=f"ing_rev{lista}_{n}_{firma_in}", hide_index=True, use_container_width=True, placeholder="", row_height=74, height=alto, disabled=[c for c in cab if c not in ("Estado", "Detalle")], column_config=cfg_r))
+                    else: st.dataframe(d_r, hide_index=True, use_container_width=True, placeholder="", row_height=74, height=alto, column_config=cfg_r)
+            if llena:
+                st.caption("Si marcas varias del mismo elemento se toman como alternativas y solo suma una. El impacto es orientativo; el ahorro real sale del costo de cada propuesta." if es_v else "Lo que se corrige en los planos pasa solo a «Cumple».")
+                if st.button("Guardar checklist", type="primary", key=f"btn_ing_rev{lista}"): guardar_ing(lambda t: I.armar_revision(t, proy_op, lista, editadas, pts, usuario_reg, rol_actual, nombre_actual), "Checklist guardado.")
+            boton_excel(pd.DataFrame([{("Especialidad" if es_v else "Tema"): p[L["Agrupa"]], **({} if es_v else {"Especialidad": p["Especialidad"]}), "Código": p["Codigo"], "Elemento": p["Elemento"], cab["Punto"]: p["Revisar"], cab["Sustento"]: p["Sustento"], **({"Qué cuidar": p["Cuidado"], "Norma": p["Norma"], "Impacto": p["Impacto"]} if es_v else {}), cab["Estado"]: p["Estado"], cab["Detalle"]: p["Detalle"], cab["Creada"]: f"{p['Vinculo']} {p['Situacion']}".strip(), "Revisó": p["Revisado_Por"], "Fecha": I.f_corta(p["Fecha"])} for p in pts]), "⬇️ Descargar checklist (Excel)", f"{'Checklist_valor' if es_v else 'Checklist_constructibilidad'}_{D.norm(proy_op)}_{hoy_in}.xlsx", "Checklist", f"dl_ing_rev{lista}")
+            if llena:
+                with st.expander("➕ Agregar un punto que no está en la lista"):
+                    q = lambda c: f"ing_ra{lista}_{c}_{firma_in}"; cs = st.columns(2 if es_v else 3); d_n = {} if es_v else {"Tema": cs[0].selectbox("Tema", con_lista(list(I.TEMAS), []), index=None, placeholder="Elige", key=q("te"))}
+                    d_n["Especialidad"] = cs[-2].selectbox("Especialidad", esp_x, index=None, placeholder="Elige", key=q("es")); d_n["Elemento"] = cs[-1].text_input("Elemento", key=q("el"), placeholder="Ej. Jardineras de terraza")
+                    cs = st.columns(3 if es_v else 2); d_n["Revisar"] = cs[0].text_area(cab["Punto"], key=q("re"), height=80); d_n["Sustento"] = cs[1].text_area(cab["Sustento"], key=q("su"), height=80)
+                    if es_v: d_n["Cuidado"] = cs[2].text_area("Qué cuidar", key=q("cu"), height=80)
+                    st.caption("Queda en la lista de todos los proyectos nuevos.")
+                    if st.button("Agregar a la lista", key=f"btn_ing_ra{lista}"): guardar_ing(lambda t: I.agregar_punto(t, proy_op, lista, d_n, usuario_reg, rol_actual), "Punto agregado al checklist.")
+                    propios = {p["Codigo"]: p for p in pts if p["Propio"]}
+                    if propios and puede_ing("cerrar"):
+                        c1, c2 = st.columns([3, 1], vertical_alignment="bottom"); c_q = c1.selectbox("Quitar uno que agregó el equipo", list(propios), index=None, placeholder="Elige", format_func=lambda c: f"{c} · {propios[c]['Elemento']}", key=q("qu"))
+                        if c2.button("Quitar", key=f"btn_ing_rq{lista}", disabled=not c_q, use_container_width=True): guardar_ing(lambda t: I.quitar_punto(t, lista, c_q, rol_actual), "Punto quitado de la lista.")
+
         esp_x = con_lista([e["Especialidad"] for e in esps] or list(I.ESPECIALIDADES), []); filtro = lambda col, tit, todos, op, clave: col.selectbox(tit, [todos] + op, key=f"ing_f_{clave}_{proy_op}")
         if pagina == "ing_panel":
             st.markdown(f"#### {proy_op} · {ICONO_ETAPA[z_in['Etapa']]} {z_in['Etapa']}")
@@ -3897,11 +3936,12 @@ try:
             if not ve_montos:
                 k = st.columns(4); n_e = lambda *es: sum(p["Estado"] in es for p in props)
                 k[0].metric("Propuestas", sum(p["Nivel"] < 3 for p in props)); k[1].metric("Por validar o decidir", n_e(*I.ABIERTAS_V)); k[2].metric("Aprobadas", n_e("Aprobada", "En implementación")); k[3].metric("Implementadas", n_e("Implementada", "Verificada"))
-            nombres_v = ["📉 Cómo va quedando"] + (["💡 Proponer o corregir"] if puede_ing("proponer") else []) + (["✅ Validar y decidir"] if decide_v else []) + ["🧾 Historial"]
+            nombres_v = ["📉 Cómo va quedando", "☑️ Checklist"] + (["💡 Proponer o corregir"] if puede_ing("proponer") else []) + (["✅ Validar y decidir"] if decide_v else []) + ["🧾 Historial"]
             tv = dict(zip(nombres_v, st.tabs(nombres_v)))
+            with tv["☑️ Checklist"]: bloque_checklist("V")
             with tv["📉 Cómo va quedando"]:
                 bloque_ratio()
-                if not props: st.info("Todavía no hay propuestas. La primera se registra en «Proponer o corregir»: qué elemento se analiza, cómo venía y qué se propone.")
+                if not props: st.info("Todavía no hay propuestas. Empieza por el «Checklist», o registra una en «Proponer o corregir»: qué elemento se analiza, cómo venía y qué se propone.")
                 else:
                     f1, f2, f3 = st.columns(3)
                     q_e = f1.selectbox("Especialidad", ["Todas"] + sorted({p["Especialidad"] for p in props}, key=D.norm), key=f"ing_vfe_{proy_op}"); q_s = f2.selectbox("Estado", ["Todos"] + [e for e in I.EST_VALOR if any(p["Estado"] == e for p in props)], key=f"ing_vfs_{proy_op}"); q_r = f3.selectbox("Responsable", ["Todos"] + sorted({p["Responsable"] for p in props if p["Responsable"]}, key=D.norm), key=f"ing_vfr_{proy_op}")
@@ -3956,7 +3996,7 @@ try:
                             cols_b = st.columns(max(4, len(ps)))
                             for col, paso in zip(cols_b, ps):
                                 if col.button(PASOS_VALOR[paso], key=k_(paso), type="secondary" if paso in ("observar", "rechazar", "reabrir") else "primary", use_container_width=True): guardar_ing(lambda t, c=c, paso=paso, d_d=d_d: I.dar_paso(t, proy_op, c, paso, usuario_reg, rol_actual, d_d), f"{c}: " + {"economica": "costos validados", "tecnica": "validada técnicamente", "aprobar": "aprobada", "observar": "devuelta con observación", "rechazar": "rechazada", "iniciar": "en implementación", "implementar": "implementada", "verificar": "ahorro comprobado", "reabrir": "de vuelta en evaluación"}[paso] + ".")
-            with tv["🧾 Historial"]: tabla_historial([h for h in I.historial(t_in, proy_op) if h["Que"] == "Propuesta de valor"], "valor")
+            with tv["🧾 Historial"]: tabla_historial([h for h in I.historial(t_in, proy_op) if h["Que"] == "Propuesta de valor" or (h["Que"] == "Checklist" and h["Clave"].startswith("V-"))], "valor")
 
         elif pagina == "ing_compat":
             if not vig: st.info("Primero se registra la recepción del anteproyecto aprobado."); ir_ing("Ir a la recepción", "ing_recepcion", "ing_ir_rec4"); st.stop()
@@ -4008,9 +4048,10 @@ try:
         elif pagina == "ing_construct":
             if not vig: st.info("Primero se registra la recepción del anteproyecto aprobado."); ir_ing("Ir a la recepción", "ing_recepcion", "ing_ir_rec5"); st.stop()
             cos, costea = z_in["Cons"], puede_ing("costear"); por_co = {r["Codigo"]: r for r in cos}; cola = [(r, ps) for r in cos for ps in [I.pasos_cons(r, rol_actual, usuario_reg)] if ps and r["Estado"] not in ("Incorporada", "Descartada")]
-            nombres_o = ["📊 Cómo va"] + (["➕ Registrar o corregir"] if puede_ing("proponer") else []) + (["✅ Validar e incorporar"] if puede_ing("revisar") else []) + ["🧾 Historial"]; to = dict(zip(nombres_o, st.tabs(nombres_o)))
+            nombres_o = ["📊 Cómo va", "☑️ Checklist"] + (["➕ Registrar o corregir"] if puede_ing("proponer") else []) + (["✅ Validar e incorporar"] if puede_ing("revisar") else []) + ["🧾 Historial"]; to = dict(zip(nombres_o, st.tabs(nombres_o)))
+            with to["☑️ Checklist"]: bloque_checklist("C")
             with to["📊 Cómo va"]:
-                if not cos: st.info("Todavía no hay observaciones. Se registran al revisar en los planos qué será difícil, lento o riesgoso de construir.")
+                if not cos: st.info("Todavía no hay observaciones. Salen del «Checklist» o se registran al revisar en los planos qué será difícil, lento o riesgoso de construir.")
                 else:
                     vivas = [r for r in cos if r["Estado"] != "Descartada"]; n_o = lambda e: sum(r["Estado"] == e for r in cos)
                     k = st.columns(5); k[0].metric("Observaciones", len(vivas), help="Sin contar las descartadas."); k[1].metric("Sin recomendación", n_o("Por resolver")); k[2].metric("Por validar", n_o("Por validar")); k[3].metric("Por incorporar", n_o("Validada"), help="La recomendación se validó y falta llevarla a los planos."); k[4].metric("Ya en los planos", n_o("Incorporada"))
@@ -4051,7 +4092,7 @@ try:
                     fin_o = [(r, ["reabrir"]) for r in cos if r["Estado"] in ("Incorporada", "Descartada") and puede_ing("cerrar")]
                     if fin_o:
                         st.markdown("##### Terminadas"); atender(fin_o, "cof", tit_co, cuerpo_co, PASOS_CONS, dar_co, hecho_co, ())
-            with to["🧾 Historial"]: tabla_historial([h for h in I.historial(t_in, proy_op) if h["Que"] == "Constructibilidad"], "co")
+            with to["🧾 Historial"]: tabla_historial([h for h in I.historial(t_in, proy_op) if h["Que"] == "Constructibilidad" or (h["Que"] == "Checklist" and h["Clave"].startswith("C-"))], "co")
 
         else:
             if not vig: st.info("Primero se registra la recepción del anteproyecto aprobado: sin esa línea base no se planifica la ingeniería."); ir_ing("Ir a la recepción", "ing_recepcion", "ing_ir_rec2"); st.stop()

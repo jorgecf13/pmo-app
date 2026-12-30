@@ -7,6 +7,7 @@ from datetime import date, timedelta
 
 import pandas as pd
 
+import pmo_checklist as K
 import pmo_datos as D
 
 # Hojas propias del módulo. Los proyectos salen de Maestro_Proyectos y las personas de Usuarios_Roles: aquí no se repiten.
@@ -22,6 +23,7 @@ TABLAS = {
     "ING_Interferencias": ["Proyecto", "Codigo", "Especialidad_Origen", "Especialidad_Afectada", "Ubicacion", "Descripcion", "Severidad", "Plano", "Modelo_BIM", "Evidencia", "Responsable", "Detectada", "Limite", "Estado", "Solucion", "Evidencia_Solucion", "Enviada_Por", "Fecha_Envio",
                            "Aceptada_Por", "Fecha_Resuelta", "Plano_Corregido", "Verificada_Por", "Fecha_Verificada", "Cerrada_Por", "Fecha_Cierre", "Observacion", "Registrado_Por", "Registrado", "Id_Registro"],
     "ING_Constructibilidad": ["Proyecto", "Codigo", "Tema", "Especialidad", "Elemento", "Problema", "Recomendacion", "Impacto_Plazo", "Impacto_Economico", "Responsable", "Limite", "Estado", "Evidencia", "Valida_Tecnica", "Fecha_Tecnica", "Fecha_Incorporada", "Observacion", "Registrado_Por", "Registrado", "Id_Registro"],
+    "ING_Revision": ["Proyecto", "Codigo", "Tema", "Especialidad", "Elemento", "Revisar", "Sustento", "Cuidado", "Norma", "Estado", "Detalle", "Vinculo", "Revisado_Por", "Fecha", "Id_Registro"],
     "ING_Auditoria": ["Fecha_Hora", "Proyecto", "Que", "Clave", "Campo", "Antes", "Despues", "Usuario", "Rol"],
 }
 HOJAS = list(TABLAS) + ["Maestro_Proyectos", "Usuarios_Roles"]
@@ -748,6 +750,95 @@ def paso_cons(t, proyecto, codigo, paso, usuario, rol="pmo", d=None):
     else: dif = {"Estado": "Por validar" if r["Recomendacion"] else "Por resolver", "Observacion": nota, "Valida_Tecnica": "", "Fecha_Tecnica": "", "Fecha_Incorporada": ""}
     return [("ING_Constructibilidad", [], [(r, {c: v for c, v in dif.items() if not _igual(r.get(c), v)})])], [], []
 
+# ---------------------------------------------------------------- checklist de oportunidades y de constructibilidad
+# Cada punto se responde una vez por proyecto. «Aplica» crea la propuesta de valor y «No cumple» crea la observación: desde ahí siguen su propio camino.
+# Los puntos salen de pmo_checklist y de los que agrega el equipo, que quedan para todos los proyectos nuevos.
+SIN_REVISAR = "Por revisar"
+LISTAS = {"V": {"Nombre": "Checklist de valor", "Agrupa": "Especialidad", "Opciones": ["Aplica", "Ya viene así", "No aplica"], "Crea": "Aplica", "Hoja": "ING_Valor", "Grupos": ["Aplica, ya es propuesta", "Ya viene así en los planos", "No aplica", SIN_REVISAR], "Donde": "Proponer o corregir"},
+          "C": {"Nombre": "Checklist de constructibilidad", "Agrupa": "Tema", "Opciones": ["Cumple", "No cumple", "No aplica"], "Crea": "No cumple", "Hoja": "ING_Constructibilidad", "Grupos": ["Cumple", "No cumple", "No aplica", SIN_REVISAR], "Donde": "Registrar o corregir"}}
+
+def _puntos(t, lista):
+    """Los de la lista de arranque y los agregados por el equipo en cualquier proyecto."""
+    if lista == "V": out = [dict(zip(("Codigo", "Especialidad", "Elemento", "Revisar", "Sustento", "Cuidado", "Norma", "Impacto"), p), Tema="") for p in K.VALOR]
+    else: out = [dict(zip(("Codigo", "Tema", "Especialidad", "Elemento", "Revisar", "Sustento"), p), Cuidado="", Norma="", Impacto="") for p in K.CONSTRUCT]
+    x, vistos = t.get("ING_Revision"), {}
+    for r in ([] if x is None or x.empty else x.to_dict(orient="records")):
+        cod = _txt(r.get("Codigo"))
+        if not cod.startswith(f"{lista}-P"): continue
+        if _txt(r.get("Estado")) == RETIRADO: vistos[cod] = None
+        elif cod not in vistos: vistos[cod] = {**{c: _txt(r.get(c)) for c in ("Codigo", "Tema", "Especialidad", "Elemento", "Revisar", "Sustento", "Cuidado", "Norma")}, "Impacto": ""}
+    return out + [v for v in vistos.values() if v]
+
+def revision(t, proyecto, lista):
+    """La lista con lo que se respondió en este proyecto. Si lo que se creó ya no existe, el punto vuelve a estar por revisar."""
+    hechas = {r["Codigo"]: r for r in filas(t, "ING_Revision", proyecto) if r["Estado"] != RETIRADO}; L = LISTAS[lista]; out = []
+    creadas = {p["Codigo"]: p for p in (propuestas(t, proyecto) if lista == "V" else constructibilidad(t, proyecto))}
+    for p in _puntos(t, lista):
+        r = hechas.get(p["Codigo"]); v = creadas.get(r["Vinculo"]) if r and r["Vinculo"] else None
+        est = r["Estado"] if r and r["Estado"] in L["Opciones"] and (v or r["Estado"] != L["Crea"]) else SIN_REVISAR
+        g = 3 if est == SIN_REVISAR else L["Opciones"].index(est)
+        if v and v["Estado"] in ("Rechazada", "Descartada"): g = 2
+        elif v and v["Estado"] == "Incorporada": g = 0
+        out.append({**p, "_Reg": r, "Estado": est, "Detalle": r["Detalle"] if r else "", "Vinculo": v["Codigo"] if v else "", "Situacion": v["Estado"] if v else "", "Revisado_Por": r["Revisado_Por"] if r else "", "Fecha": r["Fecha"] if r else "", "Grupo": g, "Propio": p["Codigo"].startswith(f"{lista}-P")})
+    return out
+
+def por_grupo(puntos, lista):
+    """Una fila por especialidad o por tema, en el orden de la lista."""
+    c = LISTAS[lista]["Agrupa"]
+    return [{"Nombre": k, "Grupos": [sum(p[c] == k and p["Grupo"] == g for p in puntos) for g in range(4)], "Puntos": [p for p in puntos if p[c] == k]} for k in dict.fromkeys(p[c] for p in puntos)]
+
+def armar_revision(t, proyecto, lista, escritas, base, usuario, rol="pmo", nombre=""):
+    """Guarda lo que se respondió y crea la propuesta o la observación de lo que lo necesita, con el texto de la lista y lo que escribió la persona."""
+    L, err, nue, cam, creados = LISTAS[lista], [], [], [], []
+    if not puede(rol, "proponer"): return [], ["Tu función no llena el checklist."], []
+    if not vigente(t, proyecto): return [], ["Primero registra la recepción del anteproyecto aprobado."], []
+    actual, base = {p["Codigo"]: p for p in revision(t, proyecto, lista)}, {b["Codigo"]: b for b in base}; quien = {D.norm(e["Especialidad"]): e["Responsable"] for e in especialidades(t, proyecto)}
+    for f in escritas:
+        cod = _txt(f.get("Codigo")); a = actual.get(cod)
+        if not a: continue
+        x = {"Estado": _txt(f.get("Estado")) or SIN_REVISAR, "Detalle": " ".join(_txt(f.get("Detalle")).split())}; dif, choque = _comparar(a, base.get(cod, a), x, ["Estado", "Detalle"], cod); err += choque
+        if not dif: continue
+        if a["Vinculo"]: err.append(f"{cod} ya es {a['Vinculo']}: su cambio se hace en «{L['Donde']}»."); continue
+        if x["Estado"] != SIN_REVISAR and x["Estado"] not in L["Opciones"]: err.append(f"{cod}: elige una de las opciones."); continue
+        if x["Estado"] == SIN_REVISAR and x["Detalle"]: err.append(f"{cod}: escribiste un comentario, pero falta elegir la respuesta."); continue
+        if x["Estado"] in (L["Crea"], "No aplica") and not x["Detalle"]: err.append(f"{cod} · {a['Elemento']}: " + ("escribe por qué no aplica." if x["Estado"] == "No aplica" else ("escribe cómo viene hoy en los planos." if lista == "V" else "escribe qué pasa en los planos."))); continue
+        vin = ""
+        if x["Estado"] == L["Crea"]:
+            if lista == "V": p, e, _ = armar_propuesta(t, proyecto, {"Especialidad": a["Especialidad"], "Elemento": a["Elemento"], "Solucion_Original": x["Detalle"], "Solucion_Propuesta": a["Revisar"], "Justificacion": a["Sustento"] or a["Revisar"], "Riesgos": a["Cuidado"], "Impacto_Normativo": a["Norma"], "Responsable": quien.get(D.norm(a["Especialidad"]), "")}, usuario, rol, nombre)
+            else: p, e, _ = armar_constructibilidad(t, proyecto, {"Tema": a["Tema"], "Especialidad": a["Especialidad"], "Elemento": a["Elemento"], "Problema": x["Detalle"], "Recomendacion": a["Sustento"], "Responsable": quien.get(D.norm(a["Especialidad"]), "")}, usuario, rol, nombre)
+            if e: err += [f"{cod}: {m}" for m in e]; continue
+            reg = p[0][1][0]; pre, n = reg["Codigo"].split("-"); vin = f"{pre}-{int(n) + len(creados):02d}"; creados.append({**reg, "Codigo": vin})
+        r = {**x, "Vinculo": vin, "Revisado_Por": usuario if x["Estado"] != SIN_REVISAR else "", "Fecha": D.hoy().isoformat() if x["Estado"] != SIN_REVISAR else ""}
+        if a["_Reg"]: cam.append((a["_Reg"], {c: v for c, v in r.items() if not _igual(a["_Reg"].get(c), v)}))
+        else: nue.append({"Proyecto": proyecto, **{c: a[c] for c in ("Codigo", "Tema", "Especialidad", "Elemento", "Revisar", "Sustento", "Cuidado", "Norma")}, **r, "Id_Registro": nuevo_id()})
+    if err: return [], err, []
+    avi = []
+    if creados:
+        cs = [c["Codigo"] for c in creados]; avi.append((f"Se creó {cs[0]}" if len(cs) == 1 else f"Se crearon {', '.join(cs[:-1])} {'e' if lista == 'V' else 'y'} {cs[-1]}") + ("; falta el costo para saber cuánto baja el ratio." if lista == "V" else "; la recomendación está por validar."))
+        if lista == "V":
+            otras = [p for p in propuestas(t, proyecto) if p["Nivel"] < 3]; clave = lambda p: (D.norm(p["Especialidad"]), D.norm(p["Elemento"])); ks = [clave(c) for c in creados]
+            rep = list(dict.fromkeys(c["Elemento"] for c in creados if ks.count(clave(c)) > 1 or any(clave(o) == clave(c) for o in otras)))
+            if rep: avi.append(f"Hay más de una propuesta para {', '.join(rep)}: se toman como alternativas y solo suma una.")
+    return ([(L["Hoja"], creados, [])] if creados else []) + ([("ING_Revision", nue, cam)] if nue or cam else []), [], avi
+
+def agregar_punto(t, proyecto, lista, d, usuario, rol="pmo"):
+    """Un punto que no estaba en la lista. Queda para este y para los demás proyectos nuevos."""
+    if not puede(rol, "proponer"): return [], ["Tu función no agrega puntos al checklist."], []
+    x = {c: " ".join(_txt(d.get(c)).split()) for c in ("Tema", "Especialidad", "Elemento", "Revisar", "Sustento", "Cuidado")}
+    falta = [n for c, n in ((("Tema", "el tema"),) if lista == "C" else ()) + (("Especialidad", "la especialidad"), ("Elemento", "el elemento"), ("Revisar", "qué optimizar" if lista == "V" else "qué comprobar"), ("Sustento", "de dónde sale el ahorro" if lista == "V" else "qué recomendar si no cumple")) if not x[c]]
+    if falta: return [], [f"Falta {', '.join(falta)}."], []
+    igual = next((p["Codigo"] for p in _puntos(t, lista) if (D.norm(p["Elemento"]), D.norm(p["Revisar"])) == (D.norm(x["Elemento"]), D.norm(x["Revisar"]))), "")
+    if igual: return [], [f"Ese punto ya está en la lista: {igual}."], []
+    h = t.get("ING_Revision"); n = max((int(m[1]) for m in (re.match(rf"^{lista}-P(\d+)$", _txt(c)) for c in ([] if h is None or h.empty else h["Codigo"])) if m), default=0) + 1
+    return [("ING_Revision", [{"Proyecto": proyecto, "Codigo": f"{lista}-P{n:02d}", **x, "Norma": "", "Estado": SIN_REVISAR, "Id_Registro": nuevo_id()}], [])], [], []
+
+def quitar_punto(t, lista, codigo, rol="pmo"):
+    """Saca de la lista uno que agregó el equipo. Lo que ya se creó con él sigue igual."""
+    x = t.get("ING_Revision"); r = next((r for r in ([] if x is None or x.empty else x.to_dict(orient="records")) if _txt(r.get("Codigo")) == codigo), None)
+    if not puede(rol, "cerrar"): return [], ["Solo la PMO o Gerencia quitan puntos del checklist."], []
+    if not r or not codigo.startswith(f"{lista}-P"): return [], ["Solo se quitan los puntos que agregó el equipo."], []
+    return [("ING_Revision", [], [({c: _txt(r.get(c)) for c in TABLAS["ING_Revision"]}, {"Estado": RETIRADO})])], [], []
+
 # ---------------------------------------------------------------- panel
 def etapa(rec, ents):
     if not rec["Vigente"]: return "Sin anteproyecto"
@@ -802,15 +893,15 @@ def curva(ents, corte=None):
     return [{"Fecha": f, "Comprometidos": sum(c <= f for c in com), "Aprobados": sum(r <= f for r in real) if f <= corte else None} for f in cortes]
 
 # ---------------------------------------------------------------- auditoría
-_QUE = {"ING_Anteproyecto": "Anteproyecto", "ING_Checklist": "Documento", "ING_Especialidades": "Especialidad", "ING_Entregables": "Entregable", "ING_Versiones": "Versión", "ING_Valor": "Propuesta de valor", "ING_Interferencias": "Interferencia", "ING_Constructibilidad": "Constructibilidad"}
+_QUE = {"ING_Anteproyecto": "Anteproyecto", "ING_Checklist": "Documento", "ING_Especialidades": "Especialidad", "ING_Entregables": "Entregable", "ING_Versiones": "Versión", "ING_Valor": "Propuesta de valor", "ING_Interferencias": "Interferencia", "ING_Constructibilidad": "Constructibilidad", "ING_Revision": "Checklist"}
 _CAMPO = {"Fecha_Recepcion": "Fecha de recepción", "Entregado_Por": "Quién entrega", "Area_Construida": "Área construida", "Area_Util": "Área útil", "Presupuesto_Objetivo": "Presupuesto de partida", "Base_Presupuesto": "Base de los costos", "Ratio_Estimado": "Ratio estimado", "Sustento_Ratio": "De dónde sale el ratio", "Ya_Descontado": "Ahorros que ya venían en el presupuesto", "Restricciones_Tecnicas": "Restricciones técnicas", "Version": "Versión", "Comprometida": "Fecha comprometida", "Fecha_Real": "Fecha real", "Observacion": "Observación", "Revisado_Por": "Revisó", "Fecha_Revision": "Fecha de revisión",
           "Solucion_Original": "Solución original", "Solucion_Propuesta": "Solución propuesta", "Justificacion": "Justificación", "Alternativa_De": "Alternativa de", "Costo_Original": "Costo original", "Costo_Alternativo": "Costo alternativo", "Costo_Implementacion": "Costo de implementar", "Impacto_Plazo": "Impacto en plazo", "Impacto_Calidad": "Impacto en calidad", "Impacto_Normativo": "Impacto normativo",
           "Valida_Economica": "Validación económica", "Fecha_Economica": "Fecha de validación económica", "Valida_Tecnica": "Validación técnica", "Fecha_Tecnica": "Fecha de validación técnica", "Decidido_Por": "Decidió", "Fecha_Decision": "Fecha de decisión", "Fecha_Implementada": "Fecha de implementación", "Ahorro_Comprobado": "Ahorro comprobado", "Fecha_Verificada": "Fecha de verificación",
           "Especialidad_Origen": "Especialidad de origen", "Especialidad_Afectada": "Especialidad afectada", "Ubicacion": "Ubicación", "Descripcion": "Descripción", "Modelo_BIM": "Referencia BIM", "Limite": "Fecha límite", "Solucion": "Solución", "Evidencia_Solucion": "Enlace de la solución", "Enviada_Por": "Envió la solución", "Fecha_Envio": "Fecha de envío", "Aceptada_Por": "Aceptó", "Fecha_Resuelta": "Fecha en que se resolvió",
-          "Plano_Corregido": "Plano corregido", "Verificada_Por": "Verificó", "Cerrada_Por": "Cerró", "Fecha_Cierre": "Fecha de cierre", "Recomendacion": "Recomendación", "Impacto_Economico": "Impacto económico", "Fecha_Incorporada": "Fecha en que se incorporó"}
+          "Plano_Corregido": "Plano corregido", "Verificada_Por": "Verificó", "Cerrada_Por": "Cerró", "Fecha_Cierre": "Fecha de cierre", "Recomendacion": "Recomendación", "Impacto_Economico": "Impacto económico", "Fecha_Incorporada": "Fecha en que se incorporó", "Detalle": "Comentario", "Vinculo": "Se creó"}
 MONTOS = {_CAMPO[c] for c in ("Presupuesto_Objetivo", "Ratio_Estimado", *COSTOS, "Ahorro_Comprobado", "Impacto_Economico")}  # en el historial, solo para quien ve montos
 
-def _clave(hoja, r): return {"ING_Anteproyecto": r.get("Version"), "ING_Checklist": r.get("Documento"), "ING_Especialidades": r.get("Especialidad"), "ING_Entregables": f"{r.get('Codigo')} {r.get('Entregable')}", "ING_Versiones": f"{r.get('Codigo')} {r.get('Version')}", "ING_Valor": f"{r.get('Codigo')} {r.get('Elemento')}", "ING_Interferencias": f"{r.get('Codigo')} {r.get('Ubicacion')}", "ING_Constructibilidad": f"{r.get('Codigo')} {r.get('Elemento')}"}[hoja]
+def _clave(hoja, r): return {"ING_Anteproyecto": r.get("Version"), "ING_Checklist": r.get("Documento"), "ING_Especialidades": r.get("Especialidad"), "ING_Entregables": f"{r.get('Codigo')} {r.get('Entregable')}", "ING_Versiones": f"{r.get('Codigo')} {r.get('Version')}", "ING_Valor": f"{r.get('Codigo')} {r.get('Elemento')}", "ING_Interferencias": f"{r.get('Codigo')} {r.get('Ubicacion')}", "ING_Constructibilidad": f"{r.get('Codigo')} {r.get('Elemento')}", "ING_Revision": f"{r.get('Codigo')} {r.get('Elemento')}"}[hoja]
 
 def auditar(proyecto, partes, usuario, rol):
     """Una línea por cada dato que cambia, con lo que decía antes: quién, cuándo y qué."""
