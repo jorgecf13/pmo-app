@@ -3803,31 +3803,33 @@ try:
             if len(cola) > tope: st.caption(f"Se ven las {tope} primeras de {len(cola)}: las demás aparecen al atender estas.")
 
         def bloque_checklist(lista):
-            """Lo que conviene revisar en todo edificio, por especialidad o por tema. Se responde en la misma fila y se guarda todo junto."""
-            L, es_v, llena = I.LISTAS[lista], lista == "V", puede_ing("proponer"); pts = st.session_state.setdefault("ing_base", {}).setdefault(f"rev{lista}_{firma_in}", I.revision(t_in, proy_op, lista)); grupos = I.por_grupo(pts, lista); n_g = lambda g: sum(p["Grupo"] == g for p in pts)
-            st.caption("Optimizaciones usuales en edificios de vivienda. Ninguna cambia el anteproyecto aprobado. Al marcar **Aplica** se crea la propuesta y sigue su camino: costos, validación y ratio por m²." if es_v else "Lo que conviene comprobar en los planos antes de construir. Al marcar **No cumple** se crea la observación con su recomendación, lista para validar.")
-            k = st.columns(4); k[0].metric("Puntos revisados", f"{len(pts) - n_g(3)} de {len(pts)}")
-            for c, g, tit in zip(k[1:], (0, 1, 2), ("Ya son propuesta", "Ya vienen así", "No aplican") if es_v else ("Cumplen", "No cumplen", "No aplican")): c.metric(tit, n_g(g))
-            a, b = st.columns(2)
-            with a: render_grupos("☑️ Avance por especialidad" if es_v else "☑️ Avance por tema", [(g["Nombre"], g["Grupos"], "") for g in grupos], L["Grupos"], "", "", C_REVISION[lista], lambda g: f"{sum(g[:3])} de {sum(g)}")
-            with b:
-                foco = list({(p["Especialidad"], p["Elemento"]): p for p in reversed(pts) if p["Grupo"] == 3 and p["Impacto"] == "Alto" and not any(o["Grupo"] == 0 and o["Elemento"] == p["Elemento"] for o in pts)}.values())[::-1] if es_v else [p for p in pts if p["Grupo"] == 1]
-                lineas = "".join(f'<div style="padding:7px 0;border-top:1px solid var(--linea);"><div style="font-size:12.5px;font-weight:600;color:var(--texto);">{html.escape(p["Elemento"])}</div><div style="font-size:11.5px;color:var(--suave);">{html.escape(p["Especialidad"] + (" · " + p["Sustento"] if es_v else f" · {p["Vinculo"]} {p["Situacion"].lower()}"))}</div></div>' for p in foco[:7])
-                tarjeta_grafico("🎯 Por dónde empezar" if es_v else "🔧 Lo que no cumple", [], lineas or f'<div style="font-size:12.5px;color:var(--suave);">{"✅ Ya se revisó todo lo de mayor impacto." if es_v else "✅ Nada marcado como «No cumple»."}</div>', f"Los primeros 7 de {len(foco)}." if len(foco) > 7 else "")
+            """Lo que conviene revisar en todo edificio, por especialidad o por tema. Se responde en la misma fila y se guarda todo junto. Sin la recepción del anteproyecto solo se lee."""
+            L, es_v, llena = I.LISTAS[lista], lista == "V", bool(vig) and puede_ing("proponer"); pts = st.session_state.setdefault("ing_base", {}).setdefault(f"rev{lista}_{firma_in}", I.revision(t_in, proy_op, lista)); grupos = I.por_grupo(pts, lista); n_g = lambda g: sum(p["Grupo"] == g for p in pts)
+            st.caption(("Optimizaciones usuales en edificios de vivienda. Ninguna cambia el anteproyecto aprobado." if es_v else "Lo que conviene comprobar en los planos antes de construir.") + ("" if not vig else " Al marcar **Aplica** se crea la propuesta y sigue su camino: costos, validación y ratio por m²." if es_v else " Al marcar **No cumple** se crea la observación con su recomendación, lista para validar."))
+            if vig:
+                k = st.columns(4); k[0].metric("Puntos revisados", f"{len(pts) - n_g(3)} de {len(pts)}")
+                for c, g, tit in zip(k[1:], (0, 1, 2), ("Ya son propuesta", "Ya vienen así", "No aplican") if es_v else ("Cumplen", "No cumplen", "No aplican")): c.metric(tit, n_g(g))
+                a, b = st.columns(2)
+                with a: render_grupos("☑️ Avance por especialidad" if es_v else "☑️ Avance por tema", [(g["Nombre"], g["Grupos"], "") for g in grupos], L["Grupos"], "", "", C_REVISION[lista], lambda g: f"{sum(g[:3])} de {sum(g)}")
+                with b:
+                    foco = list({(p["Especialidad"], p["Elemento"]): p for p in reversed(pts) if p["Grupo"] == 3 and p["Impacto"] == "Alto" and not any(o["Grupo"] == 0 and o["Elemento"] == p["Elemento"] for o in pts)}.values())[::-1] if es_v else [p for p in pts if p["Grupo"] == 1]
+                    lineas = "".join(f'<div style="padding:7px 0;border-top:1px solid var(--linea);"><div style="font-size:12.5px;font-weight:600;color:var(--texto);">{html.escape(p["Elemento"])}</div><div style="font-size:11.5px;color:var(--suave);">{html.escape(p["Especialidad"] + (" · " + p["Sustento"] if es_v else f" · {p["Vinculo"]} {p["Situacion"].lower()}"))}</div></div>' for p in foco[:7])
+                    tarjeta_grafico("🎯 Por dónde empezar" if es_v else "🔧 Lo que no cumple", [], lineas or f'<div style="font-size:12.5px;color:var(--suave);">{"✅ Ya se revisó todo lo de mayor impacto." if es_v else "✅ Nada marcado como «No cumple»."}</div>', f"Los primeros 7 de {len(foco)}." if len(foco) > 7 else "")
             cab = {"Estado": "¿Aplica?", "Punto": "Qué optimizar", "Detalle": "Cómo viene hoy, o por qué no", "Creada": "Propuesta", "Impacto": "Impacto", "Sustento": "De dónde sale el ahorro", "Cuidado": "Qué cuidar", "Norma": "Norma", "Codigo": "Código"} if es_v else {"Estado": "¿Cumple?", "Punto": "Qué comprobar", "Detalle": "Qué pasa, o por qué no aplica", "Creada": "Observación", "Sustento": "Qué recomendar si no cumple", "Especialidad": "Especialidad", "Codigo": "Código"}
             ancho = {"Codigo": 92, "Punto": 310, "Estado": 118, "Detalle": 235, "Creada": 130, "Sustento": 250, "Cuidado": 290, "Norma": 110, "Impacto": 82, "Especialidad": 150}; editadas = []
+            if not vig: cab = {c: n for c, n in cab.items() if c not in ("Estado", "Detalle", "Creada")}
             tabla_r = lambda ps: pd.DataFrame([{**{c: p.get(c) or None for c in cab}, "Punto": f"{p['Elemento']}: {p['Revisar'][0].lower() + p['Revisar'][1:]}", "Creada": f"{p['Vinculo']} · {p['Situacion']}" if p["Vinculo"] else None} for p in ps], columns=list(cab)).astype("string")
             cfg_r = {c: (lista_in(n, [I.SIN_REVISAR] + L["Opciones"], ancho[c], required=True) if c == "Estado" else st.column_config.TextColumn(n, width=ancho[c])) for c, n in cab.items()}
             for n, g in enumerate(grupos):
                 falta = g["Grupos"][3]; tot = len(g["Puntos"])
-                with st.expander(f"{'✅' if not falta else ('🟡' if falta < tot else '⚪')} {g['Nombre']} · {tot - falta} de {tot} revisados", expanded=n == 0):
+                with st.expander(f"{'✅' if not falta else ('🟡' if falta < tot else '⚪')} {g['Nombre']} · {tot - falta} de {tot} revisados" if vig else f"{g['Nombre']} · {tot} puntos", expanded=n == 0):
                     d_r, alto = tabla_r(g["Puntos"]), 74 * tot + 40
                     if llena: editadas += a_filas(st.data_editor(d_r, key=f"ing_rev{lista}_{n}_{firma_in}", hide_index=True, use_container_width=True, placeholder="", row_height=74, height=alto, disabled=[c for c in cab if c not in ("Estado", "Detalle")], column_config=cfg_r))
                     else: st.dataframe(d_r, hide_index=True, use_container_width=True, placeholder="", row_height=74, height=alto, column_config=cfg_r)
             if llena:
                 st.caption("Si marcas varias del mismo elemento se toman como alternativas y solo suma una. El impacto es orientativo; el ahorro real sale del costo de cada propuesta." if es_v else "Lo que se corrige en los planos pasa solo a «Cumple».")
                 if st.button("Guardar checklist", type="primary", key=f"btn_ing_rev{lista}"): guardar_ing(lambda t: I.armar_revision(t, proy_op, lista, editadas, pts, usuario_reg, rol_actual, nombre_actual), "Checklist guardado.")
-            boton_excel(pd.DataFrame([{("Especialidad" if es_v else "Tema"): p[L["Agrupa"]], **({} if es_v else {"Especialidad": p["Especialidad"]}), "Código": p["Codigo"], "Elemento": p["Elemento"], cab["Punto"]: p["Revisar"], cab["Sustento"]: p["Sustento"], **({"Qué cuidar": p["Cuidado"], "Norma": p["Norma"], "Impacto": p["Impacto"]} if es_v else {}), cab["Estado"]: p["Estado"], cab["Detalle"]: p["Detalle"], cab["Creada"]: f"{p['Vinculo']} {p['Situacion']}".strip(), "Revisó": p["Revisado_Por"], "Fecha": I.f_corta(p["Fecha"])} for p in pts]), "⬇️ Descargar checklist (Excel)", f"{'Checklist_valor' if es_v else 'Checklist_constructibilidad'}_{D.norm(proy_op)}_{hoy_in}.xlsx", "Checklist", f"dl_ing_rev{lista}")
+            boton_excel(pd.DataFrame([{("Especialidad" if es_v else "Tema"): p[L["Agrupa"]], **({} if es_v else {"Especialidad": p["Especialidad"]}), "Código": p["Codigo"], "Elemento": p["Elemento"], cab["Punto"]: p["Revisar"], cab["Sustento"]: p["Sustento"], **({"Qué cuidar": p["Cuidado"], "Norma": p["Norma"], "Impacto": p["Impacto"]} if es_v else {}), **({cab["Estado"]: p["Estado"], cab["Detalle"]: p["Detalle"], cab["Creada"]: f"{p['Vinculo']} {p['Situacion']}".strip(), "Revisó": p["Revisado_Por"], "Fecha": I.f_corta(p["Fecha"])} if vig else {})} for p in pts]), "⬇️ Descargar checklist (Excel)", f"{'Checklist_valor' if es_v else 'Checklist_constructibilidad'}_{D.norm(proy_op)}_{hoy_in}.xlsx", "Checklist", f"dl_ing_rev{lista}")
             if llena:
                 with st.expander("➕ Agregar un punto que no está en la lista"):
                     q = lambda c: f"ing_ra{lista}_{c}_{firma_in}"; cs = st.columns(2 if es_v else 3); d_n = {} if es_v else {"Tema": cs[0].selectbox("Tema", con_lista(list(I.TEMAS), []), index=None, placeholder="Elige", key=q("te"))}
@@ -3907,9 +3909,9 @@ try:
                 else:
                     st.markdown(f"**Entregó:** {vig['Entregado_Por']} · **Área útil:** " + (f"{D.num(vig['Area_Util']):,.2f} m²" if vig["Area_Util"] else "sin dato") + f" · **Niveles:** {vig['Niveles'] or 'sin dato'}")
                     if ve_montos:
-                        en_b = f"en {z_v['Base'][0].lower()}{z_v['Base'][1:]}"
-                        st.markdown({"Presupuesto": f"**Presupuesto de partida:** S/ {z_v['Presupuesto']:,.2f}, {en_b} · **Ratio de partida:** S/ {z_v['Partida']:,.2f} por m²" + (f", con S/ {z_v['Incluido']:,.0f} sumados de vuelta de {', '.join(z_v['Dentro'])}" if z_v["Incluido"] else ""),
-                                     "Estimado": f"**Ratio de partida estimado:** S/ {z_v['Partida']:,.2f} por m², {en_b} · **Sale de:** {z_v['Sustento']}  \nEl presupuesto se completa aquí mismo cuando haya ingeniería para presupuestar."}.get(z_v["Origen"], "**Ratio de partida:** falta. Mientras no haya presupuesto, escribe un ratio estimado por m²."))
+                        en_b, parte = f"en {z_v['Base'][0].lower()}{z_v['Base'][1:]}", z_v["Partida"] or 0.0  # sin ratio ni presupuesto todavía no hay partida
+                        st.markdown({"Presupuesto": f"**Presupuesto de partida:** S/ {z_v['Presupuesto']:,.2f}, {en_b} · **Ratio de partida:** S/ {parte:,.2f} por m²" + (f", con S/ {z_v['Incluido']:,.0f} sumados de vuelta de {', '.join(z_v['Dentro'])}" if z_v["Incluido"] else ""),
+                                     "Estimado": f"**Ratio de partida estimado:** S/ {parte:,.2f} por m², {en_b} · **Sale de:** {z_v['Sustento']}  \nEl presupuesto se completa aquí mismo cuando haya ingeniería para presupuestar."}.get(z_v["Origen"], "**Ratio de partida:** falta. Mientras no haya presupuesto, escribe un ratio estimado por m²."))
                     for c, tit in (("Restricciones_Tecnicas", "Restricciones técnicas"), ("Condicionantes", "Condicionantes normativos"), ("Observaciones", "Observaciones de recepción")):
                         if vig[c]: st.markdown(f"**{tit}:** " + vig[c].replace("\n", "  \n"))
                     if vig["Enlace"]: st.link_button("Abrir los planos aprobados", vig["Enlace"])
@@ -3931,7 +3933,7 @@ try:
                     else: st.dataframe(df_d, hide_index=True, use_container_width=True, placeholder="", column_config=cfg_d)
 
         elif pagina == "ing_valor":
-            if not vig: st.info("Primero se registra la recepción del anteproyecto aprobado: de ahí sale el ratio de partida."); ir_ing("Ir a la recepción", "ing_recepcion", "ing_ir_rec3"); st.stop()
+            if not vig: st.info("Para responder el checklist y ver cuánto baja el ratio, primero se registra la recepción del anteproyecto aprobado. Mientras tanto, aquí está la lista completa."); ir_ing("Ir a la recepción", "ing_recepcion", "ing_ir_rec3"); st.markdown("##### ☑️ Checklist"); bloque_checklist("V"); st.stop()
             props, costea = z_v["Props"], puede_ing("costear"); por_cod = {p["Codigo"]: p for p in props}; ahorro_p = lambda p: p["Suma"] if p["Nivel"] < 2 else p["Neto"]; decide_v = puede_ing("revisar") or costea; nom_p = lambda c: f"{c} · {por_cod[c]['Elemento']}"
             if not ve_montos:
                 k = st.columns(4); n_e = lambda *es: sum(p["Estado"] in es for p in props)
@@ -4046,7 +4048,7 @@ try:
             with tc["🧾 Historial"]: tabla_historial([h for h in I.historial(t_in, proy_op) if h["Que"] == "Interferencia"], "ic")
 
         elif pagina == "ing_construct":
-            if not vig: st.info("Primero se registra la recepción del anteproyecto aprobado."); ir_ing("Ir a la recepción", "ing_recepcion", "ing_ir_rec5"); st.stop()
+            if not vig: st.info("Para responder el checklist, primero se registra la recepción del anteproyecto aprobado. Mientras tanto, aquí está la lista completa."); ir_ing("Ir a la recepción", "ing_recepcion", "ing_ir_rec5"); st.markdown("##### ☑️ Checklist"); bloque_checklist("C"); st.stop()
             cos, costea = z_in["Cons"], puede_ing("costear"); por_co = {r["Codigo"]: r for r in cos}; cola = [(r, ps) for r in cos for ps in [I.pasos_cons(r, rol_actual, usuario_reg)] if ps and r["Estado"] not in ("Incorporada", "Descartada")]
             nombres_o = ["📊 Cómo va", "☑️ Checklist"] + (["➕ Registrar o corregir"] if puede_ing("proponer") else []) + (["✅ Validar e incorporar"] if puede_ing("revisar") else []) + ["🧾 Historial"]; to = dict(zip(nombres_o, st.tabs(nombres_o)))
             with to["☑️ Checklist"]: bloque_checklist("C")
