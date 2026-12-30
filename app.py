@@ -134,7 +134,7 @@ NOMBRES_VACIADOS = {**NOMBRES_CONCRETO, "Material": "Resistencia", "Desperdicio"
 NOMBRES_RS = {"Codigo_Partida": "Ítem", "Metrado_Real": "Ejecutado", "Unidad": "Und", "Ejecuta": "In house o SC", "Subcontratista": "Nombre del SC", "Estado_Validacion": "Estado", "Piso_Sector": "Elemento o sector", "Metrado_Plan": "Programado", "Cumplio": "Cumplió", "Comentario_Validacion": "Observación", "Registrado_Por": "Registró", "Al_Aprobar": "Avance al aprobar (%)"}
 NOMBRES_AVANCE = {"Avance_Real": "Avance (%)", "Avance_Plan": "Plan (%)", "Meta": "Presupuesto (S/)", "Valor_Plan": "Planificado (S/)", "Valor_Ganado": "Ganado (S/)", "PU_Meta": "P.U. (S/)", "Unidad": "Und", "Aprobado": "Ejecutado", "De_Valorizacion": "De valorizaciones", "Por_Validar": "Por validar", "Plan_Pct": "Plan (%)", "Real_Pct": "Avance (%)"}
 NOMBRES_KX = {"Tipo_Movimiento": "Movimiento", "Documento_Ref": "Guía o vale", "Costo_Unitario": "Costo unitario (S/)", "Costo_Total": "Costo total (S/)", "Costo_ME": "Costo unitario (US$)", "Tipo_Cambio": "Tipo de cambio", "Cant_Guia": "Según guía", "Conformidad": "Cómo llegó", "Subcontratista": "Entregado a SC", "Descontar_SC": "Se le descuenta", "Responsable": "Retira o recibe", "Observacion": "Observación", "Registrado_Por": "Registró", "Estado_Validacion": "Validación", "Comentario_Validacion": "Lo que observó quien valida", "Codigo": "Código", "Codigo_Req": "Pedido o compra"}
-NOMBRES_ALM = {"Situacion": "Situación", "Stock": "En almacén", "Dias": "Alcanza (días)", "Uso_Semanal": "Uso por semana", "Por_Validar": "Por validar", "Codigo": "Código", "Costo_Promedio": "Costo promedio (S/)", "Valorizado": "Valor (S/)", "Ppto": "Presupuesto", "Usado_Pct": "Usado (%)", "Ppto_SC": "Lo pone el SC", "Meta": "Meta (S/)", "A_Descontar": "Para descontar", "Monto_Descontar": "Para descontar (S/)", "Lo_Pone": "Según el presupuesto lo pone",
+NOMBRES_ALM = {"Situacion": "Situación", "Stock": "En almacén", "Ult_Ingreso": "Último ingreso", "Dias": "Alcanza (días)", "Uso_Semanal": "Uso por semana", "Por_Validar": "Por validar", "Codigo": "Código", "Costo_Promedio": "Costo promedio (S/)", "Valorizado": "Valor (S/)", "Ppto": "Presupuesto", "Usado_Pct": "Usado (%)", "Ppto_SC": "Lo pone el SC", "Meta": "Meta (S/)", "A_Descontar": "Para descontar", "Monto_Descontar": "Para descontar (S/)", "Lo_Pone": "Según el presupuesto lo pone",
                "En_Almacen": "En almacén", "Falta_Comprar": "Hay que comprar", "En_Compra": "Ya se compra", "Para_Cuando": "Para cuándo", "Item": "Partida", "Pidio": "Pidió", "Inicial": "Había (S/)", "Ingresos": "Ingresó (S/)", "Consumido": "Consumido, en el RO (S/)", "A_Descontar_S": "Entregado a SC para descontar (S/)", "Ajustes": "Ajustes por conteo (S/)", "Previsto": "Gasto previsto (S/)"}
 NOMBRES_VAL = {"Conforme": "Conformidad del Residente", "SC": "Subcontratista", "N_Val": "Valorizaciones", "Vigente": "Vigente (S/)", "Valorizado": "Valorizado (S/)", "Avance_Pct": "Avance (%)", "Falta": "Ejecutado sin valorizar (S/)", "Saldo": "Saldo (S/)", "Por_Aprobar": "Por aprobar (S/)", "Por_Amortizar": "Adelanto por amortizar (S/)", "Fondo_Retenido": "Fondo retenido (S/)", "Material": "Material por descontar (S/)", "Item": "Ítem", "Unidad": "Und", "A_Valorizar": "Metrado", "PU": "P.U. (S/)", "Peso_Pct": "Peso (%)", "Monto": "Monto (S/)",
                "Bruto": "Valorizado (S/)", "Amortizacion": "Adelanto (S/)", "Materiales": "Material (S/)", "Otros": "Otros descuentos (S/)", "Motivo_Otros": "Motivo", "IGV": "IGV (S/)", "Fondo": "Fondo de garantía (S/)", "Neto": "Neto a pagar (S/)", "Numero": "N°", "Registrado_Por": "Registró", "Comentario_Validacion": "Observación"}
@@ -166,9 +166,10 @@ def mostrar_alm(df, nombres, **opciones):
     """Tabla de almacén: miles con coma, soles con dos decimales y celdas vacías en blanco."""
     v = df.rename(columns=nombres)
     es_n = [c for c in v.columns if pd.api.types.is_numeric_dtype(v[c])]
+    es_f = [c for c in v.columns if pd.api.types.is_datetime64_any_dtype(v[c])]  # quedan como fecha, para que se ordenen bien
     for c in v.columns:
-        if c not in es_n: v[c] = ["" if x is None or x != x else str(x) for x in v[c]]
-    return st.dataframe(v.style.format({c: (lambda x, q=c: "" if pd.isna(x) else (f"{x:,.2f}" if q.endswith(("(S/)", "(US$)")) else (f"{x:.3f}" if q == "Tipo de cambio" else D.cant(x)))) for c in es_n}), use_container_width=True, hide_index=True, placeholder="", **opciones)
+        if c not in es_n + es_f: v[c] = ["" if x is None or x != x else str(x) for x in v[c]]
+    return st.dataframe(v.style.format({**{c: (lambda x: "" if pd.isna(x) else f"{x:%d/%m/%Y}") for c in es_f}, **{c: (lambda x, q=c: "" if pd.isna(x) else (f"{x:,.2f}" if q.endswith(("(S/)", "(US$)")) else (f"{x:.3f}" if q == "Tipo de cambio" else D.cant(x)))) for c in es_n}}), use_container_width=True, hide_index=True, placeholder="", **opciones)
 
 def detalle_valorizacion(v):
     return pd.DataFrame([{"Item": str(d.get("i")).removeprefix(D.PROPIA), "Partida": d.get("p"), "Etapa": d.get("e"), "Unidad": d.get("u"), "A_Valorizar": D.num(d.get("m")), "PU": D.num(d.get("pu")), "Peso_Pct": D.num(d.get("w")), "Monto": D.num(d.get("t"))} for d in v["Detalle"]], columns=["Item", "Partida", "Etapa", "Unidad", "A_Valorizar", "PU", "Peso_Pct", "Monto"])
@@ -3092,6 +3093,9 @@ try:
         proy_op = resolver_proyecto()
         t_st = sin_precio_meta(leer_tablas(libro, tuple(D.HOJAS_TABLERO)))
         df_ex = D.existencias(t_st, proy_op)
+        ing_st = {}  # {código: [(fecha, cantidad)]}, lo aprobado y lo que espera validación
+        for m_ in D._movs(t_st, proy_op):
+            if m_["_t"] == "entrada" and m_["_f"] and m_["_f"] <= D.hoy(): ing_st.setdefault(m_["_c"], []).append((m_["_f"], m_["_q"]))
         tabs_s = st.tabs(["📦 Stock", "📈 Ingresos y salidas", "🎯 Contra el presupuesto", "🤝 Entregado a SC"] + (["💰 Valor por mes"] if ve_costos else []))
         with tabs_s[0]:
             if df_ex.empty: st.info("Aún no hay stock. Se forma con los ingresos o con el primer conteo físico, en Ingresos y salidas.")
@@ -3101,10 +3105,10 @@ try:
                 if ve_costos: m4.metric("Valor del almacén", f"S/ {df_ex['Valorizado'].sum():,.0f}")
                 ver_s = st.radio("Mostrar", ["Todos", "Los que hay que pedir", "Con stock"], horizontal=True, key="st_ver", label_visibility="collapsed")
                 v_s = df_ex if ver_s == "Todos" else df_ex[df_ex["Situacion"].isin(D.SIT_PEDIR) if ver_s != "Con stock" else df_ex["Stock"] > 0]
-                v_s = v_s.assign(Situacion=[f"{ICONO_STOCK[x]} {x}" for x in v_s["Situacion"]])
+                v_s = v_s.assign(Situacion=[f"{ICONO_STOCK[x]} {x}" for x in v_s["Situacion"]], Ult_Ingreso=pd.to_datetime([max(ing_st[c_])[0] if c_ in ing_st else None for c_ in v_s["Codigo"]]))
                 if v_s.empty: st.success("Ningún material por pedir.")
-                else: mostrar_alm(v_s[["Situacion", "Material", "Stock", "Unidad", "Dias", "Uso_Semanal", "Por_Validar", "Codigo"] + (["Costo_Promedio", "Valorizado"] if ve_costos else [])], NOMBRES_ALM)
-                st.caption(f"Incluye lo que todavía espera validación, porque ya está en el almacén o en obra. El uso por semana sale de las últimas {D.SEMANAS_USO} semanas. 🔴 alcanza para {D.DIAS_URGENTE} días o menos; 🟠 para {D.DIAS_PEDIR} días o menos.")
+                else: mostrar_alm(v_s[["Situacion", "Material", "Stock", "Unidad", "Ult_Ingreso", "Dias", "Uso_Semanal", "Por_Validar", "Codigo"] + (["Costo_Promedio", "Valorizado"] if ve_costos else [])], NOMBRES_ALM)
+                st.caption(f"Incluye lo que todavía espera validación, porque ya está en el almacén o en obra. El uso por semana sale de las últimas {D.SEMANAS_USO} semanas. 🔴 alcanza para {D.DIAS_URGENTE} días o menos; 🟠 para {D.DIAS_PEDIR} días o menos. Si un material entró varias veces se ve la última fecha; las demás están en la pestaña Ingresos y salidas.")
         with tabs_s[1]:
             et_g = {} if df_ex.empty else {r["Codigo"]: f"{r['Codigo']} · {r['Material']} ({r['Unidad']})" for r in df_ex.to_dict(orient="records")}
             if not et_g: st.info("Sin movimientos registrados en esta obra.")
@@ -3115,6 +3119,7 @@ try:
                 else:
                     grafico_material(df_g, next(r["Unidad"] for r in df_ex.to_dict(orient="records") if r["Codigo"] == c_g))
                     st.caption("Acumulado por semana. La distancia entre las dos líneas es lo que debería quedar en el almacén, sin contar los ajustes por conteo.")
+                    if c_g in ing_st: mostrar_alm(pd.DataFrame([{"Fecha de ingreso": pd.Timestamp(f_), "Cantidad": q_, "Unidad": next(r["Unidad"] for r in df_ex.to_dict(orient="records") if r["Codigo"] == c_g)} for f_, q_ in sorted(ing_st[c_g], reverse=True)]), NOMBRES_ALM)
                     with st.expander("Ver los datos"): st.dataframe(df_g.assign(Semana_al=[f"{x:%d/%m/%Y}" for x in df_g["Semana_al"]]).rename(columns={"Semana_al": "Semana al"}), use_container_width=True, hide_index=True)
         with tabs_s[2]:
             por_f = st.checkbox("Separar por fase", key="st_fase")
