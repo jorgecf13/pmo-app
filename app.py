@@ -96,7 +96,7 @@ MODULOS = {
 # Con qué pantalla abre cada función, y cómo se llama.
 INICIO_ROL = {"pmo": "Home", "gerencia": "Home", "residencia": "mi_obra", "produccion": "prod_panel", "capataz": "prod_panel", "oficina_tecnica": "ot_valorizaciones", "administracion": "plan_personal", "logistica": "log_panel", "almacen": "log_kardex", "proyectos": "prod_panel", "ssoma": "prod_panel", "coordinador": "ing_panel", "arquitecto": "ing_plan", "especialista": "ing_plan", "presupuestos": "ing_valor"}
 NOMBRE_ROL = {"pmo": "PMO y Gerencia", "residencia": "Residente", "produccion": "Producción", "capataz": "Capataz", "oficina_tecnica": "Oficina Técnica", "administracion": "Administración", "logistica": "Logística", "almacen": "Almacén", "proyectos": "Proyectos", "coordinador": "Coordinador", "arquitecto": "Arquitecto", "especialista": "Especialista", "presupuestos": "Presupuestos", "ssoma": "SSOMA"}
-SOLO_VE = ("Home", "mi_obra", "ing_panel", "prod_panel", "prod_reportes", "log_panel", "log_stock", "log_reportes", "ro_obra", "accesos")  # aquí nadie registra, tampoco la PMO
+SOLO_VE = ("Home", "mi_obra", "ing_panel", "prod_panel", "prod_reportes", "log_panel", "log_stock", "log_reportes", "accesos")  # aquí nadie registra, tampoco la PMO
 
 def accesos_rol(rol_norm):
     """{pantalla: «registra», «aprueba» o «ve»} de esa función, en el orden del menú."""
@@ -621,14 +621,29 @@ def escribir_hoja_completa(ws, matriz, value_input_option="RAW", previos=None):
         escribir(ws, "resize", rows=max(ws.row_count, alto), cols=max(ws.col_count, ancho))
     escribir(ws, "update", values=completa, range_name="A1", value_input_option=value_input_option)
 
-def reemplazar_filas_proyecto(ws, encabezados, proyectos, filas_nuevas):
-    # Cambia solo las filas de los proyectos indicados y conserva las demás tal como están en la hoja.
+def hoja_con_proyecto(ws, encabezados, proyectos, filas_nuevas):
+    # Cambia solo las filas de los proyectos indicados y conserva las demás tal como están en la hoja. Devuelve cómo queda la hoja y cómo estaba.
     previos = ws.get_all_values(value_render_option="UNFORMATTED_VALUE", date_time_render_option="FORMATTED_STRING")
     col_proy = _buscar_columna(encabezados, ["Proyecto", "Nombre_Proyecto", "Obra"])
     if not col_proy: raise ValueError(f"La hoja `{ws.title}` no tiene columna de Proyecto. No se cambió nada.")
     i_proy, objetivo = encabezados.index(col_proy), {str(p).strip().lower() for p in proyectos}
     conservar = [f for f in previos[1:] if any(str(c).strip() for c in f) and str(f[i_proy] if len(f) > i_proy else "").strip().lower() not in objetivo]
-    escribir_hoja_completa(ws, [encabezados] + conservar + filas_nuevas, previos=previos)
+    return [encabezados] + conservar + filas_nuevas, previos
+
+def reemplazar_filas_proyecto(ws, encabezados, proyectos, filas_nuevas):
+    matriz, previos = hoja_con_proyecto(ws, encabezados, proyectos, filas_nuevas)
+    escribir_hoja_completa(ws, matriz, previos=previos)
+
+def escribir_hojas_juntas(libro, hojas, celdas=()):
+    """hojas = [(hoja, cómo queda, cómo estaba)]; celdas = [(hoja, fila, columna, valor)] de otra hoja. Van en una sola petición: si Google la rechaza, no cambia nada."""
+    datos = [{"range": f"'{ws.title}'!{gspread.utils.rowcol_to_a1(f, c)}", "values": [[v]]} for ws, f, c, v in celdas]
+    for ws, matriz, previos in hojas:
+        alto, ancho = max(len(matriz), len(previos)), max(len(f) for f in matriz + previos)
+        if ws.row_count < alto or ws.col_count < ancho: escribir(ws, "resize", rows=max(ws.row_count, alto), cols=max(ws.col_count, ancho))
+        datos.append({"range": f"'{ws.title}'!A1:{gspread.utils.rowcol_to_a1(alto, ancho)}", "values": [list(f) + [""] * (ancho - len(f)) for f in matriz] + [[""] * ancho for _ in range(alto - len(matriz))]})
+    try: libro.values_batch_update({"valueInputOption": "RAW", "data": datos})
+    finally:
+        for titulo in {ws.title for ws, *_ in [*hojas, *celdas]}: hojas_leidas().marcar(titulo)
 
 def validar_columnas_carga(encabezados, columnas_archivo, reemplazar):
     if not encabezados: return
@@ -796,6 +811,40 @@ def mostrar_faltantes(t, proyecto, tablero, corte, sirve):
         if filas: st.markdown("<div style='overflow-x:auto'><table style='width:100%;border-collapse:collapse;font-size:13.5px'><tr>" + "".join(f"<th style='{celda};color:#5f6b72;font-weight:600'>{c_}</th>" for c_ in ("Estado", "Dato", "Cómo está hoy", "Quién lo da", "Dónde se registra")) + f"</tr>{filas}</table></div>", unsafe_allow_html=True)
         if len(listos): st.caption("🟢 Ya está: " + "; ".join(f"{a_[0].lower()}{a_[1:]}" if not a_[:2].isupper() else a_ for a_ in listos["Dato"]) + ".")
 
+def mostrar_termino(m, k, pct_desde, ve_contratos):
+    """Cómo se llega al margen al término: lo ya ejecutado, lo que falta con su precio real y los imprevistos. Verde es ahorro frente a la meta; rojo, sobrecosto. El cuadro por contrato solo lo ve quien entra a «Contratos de SC»."""
+    s_, im = lambda v: f"{v:,.0f}", m["imprevistos"]
+    tono = lambda v: "#14716a" if v >= 0.5 else ("#b8322a" if v <= -0.5 else "#5f6b72")
+    con_signo = lambda v: f"{v:+,.0f}" if abs(v) >= 0.5 else "0"
+    soles = lambda v: f"{'-' if v <= -0.5 else ''}S/ {abs(v):,.0f}"
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Costo real a hoy", f"S/ {s_(m['costo_real'])}"); c2.metric("Falta gastar", f"S/ {s_(m['eac'] - m['costo_real'] - im['Total'])}", help="A precio de contrato, de última compra, de gasto mensual o de tendencia. Lo que todavía no tiene precio real va a precio meta.")
+    c3.metric("Imprevistos", f"S/ {s_(im['Total'])}"); c4.metric("Margen al término", soles(m["margen"]), help="Meta vigente menos el costo proyectado. Positivo es ahorro.")
+    filas = [("Ya ejecutado", None, None, m["ejecutado"], "Lo ejecutado a precio meta menos lo que costó" + (f". Incluye S/ {s_(m['por_registrar'])} por registrar" if m["por_registrar"] > 1 else ""))]
+    porque = {"Contratos firmados": "Precio de cada contrato contra la meta de lo mismo", "Metrado contratado de más": "Metrado que los contratos tienen sobre el presupuesto", "Adicionales de SC aprobados": "Aprobados y todavía sin valorizar", "Materiales a precio de compra": "Lo último que se pagó contra el precio meta", "Staff al gasto mensual": "Promedio de los tres últimos meses por los meses que faltan", "Tendencia de la obra": f"Fases con {pct_desde:g} % de avance o más: siguen gastando como hasta hoy", "Sin contrato ni precio real": "Se queda a precio meta hasta contratar o comprar"}
+    filas += [(x["Paso"], x["Meta"], x["Real"], x["Meta"] - x["Real"], porque[x["Paso"]]) for x in m["pasos"] if abs(x["Meta"]) >= 0.5 or abs(x["Real"]) >= 0.5]
+    detalle = [x for x in (f"{im['Pct']:g} % de S/ {s_(im['Base'])} sin precio real" if im["Pct"] > 0 else "", f"{cuantos(im['N'], 'riesgo')} por S/ {s_(im['Riesgos'])}" if im["N"] else "", f"S/ {s_(im['En_Evaluacion'])} de adicionales de SC en evaluación" if im["En_Evaluacion"] > 0 else "") if x]
+    filas.append(("Imprevistos", None, im["Total"], -im["Total"], " + ".join(detalle) or "Sin definir: la PMO pone el porcentaje y los riesgos más abajo"))
+    z = "padding:7px 10px;border:0;border-bottom:1px solid #dde3e5;vertical-align:top"; n = z + ";text-align:right;white-space:nowrap"
+    cuerpo = "".join(f"<tr><td style='{z};font-weight:600'>{a}</td><td style='{n}'>{'' if b is None else s_(b)}</td><td style='{n}'>{'' if c is None else s_(c)}</td><td style='{n};font-weight:600;color:{tono(d)}'>{con_signo(d)}</td><td style='{z};color:#5f6b72'>{html.escape(e)}</td></tr>" for a, b, c, d, e in filas)
+    pie = z + ";font-weight:700;border-top:2px solid #0e4a52;border-bottom:0"
+    cuerpo += f"<tr><td style='{pie}'>Margen al término</td><td style='{pie};text-align:right'>{s_(m['saldo_meta'])}</td><td style='{pie};text-align:right'>{s_(m['eac'] - m['costo_real'])}</td><td style='{pie};text-align:right;color:{tono(m['margen'])}'>{con_signo(m['margen'])}</td><td style='{pie};font-weight:400;color:#5f6b72'>{m['margen'] / m['meta'] * 100 if m['meta'] else 0:+.2f} % de la meta vigente, S/ {s_(m['meta'])}</td></tr>"
+    st.markdown("<div style='overflow-x:auto'><table style='width:100%;border-collapse:collapse;font-size:13.5px'><tr>" + "".join(f"<th style='{z};color:#5f6b72;font-weight:600;text-align:{a}'>{c}</th>" for c, a in (("Paso", "left"), ("Falta a precio meta", "right"), ("A precio real", "right"), ("Efecto en el margen", "right"), ("De dónde sale", "left"))) + f"</tr>{cuerpo}</table></div>", unsafe_allow_html=True)
+    otros = f"Si todo lo que falta costara la meta, el margen sería {soles(m['ejecutado'])}."
+    if k.get("ro_tend") is not None: otros += f" Si todo siguiera gastando como hasta hoy, {soles(k['ro_tend'])}" + (f"; con menos de {pct_desde:g} % de avance solo orienta." if (k.get("avance_real") or 0) < pct_desde / 100 else ".")
+    if m["con_precio"] is not None: otros = f"**El {m['con_precio'] * 100:.0f} % de lo que falta ya tiene precio real; el resto todavía es la meta.** " + otros
+    st.caption(otros)
+    for a in m["avisos"]: st.warning("🔎 " + a)
+    if m["contratos"] and ve_contratos:
+        with st.expander("📑 Cada contrato contra su meta"):
+            df_c = pd.DataFrame(D.resumen_compra_sc(m["contratos"])).assign(Todo_Costo=lambda x: ["Sí" if v else "No" for v in x["Todo_Costo"]])
+            mostrar_alm(df_c[["SC", "Contrato", "Meta", "Contratado", "Diferencia", "Exceso", "Sin_Meta", "Todo_Costo"]], {"SC": "Subcontratista", "Contrato": "Contrato", "Meta": "Meta de lo contratado (S/)", "Contratado": "Contratado (S/)", "Diferencia": "Diferencia (S/)", "Exceso": "Metrado de más (S/)", "Sin_Meta": "Costos aparte (S/)", "Todo_Costo": "Incluye material"})
+            st.caption("Diferencia positiva es ahorro. «Costos aparte» son los renglones que no miden una partida, como movilización, seguros o personal del SC: también explican la diferencia.")
+    if m["materiales"]:
+        with st.expander("📦 Precio de compra contra precio meta"):
+            df_t = pd.DataFrame(m["materiales"]).assign(Dif=lambda x: (x["Precio"] / x["Meta_Unidad"] - 1) * 100, Efecto=lambda x: x["Meta_Total"] - x["Real_Total"], Fase=lambda x: [str(v)[:2] for v in x["Fase"]], Fecha=lambda x: [f"{v:%d/%m/%Y}" if v else "" for v in x["Fecha"]])
+            mostrar_alm(df_t[["Fase", "Material", "Unidad", "Meta_Unidad", "Precio", "Dif", "Fecha", "De", "Meta_Total", "Efecto"]], {"Fase": "Fase", "Material": "Material", "Unidad": "Und", "Meta_Unidad": "Precio meta (S/)", "Precio": "Precio real (S/)", "Dif": "Diferencia (%)", "Fecha": "Fecha", "De": "De dónde sale", "Meta_Total": "Meta del material (S/)", "Efecto": "Efecto si se compra todo a ese precio (S/)"})
+
 def guardar_cierre(libro, fin_mes, usuario):
     nuevas = D.filas_cierre(datos_tablero(libro, fin_mes), fin_mes, usuario)
     if not nuevas: raise ValueError("Ningún proyecto tiene meta cargada todavía.")
@@ -865,6 +914,24 @@ def guardar_formatos(libro, leidos, usuario):
         nombre = por_nombre[k]["Nombre_Proyecto"]
         if nombre.strip().lower() != obra.strip().lower(): resumen.append(f"ℹ️ {obra} se guardó como «{nombre}», que es como figura en Maestro_Proyectos.")
     return resumen
+
+def guardar_fechas_obra(libro, proyecto, inicio, fin, mover, usuario):
+    """Fechas contractuales de la obra y, con «mover», el planificado corrido a esa fecha de inicio. Todo entra junto o no entra nada."""
+    t = leer_tablas(libro, ("Maestro_Proyectos", "Partidas_Proyecto", "Curva_S", "Paquetes_SC", "Plan_Compras"), ("Partidas_Proyecto", "Curva_S", "Paquetes_SC", "Plan_Compras"))
+    nuevas, r, error = D.mover_linea_base(t, proyecto, inicio) if mover else ({}, {}, "")
+    if error: raise ValueError(error)
+    ws, enc = asegurar_columnas_hoja(libro, "Maestro_Proyectos", HOJAS_REQUERIDAS["Maestro_Proyectos"])
+    i_n = enc.index("Nombre_Proyecto")
+    suyas = [n for n, f in enumerate(ws.get_all_values(), 1) if n > 1 and len(f) > i_n and str(f[i_n]).strip().lower() == proyecto.strip().lower()]
+    if len(suyas) != 1: raise ValueError(f"«{proyecto}» no está una sola vez en Maestro_Proyectos. No se cambió nada")
+    hojas = []
+    for hoja, filas in nuevas.items():
+        ws_h, enc_h = asegurar_columnas_hoja(libro, hoja, HOJAS_REQUERIDAS[hoja])
+        hojas.append((ws_h, *hoja_con_proyecto(ws_h, enc_h, [proyecto], [fila_a_texto(f, enc_h) for f in filas])))
+    escribir_hojas_juntas(libro, hojas, [(ws, suyas[0], enc.index(c) + 1, v.isoformat()) for c, v in (("Inicio", inicio), ("Fin", fin))])
+    plan = f"; planificado del {r['Inicio_Antes']} al {r['Fin_Antes']} pasa a {r['Inicio']} al {r['Fin']}" if r else ""
+    agregar_registro(libro, "ETL_Logs", {"Fecha_Hora": D.ahora().strftime("%Y-%m-%d %H:%M:%S"), "Usuario": usuario, "Hoja": "Maestro_Proyectos" + "".join(f", {h}" for h in nuevas), "Modo": f"Fechas de {proyecto}: contrato del {inicio} al {fin}{plan}", "Filas": 1 + sum(len(f) for f in nuevas.values()), "Estado": "OK"})
+    return r
 
 def guardar_celulares(libro, celulares):
     # Solo se toca la columna Celular: el resto de Usuarios_Roles queda como está.
@@ -1799,6 +1866,11 @@ try:
         for e in errores_f: st.error(e)
         if leidos:
             st.dataframe(pd.DataFrame([{"Formato": r["tipo"], "Obra": r["proyecto"], "Contenido": (f"{len(r['proyectos'])} proyectos" if r["proyectos"] else ", ".join(f"{k}: {len(v)}" for k, v in r["tablas"].items())), "Meta (S/)": D.meta_de(r), "Archivo": r["archivo"]} for r in leidos]), use_container_width=True, hide_index=True)
+            part_f = leer_tablas(libro, ("Partidas_Proyecto",))["Partidas_Proyecto"]
+            for r in leidos:
+                de_app = {D.clave_obra(p): p for p in D.columna(part_f, "Proyecto").astype(str).unique()}.get(D.clave_obra(r["proyecto"])) if not part_f.empty else None
+                a_, b_ = min((x for x in map(D.a_fecha, (p["Inicio_LB"] for p in r["tablas"].get("Partidas_Proyecto", []))) if x), default=None), min((x for x in D.del_proyecto(part_f, de_app)["Inicio_LB"].map(D.a_fecha) if x), default=None) if de_app else None
+                if a_ and b_ and a_ != b_: st.warning(f"«{r['archivo']}» trae el planificado desde el {a_:%d/%m/%Y} y en la app empieza el {b_:%d/%m/%Y}. Al guardarlo vuelven las fechas del archivo: después córrelo otra vez en «Fechas de la obra».")
             if not errores_f and st.button(f"💾 Guardar {cuantos(len(leidos), 'formato')} en la base", key="btn_formatos"):
                 try:
                     with st.spinner("Guardando en Google Sheets…"): resumen_f = guardar_formatos(libro, leidos, usuario_reg)
@@ -1806,6 +1878,36 @@ try:
                 else:
                     st.session_state.n_formatos = st.session_state.get("n_formatos", 0) + 1
                     terminar("  \n".join(resumen_f))
+
+        st.markdown("#### 📅 Fechas de la obra")
+        st.markdown("Las fechas del contrato y, si la obra empezó en otra fecha, su mismo planificado corrido a ese día: cada partida conserva su duración y su lugar en la secuencia, de lunes a sábado. También se corren la curva S y las fechas de paquetes y compras.")
+        t_fo = leer_tablas(libro, ("Maestro_Proyectos", "Partidas_Proyecto", "Curva_S", "Paquetes_SC", "Plan_Compras"))
+        obras_fo = {p["nombre"]: p for p in D.lista_proyectos(t_fo["Maestro_Proyectos"])}
+        proy_fo = st.selectbox("Obra", list(obras_fo), key="fo_proy")
+        if proy_fo:
+            ficha_fo, part_fo = obras_fo[proy_fo], D.del_proyecto(t_fo["Partidas_Proyecto"], proy_fo)
+            lb_i, lb_f = ([x for x in part_fo[c_].map(D.a_fecha) if x] if not part_fo.empty else [] for c_ in ("Inicio_LB", "Fin_LB"))
+            f1, f2 = st.columns(2)
+            ini_fo = f1.date_input("Inicio contractual", value=D.a_fecha(ficha_fo["inicio"]) or min(lb_i, default=None), key=f"fo_ini_{proy_fo}_{n_reg}")
+            fin_fo = f2.date_input("Término contractual", value=D.a_fecha(ficha_fo["fin"]) or max(lb_f, default=None), key=f"fo_fin_{proy_fo}_{n_reg}")
+            mover_fo = bool(lb_i) and st.checkbox("Correr el planificado a la fecha de inicio", value=True, key=f"fo_mov_{proy_fo}")
+            if ini_fo and fin_fo:
+                filas_fo, r_fo, err_fo = D.mover_linea_base(t_fo, proy_fo, ini_fo) if mover_fo else ({}, {}, "")
+                if fin_fo <= ini_fo: err_fo = "El término debe ser posterior al inicio."
+                if err_fo: st.error(err_fo)
+                elif r_fo and r_fo["Dias"]:
+                    st.dataframe(pd.DataFrame([{"Planificado": n_, "Inicio": f"{a_:%d/%m/%Y}", "Fin": f"{b_:%d/%m/%Y}", "Avance planificado a hoy": f"{p_:.1%}"} for n_, a_, b_, p_ in (("Como está", r_fo["Inicio_Antes"], r_fo["Fin_Antes"], r_fo["Plan_Hoy_Antes"]), ("Como queda", r_fo["Inicio"], r_fo["Fin"], r_fo["Plan_Hoy"]))]), use_container_width=True, hide_index=True)
+                    st.caption("Cambian " + ", ".join(cuantos(len(filas_fo[h_]), n_) for h_, n_ in (("Partidas_Proyecto", "partida"), ("Curva_S", "semana"), ("Paquetes_SC", "paquete"), ("Plan_Compras", "compra")) if h_ in filas_fo) + ".")
+                fin_plan = r_fo.get("Fin") or max(lb_f, default=None)
+                if not err_fo and fin_plan:
+                    holgura = (fin_fo - fin_plan).days
+                    (st.info if holgura >= 0 else st.warning)(f"El planificado termina el {fin_plan:%d/%m/%Y}, {cuantos(abs(holgura), 'día')} {'antes' if holgura >= 0 else 'después'} del término contractual." if holgura else "El planificado termina el mismo día que el contrato.")
+                igual_fo = (ini_fo, fin_fo) == (D.a_fecha(ficha_fo["inicio"]), D.a_fecha(ficha_fo["fin"])) and not r_fo.get("Dias")
+                if not err_fo and st.button(f"💾 Guardar las fechas de {proy_fo}", key="btn_fechas", disabled=igual_fo):
+                    try:
+                        with st.spinner("Guardando en Google Sheets…"): r_g = guardar_fechas_obra(libro, proy_fo, ini_fo, fin_fo, mover_fo, usuario_reg)
+                    except Exception as e: st.error(f"No se guardó: {e}.")
+                    else: terminar(f"✅ {proy_fo}: contrato del {ini_fo:%d/%m/%Y} al {fin_fo:%d/%m/%Y}." + (f" El planificado va del {r_g['Inicio']:%d/%m/%Y} al {r_g['Fin']:%d/%m/%Y}." if r_g else ""))
 
         st.markdown("#### 🏗️ Avance acumulado de obras ya iniciadas")
         st.markdown("Para que el tablero no muestre atrasada a una obra que ya venía trabajando, descarga su plantilla, escribe el metrado ejecutado acumulado de cada partida (en las que van por etapas, el de cada etapa) y súbela. Queda pendiente de validación, como cualquier avance, y no afecta el PPC.")
@@ -3104,8 +3206,11 @@ try:
         if es_pmo or es_logistica or rol_norm in ("oficina_tecnica", "administracion", "almacen"):
             ent = D.solo_aprobados(D.del_proyecto(D.con_pendientes(t_kx)["CS_Movimientos"], proy_op))
             if not ent.empty: sin_costo = sorted({str(c_).strip().upper() for c_ in D.columna(ent, "Codigo")[D.columna(ent, "Tipo_Movimiento").map(D.norm).str.contains("entrada") & (D.cnum(ent, "Costo_Unitario") <= 0)]})
-        usd_k = D.compras_dolares(t_kx, proy_op) if es_pmo or es_logistica or rol_norm in ("oficina_tecnica", "administracion", "almacen") else []
-        tabs_k = st.tabs(["📥 Ingreso", "📤 Salida a obra", "↩️ Devolución", "🔢 Conteo físico", "📒 Movimientos", "📄 Cargar log de Excel"] + (["💵 Compras en dólares"] if usd_k else []) + (["💲 Precios que faltan"] if sin_costo else []))
+        puede_tc = es_pmo or es_logistica or rol_norm in ("oficina_tecnica", "administracion")
+        usd_k = D.compras_dolares(t_kx, proy_op) if puede_tc or rol_norm == "almacen" else []
+        sol_k = D.compras_dolares(t_kx, proy_op, en_soles=True) if puede_tc else []
+        hay_usd = bool(usd_k or sol_k)
+        tabs_k = st.tabs(["📥 Ingreso", "📤 Salida a obra", "↩️ Devolución", "🔢 Conteo físico", "📒 Movimientos", "📄 Cargar log de Excel"] + (["💵 Compras en dólares"] if hay_usd else []) + (["💲 Precios que faltan"] if sin_costo else []))
 
         with tabs_k[0]:
             i1, i2, i3, i4 = st.columns([1, 1.2, 1.6, 1.8])
@@ -3344,7 +3449,6 @@ try:
                 tot_u, tot_s = sum(x["Dolares"] for x in usd_k), sum(x["Soles"] for x in usd_k)
                 u1, u2, u3 = st.columns(3); u1.metric("Comprado en dólares", f"US$ {tot_u:,.2f}"); u2.metric("En soles", f"S/ {tot_s:,.2f}"); u3.metric("Tipo de cambio promedio", f"{tot_s / tot_u:.3f}" if tot_u else "-")
                 st.markdown("Una fila por factura, sin IGV. El stock y el RO usan los soles. Si contabilidad registró la factura con otro tipo de cambio, corrígelo aquí y el costo se recalcula.")
-                puede_tc = es_pmo or es_logistica or rol_norm in ("oficina_tecnica", "administracion")
                 base_u = pd.DataFrame([{"Fecha": f"{x['Fecha']:%d/%m/%Y}" if x["Fecha"] else "", "Documento": x["Documento"], "Proveedor": x["Proveedor"], "Materiales": x["Materiales"], "Dolares": f"{x['Dolares']:,.2f}", "Tipo_Cambio": x["Tipo_Cambio"], "Soles": f"{x['Soles']:,.2f}"} for x in usd_k])
                 ed_u = rejilla(base_u, {"Tipo_Cambio": ("Tipo de cambio", "El de venta que publica la SUNAT para la fecha de la factura.", False)}, key=f"kx_tc_{proy_op}_{n_reg}", use_container_width=True, hide_index=True, disabled=[c_ for c_ in base_u.columns if c_ != "Tipo_Cambio" or not puede_tc], column_config={"Documento": "Factura o guía", "Dolares": "Total (US$)", "Soles": "Total (S/)"})
                 nuevo_u = {i: D.num(v) for i, v in enumerate(ed_u["Tipo_Cambio"]) if abs(D.num(v) - usd_k[i]["Tipo_Cambio"]) > 5e-5}
@@ -3360,8 +3464,27 @@ try:
                         except ValueError as e: st.error(str(e))
                         else: terminar(f"✅ Tipo de cambio corregido en {cuantos(len(nuevo_u), 'factura')}. El stock y el RO ya usan el nuevo costo.")
 
+        if sol_k:
+            with tabs_k[6]:
+                st.markdown("##### Facturas en dólares que se registraron en soles")
+                st.markdown("Elige las facturas y escribe el tipo de cambio con el que se pasaron a soles. Se guarda su precio en dólares; lo que costaron en soles no cambia.")
+                w1, w2 = st.columns([3, 1])
+                sel_w = w1.multiselect("Facturas", list(range(len(sol_k))), format_func=lambda i: f"{sol_k[i]['Documento']} · {sol_k[i]['Proveedor']} · S/ {sol_k[i]['Soles']:,.2f}", key=f"kx_sol_{proy_op}_{n_reg}", placeholder="Elige una o varias")
+                tc_w = w2.number_input("Tipo de cambio", min_value=0.0, value=None, step=0.001, format="%.3f", key=f"kx_soltc_{proy_op}_{n_reg}", placeholder="3.475")
+                van_w = [sol_k[i] for i in sel_w]; camb_w, err_w = D.pasar_a_dolares(van_w, tc_w, usuario_reg)
+                if van_w and camb_w:
+                    dol_w = {id(r): r["_q"] * c_["Costo_ME"] for r, c_ in camb_w}
+                    mostrar_alm(pd.DataFrame([{"Documento": x["Documento"], "Proveedor": x["Proveedor"], "Materiales": x["Materiales"], "Soles": x["Soles"], "Dolares": sum(dol_w[id(r)] for r in x["Regs"])} for x in van_w]), {"Documento": "Factura o guía", "Soles": "Total (S/)", "Dolares": "Total (US$)"})
+                    st.info(f"Son **US$ {sum(dol_w.values()):,.2f}** a {tc_w:g}: S/ {sum(x['Soles'] for x in van_w):,.2f}, igual que ahora.")
+                if st.button("Guardar su precio en dólares", type="primary", key="btn_sol", disabled=not van_w):
+                    if err_w: st.error(err_w)
+                    else:
+                        try: cambiar_registros(libro, "CS_Movimientos", camb_w)
+                        except ValueError as e: st.error(str(e))
+                        else: terminar(f"✅ {cuantos(len(van_w), 'factura')} con su precio en dólares. El stock y el RO siguen con los mismos soles.")
+
         if sin_costo:
-            with tabs_k[6 + bool(usd_k)]:
+            with tabs_k[6 + hay_usd]:
                 ref_p, P_ = D.precios_ref(t_kx), proy_op.strip().upper()
                 st.markdown(f"**{cuantos(len(sin_costo), 'material', 'es')}** ingresaron sin costo antes de que fuera obligatorio. Mientras no pongas su precio, sus salidas pasan al RO con el precio meta.")
                 meta_u = {str(c_).strip().upper(): D.num(u) for c_, u in zip(df_ins["Codigo"], df_ins["Meta_Unidad"])} if not df_ins.empty else {}
@@ -3390,6 +3513,28 @@ try:
             bajo_ = tb_ro.get("costo_bajo", {}).get(k["nombre"], [])
             if reg_ > 1: st.info(f"🧾 Hay S/ {reg_:,.0f} de trabajo ejecutado sin ningún costo registrado. Se cuentan a precio meta para no mostrar un ahorro que no existe: cuando registres su costo, el margen se corrige solo.")
             if bajo_: st.warning(f"🔎 Parte de este margen puede no ser ahorro: en {cuantos(len(bajo_), 'recurso')} el costo registrado no llega ni a la mitad de lo ejecutado (S/ {sum(x[2] for x in bajo_):,.0f} de S/ {sum(x[3] for x in bajo_):,.0f}). Están en la lista de arriba, en «Costo de todo lo ejecutado».")
+            p_ro, tm_ro = D.parametros(t_ro, proy_op), tb_ro.get("termino", {}).get(k["nombre"])
+            if tm_ro:
+                st.markdown("#### 🎯 Margen al término"); mostrar_termino(tm_ro, k, D.num(p_ro["TENDENCIA_DESDE_PCT"]), "ot_contratos" in accesos_rol(rol_norm))
+                rg_ = D.riesgos(t_ro, proy_op)
+                with st.expander("⚠️ Imprevistos y riesgos" + (f": {cuantos(len(rg_), 'anotado')}" if rg_ else "")):
+                    df_rg = pd.DataFrame(rg_, columns=["N", "Riesgo", "Prob_Pct", "Impacto", "Estado"]).drop(columns="N").astype({"Riesgo": "string", "Estado": "string"})
+                    if not es_pmo:
+                        st.caption(f"Imprevistos: {D.num(p_ro['IMPREVISTOS_PCT']):g} % de lo que no tiene precio real. Los define la PMO.")
+                        if rg_: mostrar_alm(df_rg, {"Riesgo": "Riesgo", "Prob_Pct": "Probabilidad (%)", "Impacto": "Costaría (S/)", "Estado": "Estado"})
+                    else:
+                        i1_, i2_ = st.columns(2)
+                        pc_im = i1_.number_input("Imprevistos (%)", min_value=0.0, max_value=30.0, step=0.5, value=float(D.num(p_ro["IMPREVISTOS_PCT"])), key=f"ro_imp_{proy_op}_{n_reg}", help="Se aplica solo a lo que falta gastar sin contrato ni precio de compra. Baja solo a medida que se contrata.")
+                        pc_te = i2_.number_input("Usar la tendencia desde este avance (%)", min_value=5.0, max_value=100.0, step=5.0, value=float(D.num(p_ro["TENDENCIA_DESDE_PCT"])), key=f"ro_ten_{proy_op}_{n_reg}", help="Avance que debe tener una fase para proyectarla con su propio rendimiento. Antes, el rendimiento cambia mucho de un mes a otro.")
+                        st.caption(f"Cada 1 % son S/ {tm_ro['imprevistos']['Base'] / 100:,.0f}. Además, anota los riesgos que ya conoces: suma su costo por su probabilidad mientras estén abiertos. Si uno ocurre, márcalo «Ocurrió»: desde ahí cuenta su costo real.")
+                        ed_rg = rejilla(df_rg, {"Prob_Pct": ("Probabilidad (%)", "De 1 a 100.", False), "Impacto": ("Costaría (S/)", "Sin IGV, si llega a ocurrir.", True)}, key=f"ro_rg_{proy_op}_{n_reg}", num_rows="dynamic", placeholder="", hide_index=True, use_container_width=True, column_config={"Riesgo": st.column_config.TextColumn("Riesgo", width="large"), "Estado": st.column_config.SelectboxColumn("Estado", options=D.ESTADOS_RIESGO, default=D.ESTADOS_RIESGO[0])})
+                        if st.button("Guardar imprevistos y riesgos", type="primary", key="btn_ro_imp"):
+                            val_rg, err_rg = D.riesgos_a_parametros(rg_, [{c_: ("" if pd.isna(v_) else v_) for c_, v_ in r.items()} for r in ed_rg.to_dict(orient="records")])
+                            if err_rg:
+                                for e_ in err_rg: st.warning(e_)
+                            else:
+                                guardar_parametros(libro, proy_op, {**val_rg, "IMPREVISTOS_PCT": pc_im, "TENDENCIA_DESDE_PCT": pc_te}, usuario_reg)
+                                terminar("✅ Imprevistos y riesgos guardados. El margen al término ya los usa.")
             mostrar_vista(libro, proy_op, f_ro, "costos", 1900)
             if not ro["mensual"].empty:
                 st.markdown("#### Margen mes a mes")
@@ -3400,7 +3545,7 @@ try:
                 rojo = lambda v: "color:#b8322a;font-weight:600" if isinstance(v, (int, float)) and v < -0.5 else ""
                 df_v = df_m.drop(columns=["Por_Registrar"] if reg_ <= 1 else []).rename(columns=NOMBRES_RO)
                 st.dataframe(num_ro(df_v, ("Margen (%)", "Sobre la venta (%)")).map(rojo, subset=[c_ for c_ in ("Margen del mes", "Margen (%)", "Margen acumulado", "Margen sobre la venta", "Sobre la venta (%)", "Sobre la venta, acumulado") if c_ in df_v]), use_container_width=True, hide_index=True, column_config={"Mes": st.column_config.TextColumn("Mes", pinned=True)}, height=min(600, 38 + 35 * len(df_v)))
-                st.caption("El margen del mes es lo ejecutado a precio meta menos lo que costó: positivo es ahorro. Los meses proyectados suponen que lo que falta cuesta lo previsto en la meta.")
+                st.caption("El margen del mes es lo ejecutado a precio meta menos lo que costó: positivo es ahorro. Los meses proyectados usan el precio real de lo que ya tiene contrato o compra, la meta para el resto y los imprevistos.")
             st.markdown("#### De dónde viene el costo"); st.dataframe(num_ro(ro["origen"].rename(columns={"Mes_Actual": "Este mes (S/)", "Acumulado": "Acumulado (S/)", "Por_Validar": "Por validar (S/)"})), use_container_width=True, hide_index=True)
             df_vm = D.stock_mensual(t_ro, proy_op, f_ro)
             if not df_vm.empty:
@@ -4218,7 +4363,7 @@ try:
                 df_fl = pd.DataFrame(tabla_f)
                 st.markdown("#### Mes a mes, por concepto (S/)")
                 st.dataframe(df_fl.style.format({c_: lambda v: f"{round(v):,}" for c_ in df_fl.columns if c_ != "Concepto"}), use_container_width=True, hide_index=True, column_config={"Concepto": st.column_config.TextColumn("Concepto", pinned=True)}, height=52 + 35 * len(df_fl))
-                st.caption("Hasta el mes actual se usa la caja registrada o, si no hay, el costo aprobado en su fecha de pago. Después, lo que falta gastar de la meta según la línea base y los plazos de pago. El almacén se paga al comprar, no al usar. A los SC se les paga su adelanto al firmar, se les descuenta en cada valorización y el fondo de garantía se les devuelve al final. Compras, subcontratos y gastos generales llevan IGV; la planilla no.")
+                st.caption("Hasta el mes actual se usa la caja registrada o, si no hay, el costo aprobado en su fecha de pago. Después, lo que falta gastar según la línea base y los plazos de pago, a precio de contrato o de compra cuando ya lo hay y a precio meta en lo demás. Los imprevistos del RO no entran a la caja hasta que ocurren. El almacén se paga al comprar, no al usar. A los SC se les paga su adelanto al firmar, se les descuenta en cada valorización y el fondo de garantía se les devuelve al final. Compras, subcontratos y gastos generales llevan IGV; la planilla no.")
                 st.download_button("⬇️ Descargar flujo de caja (CSV)", data=df_fl.to_csv(index=False).encode("utf-8-sig"), file_name=f"flujo_caja_{proy_op.replace(' ', '_')}.csv", mime="text/csv", key="dl_fc")
         with f2_:
             tp_c = st.radio("Tipo", ["Sale", "Entra"], horizontal=True, key="fc_tipo", format_func=lambda x: "Pago (sale)" if x == "Sale" else "Ingreso (entra)")

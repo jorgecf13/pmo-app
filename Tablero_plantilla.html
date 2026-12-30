@@ -281,7 +281,7 @@ return api;})();
   <div class="pm-grid">
     <div class="pm-card" id="ro-mes"><p class="pm-kpi-l">Margen del mes</p><p class="pm-kpi-v" data-draw="r_mes" data-source="kpis" data-field="ro_mes">—</p><p class="pm-kpi-s"><span data-draw="r_mesp" data-source="kpis" data-field="ro_mes_pct">—</span> de lo ejecutado en el mes</p></div>
     <div class="pm-card" id="ro-acum"><p class="pm-kpi-l">Margen acumulado</p><p class="pm-kpi-v" data-draw="r_ac" data-source="kpis" data-field="ro_ac">—</p><p class="pm-kpi-s"><span data-draw="r_acp" data-source="kpis" data-field="ro_ac_pct">—</span> de lo ejecutado a la fecha</p></div>
-    <div class="pm-card" id="ro-fin"><p class="pm-kpi-l">Margen al término</p><p class="pm-kpi-v" data-draw="r_fin" data-source="kpis" data-field="margen_meta">—</p><p class="pm-kpi-s"><span data-draw="r_finp" data-source="kpis" data-field="margen_meta_pct">—</span> de la meta, si lo que falta cuesta lo previsto</p></div>
+    <div class="pm-card" id="ro-fin"><p class="pm-kpi-l">Margen al término</p><p class="pm-kpi-v" data-draw="r_fin" data-source="kpis" data-field="margen_meta">—</p><p class="pm-kpi-s"><span data-draw="r_finp" data-source="kpis" data-field="margen_meta_pct">—</span> de la meta, con precios reales e imprevistos</p></div>
     <div class="pm-card" id="ro-ritmo"><p class="pm-kpi-l">Si sigue el ritmo de hoy</p><p class="pm-kpi-v" data-draw="r_tend" data-source="kpis" data-field="ro_tend">—</p><p class="pm-kpi-s"><span data-draw="r_cpi" data-source="kpis" data-field="ritmo">—</span></p></div>
     <div class="pm-card" id="ro-eac"><p class="pm-kpi-l">Costo proyectado al término</p><p class="pm-kpi-v" data-draw="p_eac" data-source="kpis" data-field="eac">—</p><p class="pm-kpi-s">Meta vigente: <span data-draw="r_meta" data-source="kpis" data-field="meta_vigente">—</span></p></div>
   </div>
@@ -491,7 +491,7 @@ return api;})();
   <dl>
     <dt>Línea base</dt><dd>Presupuesto de venta aprobado (S10 faseado), con los cambios de venta aprobados.</dd>
     <dt>Meta vigente</dt><dd>Presupuesto meta más los cambios de alcance no rechazados y las transferencias a subcontrato.</dd>
-    <dt>EAC</dt><dd>Costo proyectado al término: costo real aprobado más la meta de lo que falta ejecutar. Donde no hay costo cargado se mantiene la meta.</dd>
+    <dt>EAC</dt><dd>Costo proyectado al término: costo real aprobado, más lo que falta ejecutar a precio de contrato o de última compra (a precio meta si todavía no hay ninguno), más los imprevistos.</dd>
     <dt>CPI</dt><dd>Meta al avance dividida entre el costo real, en las fases con costo cargado. Menos de 1 es sobrecosto.</dd>
     <dt>SPI</dt><dd>Avance real dividido entre el avance de la línea base a la misma fecha. Menos de 1 es atraso.</dd>
     <dt>IP</dt><dd>HH programadas entre HH reales del tareo aprobado.</dd><dt>PPC</dt><dd>Partidas cumplidas entre programadas, en la última semana con registros aprobados.</dd>
@@ -942,7 +942,7 @@ dash.draw('puente', (el) => {
     .style('fill', (b) => b.tot ? (b.r.orden == 1 ? C.gray : C.navy) : (b.v >= 0 ? C.acc : C.red));
   g.append('text').attr('class', 'pm-lbl').attr('x', (b) => x(b.r.concepto) + x.bandwidth() / 2).attr('text-anchor', 'middle')
     .attr('y', (b) => (b.v >= 0 ? y(Math.max(b.a, b.b)) - 5 : y(Math.min(b.a, b.b)) + 13)).text((b) => (b.v > 0 && !b.tot ? '+' : '') + d3.format('.2f')(b.v));
-  const short = {'Margen línea base (meta original)': 'Margen base', 'Cambios de alcance': 'Alcance', 'Venta aprobada por cambios': 'Venta aprob.', 'Desempeño': 'Desempeño', 'Margen proyectado': 'Proyectado'};
+  const short = {'Margen línea base (meta original)': 'Margen base', 'Cambios de alcance': 'Alcance', 'Venta aprobada por cambios': 'Venta aprob.', 'Ya ejecutado': 'Ejecutado', 'Subcontratos firmados': 'SC firmados', 'Materiales a precio de compra': 'Materiales', 'Staff y tendencia': 'Tendencia', 'Margen proyectado': 'Proyectado'};
   svg.append('g').selectAll('text').data(bars).join('text').attr('x', (b) => x(b.r.concepto) + x.bandwidth() / 2).attr('y', h - m.b + 16).attr('text-anchor', 'middle').text((b) => short[b.r.concepto] || b.r.concepto);
   g.on('pointermove', (ev, b) => tip.show(ev, [b.r.concepto, PM.mon(b.r.monto)])).on('pointerleave', () => tip.hide());
 });
