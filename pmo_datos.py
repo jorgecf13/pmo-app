@@ -1107,6 +1107,7 @@ def registros_sumados(t, proyecto, nuevas=None):
         regs.append({"Clave": f"{hoja}|{_dato(r.get('Id_Registro')) or n}{clave}", "Hoja": hoja, "Fila": n, "Reg": r, "Item": item, "Tipo": que, "Fecha": fecha, "Detalle": detalle, "Cantidad": cantidad, "Unidad": unidad, "Propuesta": va, "Por_Que": por})
     for hoja, (que, campo, und, dice) in REGISTROS_PARTIDA.items():
         for n, r in filas(hoja):
+            if hoja == "Log_OT" and _dato(r.get("Tipo")) == "RFI": continue  # un RFI es una consulta: no suma en ninguna partida, así que no se le pide una y queda como lo escribió la obra
             pon(hoja, n, r, _dato(r.get("Codigo_Partida")), que, a_fecha(r.get("Fecha") or r.get("Fecha_Registro")), " · ".join(v for v in (_dato(r.get(c)) for c in dice) if v), num(r.get(campo)) if campo else 0.0, _dato(r.get("Unidad")) if und is None else und)
     del_contrato = set()
     for n, r in filas("SC_Precios"):
