@@ -916,6 +916,71 @@ def guardar_formatos(libro, leidos, usuario):
         if nombre.strip().lower() != obra.strip().lower(): resumen.append(f"ℹ️ {obra} se guardó como «{nombre}», que es como figura en Maestro_Proyectos.")
     return resumen
 
+def guardar_partidas(libro, proyecto, nuevas, elegidas, usuario, conserva_fechas=False):
+    """Deja las partidas de la obra como en el presupuesto y pasa lo registrado a la que le toca. Sin lista nueva solo mueve registros. Todo va en una petición: entra completo o no cambia nada."""
+    t = leer_tablas(libro, D.HOJAS_PARTIDAS, D.HOJAS_PARTIDAS)
+    rep = D.repartir_partidas(t, proyecto, nuevas, elegidas, usuario, conserva_fechas)
+    if rep["Faltan"]: raise ValueError(f"mientras revisabas entraron {cuantos(len(rep['Faltan']), 'registro')} en partidas que se separan. Ya salen en la lista: elige su partida y vuelve a guardar")
+    hojas, celdas, abiertas = [], [], {}
+    for hoja, filas in rep["Hojas"].items():
+        ws, enc = asegurar_columnas_hoja(libro, hoja, HOJAS_REQUERIDAS[hoja])
+        hojas.append((ws, *hoja_con_proyecto(ws, enc, [proyecto], [fila_a_texto({**f, "Proyecto": proyecto}, enc) for f in filas])))
+    for hoja, fila, valores, reg in rep["Celdas"]:
+        if hoja not in abiertas: ws, enc = asegurar_columnas_hoja(libro, hoja, HOJAS_REQUERIDAS[hoja]); abiertas[hoja] = (ws, enc, ws.get_all_values())
+        ws, enc, hay = abiertas[hoja]; esta = dict(zip(enc, hay[fila - 1])) if fila <= len(hay) else {}
+        if any(str(esta.get(c, "")).strip() != str(reg.get(c, "") if reg.get(c) is not None else "").strip() for c in ("Proyecto", "Id_Registro", "Codigo_Partida", "Contrato", "Item") if c in enc): raise ValueError(f"un registro de `{hoja}` cambió de lugar. Pulsa «Actualizar Datos» y vuelve a intentarlo")
+        celdas += [(ws, fila, enc.index(c) + 1, v) for c, v in valores.items()]
+    escribir_hojas_juntas(libro, hojas, celdas)
+    agregar_registro(libro, "ETL_Logs", {"Fecha_Hora": D.ahora().strftime("%Y-%m-%d %H:%M:%S"), "Usuario": usuario, "Hoja": ", ".join([*rep["Hojas"], *abiertas]), "Modo": f"Partidas de {proyecto} como en el presupuesto: {len(rep['Separadas'])} sumadas se separaron, {len(elegidas)} registros pasaron a la suya", "Filas": sum(map(len, rep["Hojas"].values())) + len(rep["Celdas"]), "Estado": "OK"})
+    return rep
+
+def elegir_partidas(t, proyecto, sep, regs, clave):
+    """Una tabla por cada partida sumada que tiene registros, para decir a cuál del presupuesto pasa cada uno. Devuelve {registro: partida}."""
+    elegidas, por, nom = {}, {}, D.partidas_obra(t, proyecto)
+    for r in regs: por.setdefault(r["Item"], []).append(r)
+    for i, suyos in sorted(por.items(), key=lambda q: D.orden_item(q[0])):
+        et = {f"{p['Item']} {p['Partida']} · {D.cant(p['Metrado'])} {p['Unidad']}": p["Item"] for p in sep[i]}; de = {v: k for k, v in et.items()}
+        st.markdown(f"**{i} {re.sub(r' *[(][0-9]+ partidas[)]$', '', nom.get(i, {}).get('Partida', ''))}** · juntaba {len(et)} partidas · {cuantos(len(suyos), 'registro')}")
+        todos = st.selectbox("Pasar todos a", list(et), index=None, placeholder="Opcional: elige una y se llenan todos", key=f"{clave}_t_{i}") if len(suyos) > 3 else None
+        base = pd.DataFrame([{"Registro": f"{r['Tipo']} {r['Fecha']:%d/%m/%Y}" if r["Fecha"] else r["Tipo"], "Detalle": r["Detalle"], "Cantidad": f"{D.cant(r['Cantidad'])} {r['Unidad']}".strip() if r["Cantidad"] else "", "Pasa": todos or de.get(r["Propuesta"]), "Por": "" if todos else r["Por_Que"]} for r in suyos]).astype({"Pasa": "string"})
+        ed = st.data_editor(base, key=f"{clave}_e_{i}_{todos}_{len(suyos)}", hide_index=True, use_container_width=True, disabled=["Registro", "Detalle", "Cantidad", "Por"], column_config={
+            "Registro": st.column_config.TextColumn(width=150), "Detalle": st.column_config.TextColumn("Qué dice", width=210), "Cantidad": st.column_config.TextColumn(width=85), "Pasa": st.column_config.SelectboxColumn("Pasa a esta partida", options=list(et), width=400), "Por": st.column_config.TextColumn("Propuesta", width=125, help="Por qué la app propone esa partida. Vacío: no hay una clara y la eliges tú.")})
+        elegidas.update({r["Clave"]: et[v] for r, v in zip(suyos, ed["Pasa"]) if isinstance(v, str) and v in et})
+    return elegidas
+
+def separar_partidas(libro, t, proyecto, r, usuario):
+    """Las partidas de una obra que estaban sumadas, de vuelta a como están en el presupuesto: qué cambia, a dónde va lo registrado y el botón para guardar."""
+    antes, guarda = D.del_proyecto(t["Partidas_Proyecto"], proyecto), r["conserva_fechas"]
+    nuevas = D.con_fechas_de_app(t, proyecto, r["tablas"]["Partidas_Proyecto"]) if guarda else r["tablas"]["Partidas_Proyecto"]
+    sep, regs = D.registros_sumados(t, proyecto, nuevas)
+    st.markdown(f"#### 🧩 {proyecto}: cada partida como en el presupuesto")
+    st.markdown(f"Hoy la app tiene {cuantos(len(sep), 'partida')} que {'junta' if len(sep) == 1 else 'juntan'} varias del presupuesto y {'suma' if len(sep) == 1 else 'suman'} sus metrados. Con este archivo cada una va por separado. **Ningún registro de obra se borra ni cambia su cantidad.**")
+    elegidas = {}
+    if regs:
+        st.markdown(f"Hay {cuantos(len(regs), 'registro')} en esas partidas. Revisa a cuál pasa cada uno; donde la app encontró una clara, ya la propone.")
+        elegidas = elegir_partidas(t, proyecto, sep, regs, f"sep_{D.norm(proyecto)}")
+    else: st.success("Ningún registro de obra está en las partidas que se separan: nada que revisar.")
+    queda = D.con_reparto(t, proyecto, D.repartir_partidas(t, proyecto, r["tablas"]["Partidas_Proyecto"], elegidas, usuario, guarda))
+    ap = [D.avance_partidas(x, proyecto) for x in (t, queda)]; pct = lambda a, c: f"{a[c].sum() / a['Total_Meta'].sum():.2%}" if a["Total_Meta"].sum() else "—"
+    fechas = lambda a: (min((f for f in a["Inicio_LB"] if f), default=None), max((f for f in a["Fin_LB"] if f), default=None))
+    st.dataframe(pd.DataFrame([{"Partidas": n_, "Cantidad": f"{len(a):,}", "Presupuesto (S/)": f"{a['Total_Meta'].sum():,.2f}", "Avance real": pct(a, "Valor_Ganado"), "Avance planificado": pct(a, "Valor_Plan"), "Con avance": f"{int((a['Acumulado'] > 0).sum())}", "Planificado": " al ".join(f"{f:%d/%m/%Y}" for f in fechas(a) if f)} for n_, a in zip(("Como están", "Como quedan"), ap)]), use_container_width=True, hide_index=True)
+    eran = {str(i).strip(): (a, b) for i, a, b in zip(antes["Item"], antes["Inicio_LB"].map(D.a_fecha), antes["Fin_LB"].map(D.a_fecha))}
+    mueve = sum((D.a_fecha(p["Inicio_LB"]), D.a_fecha(p["Fin_LB"])) != (eran.get(p["Item"]) or eran.get(p["Item"].rsplit(".", 1)[0])) for p in nuevas)
+    st.caption("Las fechas de las partidas no cambian." if not mueve else f"Cambian las fechas de {mueve:,} partidas: quedan las de este archivo." if mueve > 1 else "Cambian las fechas de una partida: quedan las de este archivo.")
+    if abs(ap[0]["Total_Meta"].sum() - ap[1]["Total_Meta"].sum()) > 1: st.warning("El presupuesto del archivo no es el mismo que tiene la app. Revísalo antes de guardar.")
+    sale = {str(i).strip() for i in antes["Item"]} - {p["Item"] for p in nuevas} - set(sep)
+    if sale: st.warning(f"El archivo no trae {cuantos(len(sale), 'partida')} que la app sí tiene: {', '.join(sorted(sale, key=D.orden_item)[:12])}.")
+    nacen = {p["Item"] for h in sep.values() for p in h}
+    pasa = [f"{x['Item']} {x['Nombre']}: {D.cant(x['Acumulado'])} de {D.cant(x['Metrado'])} {x['Unidad']}" for x in ap[1].to_dict(orient="records") if x["Item"] in nacen and x["Acumulado"] > x["Metrado"] * 1.001]
+    if pasa: st.warning("Con lo que elegiste, estas pasan del metrado de su presupuesto: " + "; ".join(pasa[:8]) + ("…" if len(pasa) > 8 else ".") + " Revisa si algún registro va en otra.")
+    faltan = len(regs) - len(elegidas)
+    if faltan: st.info(f"Falta elegir la partida de {cuantos(faltan, 'registro')}.")
+    if st.button(f"💾 Guardar las partidas de {proyecto}", type="primary", key=f"btn_sep_{D.norm(proyecto)}", disabled=bool(faltan or sale)):
+        try:
+            with st.spinner("Guardando en Google Sheets…"): guardar_partidas(libro, proyecto, r["tablas"]["Partidas_Proyecto"], elegidas, usuario, guarda)
+        except Exception as e: st.error(f"No se guardó nada: {e}.")
+        else: return f"✅ {proyecto}: {len(nuevas):,} partidas, una por una como en el presupuesto." + (f" {cuantos(len(regs), 'registro')} de obra {'pasó' if len(regs) == 1 else 'pasaron'} a la suya." if regs else "")
+
 def guardar_fechas_obra(libro, proyecto, inicio, fin, mover, usuario):
     """Fechas contractuales de la obra y, con «mover», el planificado corrido a esa fecha de inicio. Todo entra junto o no entra nada."""
     t = leer_tablas(libro, ("Maestro_Proyectos", "Partidas_Proyecto", "Curva_S", "Paquetes_SC", "Plan_Compras"), ("Partidas_Proyecto", "Curva_S", "Paquetes_SC", "Plan_Compras"))
@@ -1255,6 +1320,10 @@ def leer_numero(t, miles=False):
     if not re.fullmatch(MILES_ESCRITO if miles else NUMERO_ESCRITO, t): return None
     con_miles = re.fullmatch(r"[1-9]\d{0,2}(,\d{3})+(\.\d+)?", t)
     return float(t.replace(",", "" if con_miles else "."))
+
+def filas_altas(nombres, caben=32):
+    """Filas más altas si algún nombre de partida no cabe en una línea: lo que distingue a una de otra suele estar al final («… en columnas doble altura»)."""
+    return {"row_height": 66, "height": min(560, 54 + 66 * len(nombres))} if any(len(str(n)) > caben for n in nombres) else {}  # con 64 o menos Streamlit no parte el texto
 
 def rejilla(df, numeros, key, column_config=None, **opciones):
     """numeros: {columna: (título, ayuda, acepta coma de miles[, ancho])}. Devuelve la tabla con esas columnas como número."""
@@ -1855,21 +1924,44 @@ try:
     # ---------------- CARGA DE FORMATOS SEM-PMO ----------------
     elif pagina == "carga_formatos" and es_pmo:
         st.markdown("### 📂 Cargar formatos SEM-PMO")
-        st.markdown("Sube los formatos de tus carpetas, de una o varias obras a la vez: **PF** plan de fases, **PP** presupuesto meta, **RS** reporte semanal, **SC** subcontratos, **CS** compras y **KX** kardex. La app reconoce cada uno y su obra. Volver a subir un formato reemplaza solo los datos de esa obra.")
+        st.markdown("Sube los formatos de tus carpetas, de una o varias obras a la vez: **PF** plan de fases, **PP** presupuesto meta, **RS** reporte semanal o partidas del presupuesto, **SC** subcontratos, **CS** compras y **KX** kardex. La app reconoce cada uno y su obra. Volver a subir un formato reemplaza solo los datos de esa obra.")
         archivos_f = st.file_uploader("Formatos (.xlsx)", type=["xlsx"], accept_multiple_files=True, key=f"up_formatos_{st.session_state.get('n_formatos', 0)}")
         leidos, errores_f, vistos = [], [], {}
-        for a in archivos_f or []:
+        if not archivos_f: st.session_state.sep_hechas = []
+        for a in [x for x in archivos_f or [] if x.name not in st.session_state.sep_hechas]:  # las obras ya separadas de esta tanda no se vuelven a ofrecer
             try:
                 r = leer_formato(a.getvalue(), a.name)
                 if (r["tipo"], r["proyecto"]) in vistos: errores_f.append(f"«{a.name}» repite el formato {r['tipo']} de {r['proyecto']} («{vistos[(r['tipo'], r['proyecto'])]}»). Deja solo uno.")
                 else: vistos[(r["tipo"], r["proyecto"])] = a.name; leidos.append(r)
             except Exception as e: errores_f.append(str(e))
+        t_sep = leer_tablas(libro, tuple(dict.fromkeys(D.HOJAS_TABLERO + list(D.HOJAS_PARTIDAS)))); part_f = t_sep["Partidas_Proyecto"]
+        obras_f, separan = {D.clave_obra(p): p for p in D.columna(part_f, "Proyecto").astype(str).unique()} if not part_f.empty else {}, []; fuera_f = []
+        for r in [x for x in leidos if x["tipo"] == "RS" and D.clave_obra(x["proyecto"]) in obras_f]:
+            de_app = obras_f[D.clave_obra(r["proyecto"])]; suyas = D.del_proyecto(part_f, de_app).to_dict(orient="records")
+            if x := D.partidas_separadas([p["Item"] for p in r["tablas"]["Partidas_Proyecto"]], suyas): fuera_f.append(r); errores_f.append(f"«{r['archivo']}» trae {cuantos(len(x), 'partida')} que {'junta' if len(x) == 1 else 'juntan'} varias del presupuesto, y la app ya tiene las de {de_app} una por una. Usa el archivo SEM-PMO-RS-002 de la obra.")
+            elif D.partidas_separadas([str(p["Item"]).strip() for p in suyas], r["tablas"]["Partidas_Proyecto"]): separan.append((de_app, r))
+        leidos = [r for r in leidos if not any(r is x for x in fuera_f + [x for _, x in separan])]
+        # si la obra ya está en la app, el RS-002 que dice conservar sus fechas no las cambia, ni su curva
+        leidos = [{**r, "tablas": {"Partidas_Proyecto": D.con_fechas_de_app(t_sep, obras_f[D.clave_obra(r["proyecto"])], r["tablas"]["Partidas_Proyecto"]), "Partidas_Detalle": r["tablas"]["Partidas_Detalle"]}} if r.get("conserva_fechas") and D.clave_obra(r["proyecto"]) in obras_f else r for r in leidos]
         for e in errores_f: st.error(e)
+        for de_app, r in separan if not errores_f else []:
+            if hecho := separar_partidas(libro, t_sep, de_app, r, usuario_reg):
+                if len(separan) == 1 and not leidos: st.session_state.n_formatos = st.session_state.get("n_formatos", 0) + 1
+                else: st.session_state.sep_hechas.append(r["archivo"])
+                terminar(hecho)
+        for de_app in [p for p in obras_f.values() if p not in [x for x, _ in separan]]:
+            sep_h, regs_h = D.registros_sumados(t_sep, de_app)
+            if not regs_h: continue
+            st.warning(f"{de_app}: {cuantos(len(regs_h), 'registro')} {'tiene' if len(regs_h) == 1 else 'tienen'} una partida que ya se separó y por eso no {'suma' if len(regs_h) == 1 else 'suman'}. Elige la suya.")
+            eleg_h = elegir_partidas(t_sep, de_app, sep_h, regs_h, f"tarde_{D.norm(de_app)}")
+            if st.button(f"💾 Guardar esos registros de {de_app}", key=f"btn_tarde_{D.norm(de_app)}", disabled=len(eleg_h) < len(regs_h)):
+                try: guardar_partidas(libro, de_app, None, eleg_h, usuario_reg)
+                except Exception as e: st.error(f"No se guardó nada: {e}.")
+                else: terminar(f"✅ {de_app}: {cuantos(len(regs_h), 'registro')} en su partida.")
         if leidos:
             st.dataframe(pd.DataFrame([{"Formato": r["tipo"], "Obra": r["proyecto"], "Contenido": (f"{len(r['proyectos'])} proyectos" if r["proyectos"] else ", ".join(f"{k}: {len(v)}" for k, v in r["tablas"].items())), "Meta (S/)": D.meta_de(r), "Archivo": r["archivo"]} for r in leidos]), use_container_width=True, hide_index=True)
-            part_f = leer_tablas(libro, ("Partidas_Proyecto",))["Partidas_Proyecto"]
             for r in leidos:
-                de_app = {D.clave_obra(p): p for p in D.columna(part_f, "Proyecto").astype(str).unique()}.get(D.clave_obra(r["proyecto"])) if not part_f.empty else None
+                de_app = obras_f.get(D.clave_obra(r["proyecto"]))
                 a_, b_ = min((x for x in map(D.a_fecha, (p["Inicio_LB"] for p in r["tablas"].get("Partidas_Proyecto", []))) if x), default=None), min((x for x in D.del_proyecto(part_f, de_app)["Inicio_LB"].map(D.a_fecha) if x), default=None) if de_app else None
                 if a_ and b_ and a_ != b_: st.warning(f"«{r['archivo']}» trae el planificado desde el {a_:%d/%m/%Y} y en la app empieza el {b_:%d/%m/%Y}. Al guardarlo vuelven las fechas del archivo: después córrelo otra vez en «Fechas de la obra».")
             if not errores_f and st.button(f"💾 Guardar {cuantos(len(leidos), 'formato')} en la base", key="btn_formatos"):
@@ -2241,8 +2333,8 @@ try:
                     if c in base_a: base_a[c] = base_a[c].astype("string")
                 texto = lambda t_, w=None, **k: st.column_config.TextColumn(t_, width=w, **k)
                 numeros = {"Hoy": ("Ejecutado del día", "Solo lo hecho en esa fecha, no el acumulado. En la unidad de la partida.", True, 135), **({"Prog": ("Programado", "Lo que se había programado para ese día.", True, 95)} if con_prog else {})}
-                ed_a = rejilla(base_a, numeros, key=f"av_ed_{st.session_state.n_av}", use_container_width=True, hide_index=True, placeholder="", disabled=["Item", "Partida", "Etapa", "Und", "Ppto", "Acum", "Pct", "Saldo", "Subfase"],
-                               column_config={"Item": texto("Ítem", 58, pinned=True), "Partida": texto("Partida", 195 if con_et else 225, pinned=True), "Etapa": texto("Etapa", 118, pinned=True, help="Esta partida se ejecuta por partes: registra cada una en su fila. Vacío: la partida va completa."), "Und": texto("Und", 42), "Ppto": texto("Presupuesto", 82, help="Metrado de la partida en el presupuesto."), "Acum": texto("Ejecutado", 78, help="Lo ya registrado a la fecha, aprobado o por validar."), "Pct": st.column_config.ProgressColumn("Avance", format="%.0f %%", min_value=0, max_value=100, width=95, color=C_PLANO, help="Ejecutado ÷ presupuesto, contando lo que está por validar."), "Saldo": texto("Saldo", 72, help="Lo que falta para llegar al metrado del presupuesto."), "Subfase": texto("Subfase", 200, help="La que tiene la partida en el plan de fases. Es solo referencia."), "Quien": st.column_config.SelectboxColumn("In house o SC", options=list(EJECUTA), width=130, help="Lo que marques in house da las HH ganadas del ISP. Si una parte la hizo casa y otra un SC, guarda una y luego registra la otra."),
+                ed_a = rejilla(base_a, numeros, key=f"av_ed_{st.session_state.n_av}", **filas_altas(base_a["Partida"]), use_container_width=True, hide_index=True, placeholder="", disabled=["Item", "Partida", "Etapa", "Und", "Ppto", "Acum", "Pct", "Saldo", "Subfase"],
+                               column_config={"Item": texto("Ítem", 82 if any(r["Item"].count(".") > 2 for r in vista) else 58, pinned=True), "Partida": texto("Partida", 210 if con_et else 240, pinned=True), "Etapa": texto("Etapa", 118, pinned=True, help="Esta partida se ejecuta por partes: registra cada una en su fila. Vacío: la partida va completa."), "Und": texto("Und", 42), "Ppto": texto("Presupuesto", 82, help="Metrado de la partida en el presupuesto."), "Acum": texto("Ejecutado", 78, help="Lo ya registrado a la fecha, aprobado o por validar."), "Pct": st.column_config.ProgressColumn("Avance", format="%.0f %%", min_value=0, max_value=100, width=95, color=C_PLANO, help="Ejecutado ÷ presupuesto, contando lo que está por validar."), "Saldo": texto("Saldo", 72, help="Lo que falta para llegar al metrado del presupuesto."), "Subfase": texto("Subfase", 200, help="La que tiene la partida en el plan de fases. Es solo referencia."), "Quien": st.column_config.SelectboxColumn("In house o SC", options=list(EJECUTA), width=130, help="Lo que marques in house da las HH ganadas del ISP. Si una parte la hizo casa y otra un SC, guarda una y luego registra la otra."),
                                               "SC": st.column_config.SelectboxColumn("Nombre del SC", options=lista_sc, width=175, help="Solo si lo hizo un SC. Con este nombre sale en su resumen para valorizar. Si no está en la lista, agrégalo arriba."),
                                               "Causa": st.column_config.SelectboxColumn("Causa", options=CAUSAS, help="Solo si se hizo menos de lo programado."), "Sector": texto("Elemento o sector", 170, help="Opcional. Ej. COLUMNAS C-01 A C-04 - PISO 3")})
                 D.leer_marcas(borr, [r["Id"] for r in vista], ed_a.to_dict(orient="records"))
@@ -2336,7 +2428,7 @@ try:
                     st.caption("En las partidas con etapas, lo ejecutado es el equivalente: el metrado de cada etapa por su peso. La columna «Avance de cada etapa» muestra cuánto va de cada una.")
                 if (df_ap["De_Valorizacion"] > 0).any(): st.caption("«De valorizaciones» es la parte de lo ejecutado que sale de lo valorizado y aprobado a los SC y que campo no reportó. Si campo la reporta después con su fecha, no se suma dos veces.")
                 df_ap = df_ap.assign(Estado=[marca.get(D.estado_spi(x), "") + D.estado_spi(x) for x in df_ap["SPI"]])
-                st.dataframe(sin_meta(df_ap[["Item", "Partida", "Unidad", "Metrado", "Aprobado", *(["De_Valorizacion"] if (df_ap["De_Valorizacion"] > 0).any() else []), "Por_Validar", "Avance_Real", "Avance_Plan", "SPI", "Estado", *(["Etapas"] if et_av else []), "PU_Meta", "Valor_Ganado", "Subfase"]].round({"Valor_Ganado": 0})).rename(columns=NOMBRES_AVANCE), use_container_width=True, hide_index=True, placeholder="", column_config={**cfg_v, "Item": st.column_config.TextColumn("Ítem", width=62, pinned=True), "Partida": st.column_config.TextColumn(width=230, pinned=True), "Etapas": st.column_config.TextColumn("Avance de cada etapa", width=330)})
+                st.dataframe(sin_meta(df_ap[["Item", "Partida", "Unidad", "Metrado", "Aprobado", *(["De_Valorizacion"] if (df_ap["De_Valorizacion"] > 0).any() else []), "Por_Validar", "Avance_Real", "Avance_Plan", "SPI", "Estado", *(["Etapas"] if et_av else []), "PU_Meta", "Valor_Ganado", "Subfase"]].round({"Valor_Ganado": 0})).rename(columns=NOMBRES_AVANCE), use_container_width=True, hide_index=True, placeholder="", **filas_altas(df_ap["Partida"]), column_config={**cfg_v, "Item": st.column_config.TextColumn("Ítem", width=82, pinned=True), "Partida": st.column_config.TextColumn(width=240, pinned=True), "Etapas": st.column_config.TextColumn("Avance de cada etapa", width=330)})
                 contra = [c for c in D.contraste_concreto(t_av, proy_av) if c["Item"] in items_v]
                 if contra:
                     st.markdown("#### Concreto: avance contra volumen teórico de los vaciados")
@@ -2361,7 +2453,7 @@ try:
                     quita = [c for c, x in (("SC", sc_v != "Todos"), ("Anterior", not f_ant), ("Acumulado", not f_ant)) if x]
                     m2 = {c: st.column_config.NumberColumn(format="localized") for c in ("Presupuesto", "Hasta corte anterior", "A valorizar", "Acumulado", "Por validar", "Saldo", "P.U. meta (S/)", "A valorizar a P.U. meta (S/)")}
                     df_pub = df_sc.drop(columns=["PU_Meta", "Periodo_Meta"])  # lo que se descarga puede ir al SC: nunca lleva precios meta
-                    st.dataframe((df_sc if ve_montos else df_pub).drop(columns=quita).rename(columns=nom_sc), use_container_width=True, hide_index=True, column_config={**m2, "Partida": st.column_config.TextColumn(width=230), "Etapa": st.column_config.TextColumn(width=145)})
+                    st.dataframe((df_sc if ve_montos else df_pub).drop(columns=quita).rename(columns=nom_sc), use_container_width=True, hide_index=True, **filas_altas(df_sc["Partida"]), column_config={**m2, "Partida": st.column_config.TextColumn(width=240), "Etapa": st.column_config.TextColumn(width=145)})
                     st.caption("A valorizar = metrado aprobado del SC " + (f"del {f_ant + timedelta(days=1):%d/%m/%Y} al {f_corte:%d/%m/%Y}" if f_ant else f"hasta el {f_corte:%d/%m/%Y}") + ". El saldo es el de la partida y descuenta lo que hicieron todos." + (" En las partidas con etapas, cada etapa se valoriza con su peso." if con_et else "") + (" El monto a P.U. meta es solo referencia: la valorización va con el P.U. del contrato." if ve_montos else ""))
                     det_pub = df_det.rename(columns={"SC": "Subcontratista", "Item": "Ítem", "Unidad": "Und", "Elemento": "Elemento o sector"}) if len(df_det) else pd.DataFrame()
                     with st.expander("Ver el sustento, día por día"):

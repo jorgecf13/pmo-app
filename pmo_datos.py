@@ -145,13 +145,13 @@ class TablasObra(dict):
     def __init__(self, *a): super().__init__(*a); self.memo = {}
 
 def una_vez(copiar=True):
-    """El tablero pide varias veces lo mismo de una obra (kardex, contratos, avance): con TablasObra se calcula una vez. Con tablas normales no cambia nada.
+    """El tablero pide varias veces lo mismo de una obra (kardex, contratos, avance): con TablasObra se calcula una vez. Con tablas normales, lo que esa función pida por dentro también se calcula una sola vez.
     Cada quien recibe su copia, salvo con copiar=False, que es para lo que nadie modifica."""
     def marca(f):
         @wraps(f)
         def g(t, *a, **k):
             memo = getattr(t, "memo", None)
-            if memo is None: return f(t, *a, **k)
+            if memo is None: return f(TablasObra(t) if isinstance(t, dict) else t, *a, **k)
             c = (f.__name__, a, tuple(sorted(k.items())))
             if c not in memo: x = f(t, *a, **k); memo[c] = pickle.dumps(x, protocol=5) if copiar else x
             return pickle.loads(memo[c]) if copiar else memo[c]
@@ -349,7 +349,7 @@ def leer_formato(contenido, nombre=""):
             proyecto, prefijo = _t(_celda(filas, "proyecto", 6)), _t(_celda(filas, "código de proyecto", 6))
         if not proyecto: raise ValueError(f"«{nombre}» no tiene elegido el proyecto en la hoja Datos Proyecto.")
         prefijo = prefijo.zfill(2)
-        res = {"tipo": tipo, "archivo": nombre, "proyecto": proyecto, "prefijo": prefijo, "tablas": {}, "proyectos": []}
+        res = {"tipo": tipo, "archivo": nombre, "proyecto": proyecto, "prefijo": prefijo, "tablas": {}, "proyectos": [], "conserva_fechas": tipo == "RS" and "app" in norm(_celda(filas, "fechas del planificado", 6))}
         hoja_fases = "Plan de Fases" if tipo == "PF" else "Plan de fases"
         fases = {}
         for r in _tabla(wb[hoja_fases], ["Fase", "Descripción de fase", "Subfase"], 12):
@@ -415,6 +415,9 @@ def _leer_rs(wb, res, proyecto, fase_de):
         hay = {p["Item"] for p in partidas}
         res["tablas"]["Partidas_Detalle"] = [{"Proyecto": proyecto, "Item": _t(r.get("Ítem del reporte")), "Capitulo": _t(r.get("Capítulo y grupo")), "Partida": _t(r.get("Descripción de la partida")), "Unidad": _t(r.get("Und")), "Metrado": round(num(r.get("Metrado")), 4)}
                                              for r in _tabla(wb["Partidas agrupadas"], ["Ítem del reporte", "Descripción de la partida", "Metrado"], 14) if _t(r.get("Ítem del reporte")) in hay]
+    else: res["tablas"]["Partidas_Detalle"] = [{c: p[c] for c in TABLAS_FORMATOS["Partidas_Detalle"]} for p in partidas]
+    if "Curva S" not in wb.sheetnames:  # el RS-002 trae solo las partidas: la curva sale de sus fechas
+        res["tablas"]["Curva_S"] = curva_de(proyecto, partidas); return
     curva = []
     for r in _tabla(wb["Curva S"], ["Semana", "Fecha fin", "% LB acum."], 15):
         s, f = num(r.get("Semana"), -1), txt_fecha(r.get("Fecha fin"))
@@ -575,18 +578,27 @@ def suma_avance(t, proyecto):
         out.update({(k, i): ("monto", p["PU"] * met[ppto] / total) for k, i, p in g})
     return out
 
+@una_vez(copiar=False)
+def _mismo_trabajo(t, proyecto):
+    """{partida: las otras que salieron de la misma partida sumada y son del mismo trabajo}: encofrado de zapatas y encofrado de cimiento corrido, no excavación y eliminación."""
+    g = {}
+    for i, p in partidas_obra(t, proyecto).items():
+        if i.count(".") >= 3: g.setdefault((_suma_de(i), norm(p["Partida"])[:5], norm(p["Unidad"])), []).append(i)
+    return {i: [j for j in v if j != i] for v in g.values() if len(v) > 1 for i in v}
+
 def _a_las_que_cubre(t, proyecto, filas, hecho):
-    """Un contrato que junta partidas iguales se valoriza todo en una: lo que pasa del metrado de esa cuenta como avance de las otras que cubre. Lo que campo ya reportó de ellas se descuenta."""
+    """Un contrato que junta partidas iguales se valoriza todo en una: lo que pasa del metrado de esa cuenta como avance de las otras del mismo trabajo y luego de las que cubre. Lo que campo ya reportó de ellas se descuenta."""
     cubre, met = {}, {str(r["Item"]).strip(): num(r["Metrado"]) for r in del_proyecto(t.get("Partidas_Proyecto"), proyecto).to_dict(orient="records")}
     for r in compra_sc(t, proyecto):
         if len(r["Cubre"]) > 1:
             for j, w in r["Cubre"].items():
                 if j != r["Ppto"]: d = cubre.setdefault((norm(r["Contrato"]), r["Ppto"]), {}); d[j] = d.get(j, 0.0) + w * met[j]
-    if not cubre: return filas
+    igual = _mismo_trabajo(t, proyecto)
+    if not cubre and not any(x["Item"] in igual for x in filas): return filas
     lleva, campo, out = dict(hecho), dict(hecho), []
     for x in sorted(filas, key=lambda x: x["Fecha"]):
         i = x["Item"]; sobra = x["Metrado"] - max(0.0, met.get(i, 0.0) - lleva.get(i, 0.0)); queda = x["Metrado"]
-        for j, q in cubre.get((norm(x["Contrato"]), i), {}).items():
+        for j, q in {**{j: met[j] for j in igual.get(i, ())}, **{j: q for j, q in cubre.get((norm(x["Contrato"]), i), {}).items() if j not in igual.get(i, ())}}.items():
             if sobra <= 1e-6: break
             ya = min(sobra, campo.get(j, 0.0)); campo[j] = campo.get(j, 0.0) - ya; a = min(sobra - ya, max(0.0, q - lleva.get(j, 0.0)))
             sobra -= ya + a; queda -= ya + a; lleva[j] = lleva.get(j, 0.0) + a
@@ -635,6 +647,7 @@ def avance_aprobado(t, proyecto):
     v = pd.DataFrame([{"Fecha": str(r["Fecha"]), "Codigo_Partida": r["Item"], "Metrado_Real": r["Metrado"], "Etapa": "", "Ejecuta": "Subcontrato", "Subcontratista": r["SC"], "Estado_Validacion": "Aprobado"} for r in x], dtype=object)
     return v if rs.empty else pd.concat([rs, v], ignore_index=True)
 
+@una_vez()
 def renglones_avance(t, proyecto):
     """Los renglones del reporte de avance: uno por partida, y en las que van por etapas uno por cada etapa, con su propio ejecutado y su saldo."""
     p, et, ac, filas = avance_partidas(t, proyecto), etapas_partida(t, proyecto), _acumulado(t, proyecto), []
@@ -694,7 +707,7 @@ def avance_partidas(t, proyecto, corte=None):
         a = [sum(m * peso_registro(et, i, k) for k, m in d.items()) for d in a[:2]] + a[2:]
         filas.append({"Item": i, "Fase": str(p["Fase"]), "Subfase": str(p.get("Subfase", "") or "").strip(), "Partida": p["Partida"], "Nombre": nom[i], "Capitulo": p["Capitulo"], "Unidad": p["Unidad"], "Metrado": met, "Aprobado": round(a[0], 4), "De_Valorizacion": round(de_val.get(i, 0.0), 4), "Por_Validar": round(a[1], 4), "Saldo": round(met - a[0] - a[1], 4),
                       "Avance_Plan": round(plan * 100, 1), "Avance_Real": round(hecho * 100, 1), "Total_Meta": tot, "Inicio_LB": ini, "Fin_LB": fin, "Registros": a[2], "Cumplidas": a[3], "Programadas": a[4],
-                      "Capitulo_Ppto": f"{i.rsplit('.', 1)[0]} {p['Capitulo']}".strip(), "Acumulado": round(a[0] + a[1], 4), "Acum_Pct": round((a[0] + a[1]) / met * 100, 1) if met > 0 else 0.0,
+                      "Capitulo_Ppto": f"{'.'.join(i.split('.')[:2])} {p['Capitulo']}".strip(), "Acumulado": round(a[0] + a[1], 4), "Acum_Pct": round((a[0] + a[1]) / met * 100, 1) if met > 0 else 0.0,
                       "PU_Meta": round(tot / met, 4) if met > 0 else 0.0, "Valor_Plan": round(plan * tot, 2), "Valor_Ganado": round(hecho * tot, 2), "SPI": round(hecho / plan, 3) if plan > 0.0005 else None})
     return pd.DataFrame(filas)
 
@@ -1044,6 +1057,116 @@ def tabla_stock(t, proyecto=None):
 def sumar_historial(registro, accion, usuario, comentario=""):
     previo = str(registro.get("Historial", "") or "").strip()
     return (previo + " | " if previo else "") + f"{ahora():%Y-%m-%d %H:%M} {accion} por {usuario}" + (f": {comentario}" if comentario else "")
+
+
+# ---------------------------------------------------------------- partidas que estaban sumadas
+# Antes, una partida de la app podía juntar varias del presupuesto. Ahora van una por una: la sumada deja de existir y las suyas llevan su código más un número (2.06.02 pasa a ser 2.06.02.1 y 2.06.02.2).
+# Lo que la obra registró en la sumada pasa a la partida que confirme la PMO. Nunca se borra un registro ni cambia su metrado, sus horas o su monto.
+REGISTROS_PARTIDA = {  # hoja: (cómo se llama, qué cantidad lleva, su unidad si no está en el registro, dónde dice de qué trabajo es)
+    "RS_Campo": ("Avance", "Metrado_Real", None, ("Piso_Sector", "Etapa", "Subcontratista", "Comentario")), "TH_Tareo": ("Tareo", "HH_Real", "HH", ("Comentario",)), "Concreto_Vaciados": ("Concreto", "M3_Teorico", "m3", ("Elemento", "Material", "Comentario")),
+    "CS_Movimientos": ("Almacén", "Cantidad", None, ("Material", "Subcontratista", "Observacion")), "Pedidos_Material": ("Pedido", "Cantidad", None, ("Material", "Comentario")), "Log_OT": ("Cambio o RFI", "Monto", "S/", ("Numero", "Asunto", "Comentario")), "Restricciones_Produccion": ("Restricción", "", "", ("Descripcion",))}
+HOJAS_PARTIDAS = tuple(REGISTROS_PARTIDA) + ("Partidas_Proyecto", "Partidas_Detalle", "Curva_S", "Ratios_HH", "Etapas_Partida", "SC_Contratos", "SC_Precios", "SC_Valorizaciones")
+
+def _suma_de(item): return str(item).rsplit(".", 1)[0]  # el código de la partida sumada de la que salió
+
+def partidas_separadas(codigos, lista):
+    """{código que ya no está en la lista: [las partidas que salieron de él]}"""
+    hay, hijas = {str(p["Item"]).strip() for p in lista}, {}
+    for p in lista: hijas.setdefault(_suma_de(p["Item"]), []).append(p)
+    return {i: hijas[i] for i in dict.fromkeys(codigos) if i and i not in hay and i in hijas}
+
+def con_fechas_de_app(t, proyecto, nuevas):
+    """Las partidas nuevas con las fechas que la obra ya tiene en la app: las suyas o las de la sumada de la que salen."""
+    app = {str(p["Item"]).strip(): p for p in del_proyecto(t.get("Partidas_Proyecto"), proyecto).to_dict(orient="records")}
+    return [{**p, **({c: a.get(c) for c in ("Inicio_LB", "Fin_LB", "Dias_Habiles")} if (a := app.get(p["Item"]) or app.get(_suma_de(p["Item"]))) else {})} for p in nuevas]
+
+def _proponer_partida(texto, metrado, hijas, contrato=False):
+    """(código, por qué): la partida a la que se parece el registro, por las palabras y medidas que la distinguen de las otras. En los contratos, si nada la distingue, la de mayor monto. Vacío si no hay una clara."""
+    claves = lambda s: {w[:5] if w.isalpha() else w for w in re.findall(r"[a-z]+|\d+(?:\.\d+)?", norm(s)) if (len(w) > 2 and w not in _COMUNES) or w[0].isdigit()}
+    voc, s = {p["Item"]: claves(p["Partida"]) for p in hijas}, claves(texto); comun = set.intersection(*voc.values())
+    punto = sorted(((sum(1 / sum(w in v for v in voc.values()) for w in s & (voc[i] - comun)), i) for i in voc), key=lambda x: -x[0])
+    if len(punto) == 1 or punto[0][0] > punto[1][0] + 1e-9: return punto[0][1], "Por su nombre"
+    quedan = [p for p in hijas if p["Item"] in {i for v, i in punto if v > punto[0][0] - 1e-9}]
+    igual = [p["Item"] for p in quedan if metrado > 0 and abs(num(p["Metrado"]) - metrado) <= 0.005 * metrado]
+    if len(igual) == 1: return igual[0], "Por su metrado"
+    if not contrato: return "", ""
+    if punto[0][0] > 0 and metrado > 0: return min(quedan, key=lambda p: abs(num(p["Metrado"]) - metrado))["Item"], "Nombre y metrado"
+    return max(hijas, key=lambda p: num(p["Total_Meta"]))["Item"], "La de mayor monto"
+
+def registros_sumados(t, proyecto, nuevas=None):
+    """Los registros que están en una partida sumada que ya no va, con la partida que se propone para cada uno. Sin lista nueva, mira la que está en la app: así salen los que entraron tarde con un código anterior.
+    Devuelve ({partida sumada: sus partidas}, [registros])."""
+    lista, x = nuevas if nuevas is not None else del_proyecto(t.get("Partidas_Proyecto"), proyecto).to_dict(orient="records"), {h: del_proyecto(t.get(h), proyecto) for h in HOJAS_PARTIDAS}
+    filas = lambda h: x[h].to_dict(orient="index").items() if not x[h].empty else ()
+    app, hijas, regs = [str(r["Item"]).strip() for _, r in filas("Partidas_Proyecto")], {}, []
+    hay = {str(p["Item"]).strip() for p in lista}
+    for p in lista: hijas.setdefault(_suma_de(p["Item"]), []).append(p)
+    def pon(hoja, n, r, item, que, fecha, detalle, cantidad, unidad, contrato=False, clave=""):
+        if not item or item in hay or item not in hijas: return
+        va, por = _proponer_partida(detalle, cantidad if contrato else 0.0, hijas[item], contrato)
+        regs.append({"Clave": f"{hoja}|{_dato(r.get('Id_Registro')) or n}{clave}", "Hoja": hoja, "Fila": n, "Reg": r, "Item": item, "Tipo": que, "Fecha": fecha, "Detalle": detalle, "Cantidad": cantidad, "Unidad": unidad, "Propuesta": va, "Por_Que": por})
+    for hoja, (que, campo, und, dice) in REGISTROS_PARTIDA.items():
+        for n, r in filas(hoja):
+            pon(hoja, n, r, _dato(r.get("Codigo_Partida")), que, a_fecha(r.get("Fecha") or r.get("Fecha_Registro")), " · ".join(v for v in (_dato(r.get(c)) for c in dice) if v), num(r.get(campo)) if campo else 0.0, _dato(r.get("Unidad")) if und is None else und)
+    del_contrato = set()
+    for n, r in filas("SC_Precios"):
+        i = _dato(r.get("Item")); propia = i.startswith(PROPIA)
+        if not propia: del_contrato.add((norm(_dato(r.get("Contrato"))), i))
+        pon("SC_Precios", n, r, _dato(r.get("Item_Ppto")) if propia else i, f"Contrato {_dato(r.get('Contrato'))}", None, _dato(r.get("Partida")), num(r.get("Metrado")), _dato(r.get("Unidad")), True)
+    for n, r in filas("SC_Valorizaciones"):  # las que se valorizaron con la partida del presupuesto siguen a la de su contrato; si el contrato ya no la tiene, se pregunta
+        try: det = json.loads(r.get("Detalle") or "[]")
+        except ValueError: det = []
+        for i in dict.fromkeys(str(d.get("i")) for d in det):
+            if (norm(_dato(r.get("Contrato"))), i) not in del_contrato: pon("SC_Valorizaciones", n, r, i, f"Valorización {_dato(r.get('Numero'))} de {_dato(r.get('Contrato'))}", a_fecha(r.get("Corte")), next((str(d.get("p") or "") for d in det if str(d.get("i")) == i), ""), sum(num(d.get("m")) for d in det if str(d.get("i")) == i), "", True, "|" + i)
+    viejos = [i for i in dict.fromkeys(app + [r["Item"] for r in regs]) if i not in hay and i in hijas]
+    return {i: hijas[i] for i in sorted(viejos, key=orden_item)}, regs
+
+def repartir_partidas(t, proyecto, nuevas, elegidas, usuario="", conserva_fechas=False):
+    """Lo que hay que escribir para dejar las partidas como en el presupuesto: {Hojas: {hoja: filas de la obra}, Celdas: [(hoja, fila, {columna: valor}, registro)], Faltan: registros sin partida elegida}.
+    elegidas = {clave del registro: código nuevo}. Los ratios de HH y las etapas de una sumada pasan a todas las suyas."""
+    lista = nuevas if nuevas is not None else del_proyecto(t.get("Partidas_Proyecto"), proyecto).to_dict(orient="records")
+    sep, regs = registros_sumados(t, proyecto, nuevas); part, celdas, faltan, del_contrato = {str(p["Item"]).strip(): p for p in lista}, [], [], {}
+    for r in regs:
+        va = elegidas.get(r["Clave"])
+        if va not in {p["Item"] for p in sep[r["Item"]]}: faltan.append(r); continue
+        x, p = r["Reg"], part[va]
+        if r["Hoja"] == "SC_Valorizaciones": del_contrato[(norm(_dato(x.get("Contrato"))), r["Item"])] = va; continue
+        if r["Hoja"] == "SC_Precios" and _dato(x.get("Item")).startswith(PROPIA): v = {"Item_Ppto": va}
+        elif r["Hoja"] == "SC_Precios": v = {"Item": va, "Partida": p["Partida"]}; del_contrato[(norm(_dato(x.get("Contrato"))), r["Item"])] = va
+        else: v = {"Codigo_Partida": va, "Partida": p["Partida"], "Historial": sumar_historial(x, "Pasó a su partida del presupuesto", usuario, f"estaba en {r['Item']}")}
+        celdas.append((r["Hoja"], r["Fila"], v, x))
+    vz = del_proyecto(t.get("SC_Valorizaciones"), proyecto)
+    for n, r in vz.to_dict(orient="index").items() if not vz.empty and del_contrato else ():
+        try: det = json.loads(r.get("Detalle") or "[]")
+        except ValueError: continue
+        k = norm(_dato(r.get("Contrato")))
+        if not any((k, str(d.get("i"))) in del_contrato for d in det): continue
+        nuevo = json.dumps([{**d, "i": del_contrato.get((k, str(d.get("i"))), d.get("i"))} for d in det], ensure_ascii=False, separators=(",", ":"))
+        celdas.append(("SC_Valorizaciones", n, {"Detalle": nuevo, "Historial": sumar_historial(r, "Pasó a su partida del presupuesto", usuario)}, r))
+    hojas = {}
+    if nuevas is not None:
+        if conserva_fechas: lista = con_fechas_de_app(t, proyecto, lista)
+        hojas = {"Partidas_Proyecto": lista, "Partidas_Detalle": [{c: p[c] for c in TABLAS_FORMATOS["Partidas_Detalle"]} for p in lista]}
+        if not conserva_fechas: hojas["Curva_S"] = curva_de(proyecto, lista)
+    for h in ("Ratios_HH", "Etapas_Partida"):
+        x = del_proyecto(t.get(h), proyecto); viejas = x.to_dict(orient="records") if not x.empty else []
+        if any(_dato(r.get("Item")) in sep for r in viejas): hojas[h] = [f for r in viejas for f in ([{**r, "Item": p["Item"], "Partida": p["Partida"]} for p in sep[_dato(r.get("Item"))]] if _dato(r.get("Item")) in sep else [r])]
+    return {"Hojas": hojas, "Celdas": celdas, "Faltan": faltan, "Separadas": sep}
+
+def con_reparto(t, proyecto, rep):
+    """Las tablas como quedarían con ese reparto, para compararlas antes de guardar."""
+    n = dict(t)
+    for h, filas in rep["Hojas"].items():
+        x = t.get(h); otras = x[x["Proyecto"].astype(str).str.strip().str.lower() != _clave_proyecto(proyecto)] if x is not None and not x.empty else pd.DataFrame(columns=TABLAS_FORMATOS.get(h) or TABLAS_CONTROL[h])
+        n[h] = pd.concat([otras, pd.DataFrame([{**f, "Proyecto": proyecto} for f in filas], dtype=object)], ignore_index=True)
+    for h in {c[0] for c in rep["Celdas"]}:
+        x = t[h].astype(object)
+        for _, fila, v, _ in (c for c in rep["Celdas"] if c[0] == h):
+            for c, z in v.items():
+                if c not in x.columns: x[c] = ""
+                x.at[fila, c] = z
+        n[h] = x
+    return n
 
 
 # ---------------------------------------------------------------- control de obra: parámetros
@@ -1689,6 +1812,7 @@ def cant(n): t = f"{num(n):,.2f}"; return t.rstrip("0").rstrip(".") if "." in t 
 
 def _cod(uni, proyecto, c): c = str(c or "").strip().upper(); return uni.get((str(proyecto).strip().upper(), c), c)
 
+@una_vez()
 def partidas_obra(t, proyecto):
     """{item: {Partida, Subfase, Fase, Unidad}}"""
     return {str(r["Item"]).strip(): {"Partida": _t(r["Partida"]), "Subfase": str(r["Subfase"]).strip(), "Fase": str(r["Fase"]), "Unidad": _t(r.get("Unidad"))} for r in del_proyecto(t.get("Partidas_Proyecto"), proyecto).to_dict(orient="records")}
@@ -3245,11 +3369,15 @@ def partidas_equipo(t, proyecto):
     if meta.empty: return out
     for r in del_proyecto(t.get("Partidas_Proyecto"), proyecto).to_dict(orient="records"): grupos.setdefault(str(r["Subfase"]).strip(), []).append((str(r["Item"]).strip(), num(r["Total_Meta"])))
     for s, eq in zip(meta["Subfase"].astype(str).str.strip(), cnum(meta, "Meta_EQ")):
-        suyas = [x for x in grupos.get(s, []) if 0 < x[1] <= eq + 0.02]
-        if eq <= 0 or len(suyas) > 25: continue
-        for n in (1, 2, 3):
-            dan = [g for g in combinations(suyas, n) if abs(sum(x[1] for x in g) - eq) <= 0.02]
-            if dan: out |= {x[0] for x in dan[0]} if len(dan) == 1 else set(); break
+        if eq <= 0: continue
+        juntas = {}  # primero con las del mismo trabajo juntas (2.01.07.1 y 2.01.07.2), después una por una
+        for i, v in grupos.get(s, []): a = juntas.setdefault(".".join(i.split(".")[:3]), [[], 0.0]); a[0].append(i); a[1] += v
+        for lista in ([(tuple(a), v) for a, v in juntas.values()], [((i,), v) for i, v in grupos.get(s, [])]):
+            suyas, dan = [x for x in lista if 0 < x[1] <= eq + 0.02], []
+            for n in (1, 2, 3) if len(suyas) <= 25 else (1,):
+                dan = [g for g in combinations(suyas, n) if abs(sum(x[1] for x in g) - eq) <= 0.02]
+                if dan: out |= {i for x in dan[0] for i in x[0]} if len(dan) == 1 else set(); break
+            if dan: break
     return out
 
 def costo_valorizado_sc(t, proyecto, fase_sub):
@@ -3362,9 +3490,10 @@ def compra_sc(t, proyecto):
                           "_q": p["Metrado"] if mide and capa not in vistos else 0.0, "_pu": p["PU"] * fm, "_mide": mide})
             if mide: vistos.add(capa)  # dos trabajos sobre el mismo metrado suman su precio, no su metrado
     pu_mano = lambda x: sum(x["Meta"][k] for k in x["Mano"]) / x["Metrado"] if x["Metrado"] > 0 else 0.0
-    def lejos(r, i):  # con el mismo precio va primero el capítulo de nombre parecido (muro con muro) y después el más cercano
-        n = lambda z: [int(num(v)) for v in str(z).split(".")][:-1] or [0]
-        return (round(abs(pu_mano(it[i]) / r["_pu"] - 1), 1), -len(it[i]["Cap"] & it[r["Ppto"]]["Cap"]), abs(n(i)[-1] - n(r["Ppto"])[-1]), orden_item(i))
+    igual = _mismo_trabajo(t, proyecto)
+    def lejos(r, i):  # primero las del mismo trabajo que antes iban juntas; con el mismo precio, el capítulo de nombre parecido (muro con muro) y después el más cercano
+        n = lambda z: [int(num(v)) for v in str(z).split(".")[:2]]
+        return (i not in igual.get(r["Ppto"], ()), round(abs(pu_mano(it[i]) / r["_pu"] - 1), 1), -len(it[i]["Cap"] & it[r["Ppto"]]["Cap"]), abs(n(i)[-1] - n(r["Ppto"])[-1]), orden_item(i))
     def cubrir(r, i, q): a = min(q, it[i]["Libre"] * it[i]["Metrado"]); it[i]["Libre"] -= a / it[i]["Metrado"]; r["Cubre"][i] = r["Cubre"].get(i, 0.0) + a / it[i]["Metrado"]; return q - a
     for r in filas:
         if r["_q"] > 0: r["_sobra"] = cubrir(r, r["Ppto"], r["_q"])
@@ -3550,6 +3679,11 @@ def mover_linea_base(t, proyecto, inicio):
     if curva: out["Curva_S"] = [{"Proyecto": proyecto, "Semana": n, "Fecha": f.isoformat(), "Plan_LB": round(v, 6), "Plan_Meta": round(v, 6)} for n, (f, v) in enumerate(curva, 1)]
     antes = sorted((a_fecha(f), num(v)) for f, v in zip(*[columna(del_proyecto(t.get("Curva_S"), proyecto), c) for c in ("Fecha", "Plan_LB")]) if a_fecha(f))
     return out, {"Inicio": corre(ini0), "Fin": corre_fin(fin0), "Inicio_Antes": ini0, "Fin_Antes": fin0, "Plan_Hoy": plan_a_la_fecha(curva, hoy()), "Plan_Hoy_Antes": plan_a_la_fecha(antes, hoy()), "Dias": pasos}, ""
+
+def curva_de(proyecto, partidas):
+    """Las filas de Curva_S que salen de las fechas y los montos de las partidas."""
+    c = curva_linea_base([(a_fecha(p["Inicio_LB"]), a_fecha(p["Fin_LB"]), num(p["Total_Meta"])) for p in partidas])
+    return [{"Proyecto": proyecto, "Semana": n, "Fecha": f.isoformat(), "Plan_LB": round(v, 6), "Plan_Meta": round(v, 6)} for n, (f, v) in enumerate(c, 1)]
 
 def plan_a_la_fecha(curva, corte):
     # % de línea base a la fecha: entre dos fines de semana se reparte por días.
