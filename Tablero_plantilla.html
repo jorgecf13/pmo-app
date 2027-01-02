@@ -132,7 +132,7 @@ return api;})();
     <div class="pm-card" id="k-spi"><p class="pm-kpi-l">SPI de la cartera</p><p class="pm-kpi-v" data-draw="c_spi" data-source="cartera" data-field="spi" data-row="0">—</p><p class="pm-kpi-s">Avance real ÷ avance de línea base</p></div>
     <div class="pm-card" id="k-ip"><p class="pm-kpi-l">IP de la cartera</p><p class="pm-kpi-v" data-draw="c_ip" data-source="cartera" data-field="ip" data-row="0">—</p><p class="pm-kpi-s">HH ganadas ÷ HH gastadas (ISP)</p></div>
     <div class="pm-card" id="k-margen"><p class="pm-kpi-l">Margen R.O. frente a línea base</p><p class="pm-kpi-v" data-draw="c_margen" data-source="cartera" data-field="margen_pt" data-row="0">—</p><p class="pm-kpi-s">EAC <span data-draw="c_eac" data-source="cartera" data-field="eac_vs_base" data-row="0">—</span> frente a la línea base</p></div>
-    <div class="pm-card" id="k-caja"><p class="pm-kpi-l">Exposición máxima de caja</p><p class="pm-kpi-v" data-draw="c_caja" data-source="cartera" data-field="exposicion_max" data-row="0">—</p><p class="pm-kpi-s">Cartera consolidada, en <span data-draw="c_cajames" data-source="cartera" data-field="mes_exposicion" data-row="0">—</span></p></div>
+    <div class="pm-card" id="k-caja"><p class="pm-kpi-l">Exposición máxima mensual</p><p class="pm-kpi-v" data-draw="c_caja" data-source="cartera" data-field="exposicion_max" data-row="0">—</p><p class="pm-kpi-s">Cobros menos pagos de la cartera en <span data-draw="c_cajames" data-source="cartera" data-field="mes_exposicion" data-row="0">—</span></p></div>
   </div>
   <div class="pm-row">
     <div class="pm-card" id="matriz">
@@ -142,10 +142,10 @@ return api;})();
     </div>
     <div class="pm-card" id="semaforo">
       <h2 class="pm-h">Semáforo de la cartera</h2>
-      <p class="pm-hs">Cada celda es un indicador al cierre; los umbrales están al pie de la página.</p>
+      <p class="pm-hs">Cada celda es un indicador al cierre; la caja es la del mes más exigido. Los umbrales están al pie de la página.</p>
       <div class="pm-scroll">
         <table class="pm-tbl" data-source="kpis" data-row-key="proyecto">
-          <thead><tr><th data-field="nombre">Proyecto</th><th class="n" data-field="avance_real">Avance</th><th class="n" data-field="cpi">CPI</th><th class="n" data-field="spi">SPI</th><th class="n">PPC</th><th class="n" data-field="ip">IP</th><th class="n" data-field="margen_vs_base_pt">Margen (pt)</th><th class="n" data-field="exposicion_max">Caja</th></tr></thead>
+          <thead><tr><th data-field="nombre">Proyecto</th><th class="n" data-field="avance_real">Avance</th><th class="n" data-field="cpi">CPI</th><th class="n" data-field="spi">SPI</th><th class="n">PPC</th><th class="n" data-field="ip">IP</th><th class="n" data-field="margen_vs_base_pt">Margen (pt)</th><th class="n" data-field="exposicion_mes">Caja</th></tr></thead>
           <tbody data-draw="semaforo"></tbody>
         </table>
       </div>
@@ -160,8 +160,8 @@ return api;})();
       <div class="pm-legend"><span><i style="background:var(--pm-navy)"></i>Bajo la línea base</span><span><i style="background:var(--pm-red)"></i>Sobre la línea base</span><span><i style="background:var(--color-fg)"></i>Meta vigente</span></div>
     </div>
     <div class="pm-card" id="caja-cartera">
-      <h2 class="pm-h">Flujo de caja acumulado de la cartera</h2>
-      <p class="pm-hs">Real hasta el cierre y proyectado después, en S/ M</p>
+      <h2 class="pm-h">Flujo de caja de la cartera por mes</h2>
+      <p class="pm-hs">Cobros menos pagos de cada mes, en S/ M. Real hasta el cierre y proyectado después, más claro</p>
       <div class="pm-chart" data-draw="cajacartera" data-source="flujo_cartera"></div>
     </div>
   </div>
@@ -174,14 +174,14 @@ return api;})();
     <div class="pm-card" id="r-eac"><p class="pm-kpi-l">EAC · costo a término</p><p class="pm-kpi-v" data-draw="p_eac" data-source="kpis" data-field="eac">—</p><p class="pm-kpi-s"><span data-draw="p_eacb" data-source="kpis" data-field="eac_vs_base">—</span> frente a la línea base</p></div>
     <div class="pm-card" id="r-margen"><p class="pm-kpi-l">Margen R.O. proyectado</p><p class="pm-kpi-v" data-draw="p_mg" data-source="kpis" data-field="pct_margen">—</p><p class="pm-kpi-s"><span data-draw="p_mgpt" data-source="kpis" data-field="margen_vs_base_pt">—</span> pt frente a la línea base</p></div>
     <div class="pm-card" id="r-ip"><p class="pm-kpi-l">IP · productividad</p><p class="pm-kpi-v" data-draw="p_ip" data-source="kpis" data-field="ip">—</p><p class="pm-kpi-s">HH ganadas: <span data-draw="p_hh" data-source="kpis" data-field="hh_gp_acum">—</span></p></div>
-    <div class="pm-card" id="r-caja"><p class="pm-kpi-l">Exposición máxima de caja</p><p class="pm-kpi-v" data-draw="p_cx" data-source="kpis" data-field="exposicion_max">—</p><p class="pm-kpi-s">En <span data-draw="p_cxm" data-source="kpis" data-field="mes_exposicion">—</span></p></div>
+    <div class="pm-card" id="r-caja"><p class="pm-kpi-l">Exposición máxima mensual</p><p class="pm-kpi-v" data-draw="p_cx" data-source="caja_tot" data-field="exposicion_mes">—</p><p class="pm-kpi-s">Cobros menos pagos de <span data-draw="p_cxm" data-source="caja_tot" data-field="mes_exposicion">—</span></p></div>
   </div>
   <div class="pm-row" style="grid-template-columns:1fr">
     <div class="pm-card" id="r-flujo">
       <h2 class="pm-h">Flujo de caja por mes</h2>
-      <p class="pm-hs">Arriba lo que entra y abajo lo que sale, por concepto; la línea es el saldo acumulado (S/ M). Los meses proyectados van más claros.</p>
+      <p class="pm-hs">Arriba lo que entra y abajo lo que sale, por concepto; la línea es el flujo neto del mes (S/ M). Los meses proyectados van más claros.</p>
       <div class="pm-chart" style="min-height:320px" data-draw="flujodet" data-source="flujo_detalle flujo"></div>
-      <div class="pm-legend"><span><i style="background:#7FD3C7"></i>Adelanto</span><span><i style="background:#4FB2A3"></i>Valorizaciones</span><span><i style="background:#2E8B7A"></i>Devolución de garantía</span><span><i style="background:#0B2D35"></i>Staff</span><span><i style="background:#1F4E79"></i>Obreros</span><span><i style="background:#C2453A"></i>Materiales</span><span><i style="background:#D4A017"></i>Subcontratos y equipos</span><span><i style="background:#8A9BA8"></i>Gastos generales</span><span><i style="background:#6B5B95"></i>Cartas fianza</span><span><i style="background:#B07AA1"></i>IGV</span><span><i style="background:var(--color-fg);height:2px;border-radius:0"></i>Saldo acumulado</span></div>
+      <div class="pm-legend"><span><i style="background:#7FD3C7"></i>Adelanto</span><span><i style="background:#4FB2A3"></i>Valorizaciones</span><span><i style="background:#2E8B7A"></i>Devolución de garantía</span><span><i style="background:#0B2D35"></i>Staff</span><span><i style="background:#1F4E79"></i>Obreros</span><span><i style="background:#C2453A"></i>Materiales</span><span><i style="background:#D4A017"></i>Subcontratos y equipos</span><span><i style="background:#8A9BA8"></i>Gastos generales</span><span><i style="background:#6B5B95"></i>Cartas fianza</span><span><i style="background:#B07AA1"></i>IGV</span><span><i style="background:var(--color-fg);height:2px;border-radius:0"></i>Flujo neto del mes</span></div>
     </div>
   </div>
   <div class="pm-row">
@@ -246,7 +246,7 @@ return api;})();
     <div class="pm-card" id="p-ip"><p class="pm-kpi-l">IP · productividad</p><p class="pm-kpi-v" data-draw="p_ip" data-source="kpis" data-field="ip">—</p><p class="pm-kpi-s">HH ganadas: <span data-draw="p_hh" data-source="kpis" data-field="hh_gp_acum">—</span></p></div>
     <div class="pm-card" id="p-margen"><p class="pm-kpi-l">Margen R.O. proyectado</p><p class="pm-kpi-v" data-draw="p_mg" data-source="kpis" data-field="pct_margen">—</p><p class="pm-kpi-s"><span data-draw="p_mgpt" data-source="kpis" data-field="margen_vs_base_pt">—</span> pt frente a la línea base</p></div>
     <div class="pm-card" id="p-rp"><p class="pm-kpi-l">Resultado pendiente</p><p class="pm-kpi-v" data-draw="p_rp" data-source="kpis" data-field="resultado_pendiente">—</p><p class="pm-kpi-s">Positivo es activo; negativo, pasivo</p></div>
-    <div class="pm-card" id="p-caja"><p class="pm-kpi-l">Exposición máxima de caja</p><p class="pm-kpi-v" data-draw="p_cx" data-source="kpis" data-field="exposicion_max">—</p><p class="pm-kpi-s">En <span data-draw="p_cxm" data-source="kpis" data-field="mes_exposicion">—</span></p></div>
+    <div class="pm-card" id="p-caja"><p class="pm-kpi-l">Exposición máxima mensual</p><p class="pm-kpi-v" data-draw="p_cx" data-source="caja_tot" data-field="exposicion_mes">—</p><p class="pm-kpi-s">Cobros menos pagos de <span data-draw="p_cxm" data-source="caja_tot" data-field="mes_exposicion">—</span></p></div>
   </div>
   <div class="pm-row">
     <div class="pm-card" id="indices">
@@ -383,7 +383,7 @@ return api;})();
     <div class="pm-card" id="cx-ent"><p class="pm-kpi-l">Total que entra</p><p class="pm-kpi-v" data-draw="x_ent" data-source="caja_tot" data-field="entra">—</p><p class="pm-kpi-s">Cobros con IGV, neto de detracciones</p></div>
     <div class="pm-card" id="cx-sal"><p class="pm-kpi-l">Total que sale</p><p class="pm-kpi-v" data-draw="x_sal" data-source="caja_tot" data-field="sale">—</p><p class="pm-kpi-s">Pagos con IGV</p></div>
     <div class="pm-card" id="cx-corte"><p class="pm-kpi-l">Saldo de caja al mes de corte</p><p class="pm-kpi-v" data-draw="x_corte" data-source="kpis" data-field="caja_corte">—</p><p class="pm-kpi-s">Cobros menos pagos acumulados</p></div>
-    <div class="pm-card" id="cx-max"><p class="pm-kpi-l">Exposición máxima</p><p class="pm-kpi-v" data-draw="x_max" data-source="kpis" data-field="exposicion_max">—</p><p class="pm-kpi-s">En <span data-draw="x_mes" data-source="kpis" data-field="mes_exposicion">—</span></p></div>
+    <div class="pm-card" id="cx-max"><p class="pm-kpi-l">Exposición máxima mensual</p><p class="pm-kpi-v" data-draw="x_max" data-source="caja_tot" data-field="exposicion_mes">—</p><p class="pm-kpi-s">Cobros menos pagos de <span data-draw="x_mes" data-source="caja_tot" data-field="mes_exposicion">—</span></p></div>
     <div class="pm-card" id="cx-neg"><p class="pm-kpi-l">Meses con caja negativa</p><p class="pm-kpi-v" data-draw="x_neg" data-source="caja_tot" data-field="meses_negativos">—</p><p class="pm-kpi-s">Mientras la obra tiene movimientos · saldo final: <span data-draw="x_fin" data-source="caja_tot" data-field="saldo_final">—</span></p></div>
   </div>
   <div class="pm-row">
@@ -395,16 +395,16 @@ return api;})();
     </div>
     <div class="pm-card" id="plazos" data-venta>
       <h2 class="pm-h">Según a cuántos días se cobra la venta</h2>
-      <p class="pm-hs">Dinero que hay que poner en el peor mes, con cada plazo de cobro</p>
+      <p class="pm-hs">Dinero acumulado que hay que poner hasta el peor mes, con cada plazo de cobro</p>
       <div class="pm-chart" data-draw="cajaplazos" data-source="flujo_plazos"></div>
     </div>
   </div>
   <div class="pm-row" style="grid-template-columns:1fr">
     <div class="pm-card" id="flujo-conceptos">
       <h2 class="pm-h">Dinero que entra y sale por mes, por concepto</h2>
-      <p class="pm-hs">Arriba los cobros y abajo los pagos; la línea es el saldo acumulado (S/ M). Real hasta el cierre y proyectado después, más claro.</p>
+      <p class="pm-hs">Arriba los cobros y abajo los pagos; la línea es el flujo neto del mes (S/ M). Real hasta el cierre y proyectado después, más claro.</p>
       <div class="pm-chart" style="min-height:360px" data-draw="flujodet" data-source="flujo_detalle flujo"></div>
-      <div class="pm-legend"><span><i style="background:#7FD3C7"></i>Adelanto</span><span><i style="background:#4FB2A3"></i>Valorizaciones</span><span><i style="background:#2E8B7A"></i>Devolución de garantía</span><span><i style="background:#0B2D35"></i>Staff</span><span><i style="background:#1F4E79"></i>Obreros</span><span><i style="background:#C2453A"></i>Materiales</span><span><i style="background:#D4A017"></i>Subcontratos y equipos</span><span><i style="background:#8A9BA8"></i>Gastos generales</span><span><i style="background:#6B5B95"></i>Cartas fianza</span><span><i style="background:#B07AA1"></i>IGV</span><span><i style="background:var(--color-fg);height:2px;border-radius:0"></i>Saldo acumulado</span></div>
+      <div class="pm-legend"><span><i style="background:#7FD3C7"></i>Adelanto</span><span><i style="background:#4FB2A3"></i>Valorizaciones</span><span><i style="background:#2E8B7A"></i>Devolución de garantía</span><span><i style="background:#0B2D35"></i>Staff</span><span><i style="background:#1F4E79"></i>Obreros</span><span><i style="background:#C2453A"></i>Materiales</span><span><i style="background:#D4A017"></i>Subcontratos y equipos</span><span><i style="background:#8A9BA8"></i>Gastos generales</span><span><i style="background:#6B5B95"></i>Cartas fianza</span><span><i style="background:#B07AA1"></i>IGV</span><span><i style="background:var(--color-fg);height:2px;border-radius:0"></i>Flujo neto del mes</span></div>
     </div>
     <div class="pm-card" id="cobros-pagos">
       <h2 class="pm-h">Cobros frente a pagos</h2>
@@ -496,7 +496,7 @@ return api;})();
     <dt>SPI</dt><dd>Avance real dividido entre el avance de la línea base a la misma fecha. Menos de 1 es atraso.</dd>
     <dt>IP</dt><dd>HH programadas entre HH reales del tareo aprobado.</dd><dt>PPC</dt><dd>Partidas cumplidas entre programadas, en la última semana con registros aprobados.</dd>
     <dt>Margen respecto a la meta</dt><dd>Lo ejecutado a precio meta menos lo que costó. Lo ejecutado que todavía no tiene costo registrado se carga a precio meta, para no mostrar un ahorro que no existe. Al término es la meta vigente menos el costo proyectado.</dd><dt>Ritmo de hoy</dt><dd>Margen al término si lo que falta se gasta con el mismo rendimiento que hasta hoy. Aparece desde 5 % de avance y cuando al menos 80 % de lo ejecutado tiene su costo registrado.</dd><dt>Margen frente a línea base</dt><dd>Margen proyectado sobre venta menos el margen de la meta original, en puntos porcentuales.</dd>
-    <dt>Exposición máxima</dt><dd>Punto más negativo del flujo de caja acumulado: el capital que hay que tener y en qué mes.</dd>
+    <dt>Exposición máxima</dt><dd>El mes en que los pagos superan más a los cobros, y por cuánto. Es el valor de ese mes, no el acumulado.</dd>
     <dt>Semáforo</dt><dd>CPI: verde desde 0.98, ámbar desde 0.95. SPI: verde desde 0.95, ámbar desde 0.90. IP: verde desde 1.00, ámbar desde 0.90. PPC: verde desde 75 %, ámbar desde 60 %. Margen: verde desde −0.5 pt, ámbar desde −1.0 pt. Por debajo, rojo.</dd>
     <dt>Fuentes</dt><dd>SEM-PMO-PF-001 (proyectos), SEM-PMO-PP-001 (meta, venta y cambios), SEM-PMO-RS-001 (partidas y curva S), SEM-PMO-SC-001 (paquetes y contratos) y los registros de avance, tareo, compras y kardex aprobados en la app.</dd>
     <dt>Actualización</dt><dd>El tablero se arma cada vez que se abre la app, con lo último que se cargó y aprobó.</dd>
@@ -523,7 +523,7 @@ dash.loader('flujo_detalle', {description: 'Toma la tabla "flujo_detalle" del ar
 
 /* ---------- Cálculos de la cartera ---------- */
 dash.calc('cartera', {inputs: ['kpis', 'flujo'], title: 'Indicadores de la cartera',
-  description: 'CPI, SPI e IP ponderados de las obras con datos, margen frente a la línea base y exposición máxima del flujo consolidado.',
+  description: 'CPI, SPI e IP ponderados de las obras con datos, margen frente a la línea base y el mes con el flujo consolidado más negativo.',
   fn: (kpis, flujo) => {
     const obras = kpis.filter((k) => k.tiene_datos === 'Sí');
     const suma = (f, r) => (r || obras).reduce((a, k) => a + (+k[f] || 0), 0);
@@ -536,10 +536,10 @@ dash.calc('cartera', {inputs: ['kpis', 'flujo'], title: 'Indicadores de la carte
     const pesoIp = conIp.reduce((a, k) => a + (+k.costo_real || peso(k)), 0);
     const ipPonderado = conIp.reduce((a, k) => a + +k.ip * (+k.costo_real || peso(k)), 0);
     const margenBase = conVenta.reduce((a, k) => a + (+k.pct_margen_base || 0) * +k.venta, 0);
-    const saldoPorMes = {};
-    flujo.forEach((f) => { saldoPorMes[f.mes] = (saldoPorMes[f.mes] || 0) + (+f.saldo || 0); });
+    const flujoPorMes = {};
+    flujo.forEach((f) => { flujoPorMes[f.mes] = (flujoPorMes[f.mes] || 0) + (+f.flujo || 0); });
     let minimo = flujo.length ? 0 : null, mesMinimo = null;
-    Object.keys(saldoPorMes).sort().forEach((m) => { if (saldoPorMes[m] < minimo) { minimo = saldoPorMes[m]; mesMinimo = m; } });
+    Object.keys(flujoPorMes).sort().forEach((m) => { if (flujoPorMes[m] < minimo) { minimo = flujoPorMes[m]; mesMinimo = m; } });
     return [{
       obras_con_datos: obras.length,
       cpi: costoReal > 0 ? metaAlAvance / costoReal : null,
@@ -560,27 +560,28 @@ dash.calc('semaforo_cartera', {inputs: ['kpis'], title: 'Obras con indicadores e
     return [{obras_con_datos: obras.length, obras_en_rojo: enRojo.length, peor: peor ? peor.nombre : '—'}];
   }});
 dash.calc('flujo_cartera', {inputs: ['flujo'], title: 'Flujo de caja consolidado',
-  description: 'Saldo de caja acumulado de todas las obras, por mes.',
+  description: 'Cobros, pagos, flujo neto y saldo acumulado de todas las obras, por mes.',
   fn: (flujo) => {
     const meses = {};
     flujo.forEach((f) => {
-      const m = meses[f.mes] || (meses[f.mes] = {mes: f.mes, saldo: 0, tipo: 'Proyectado'});
-      m.saldo += (+f.saldo || 0);
+      const m = meses[f.mes] || (meses[f.mes] = {mes: f.mes, entra: 0, sale: 0, flujo: 0, saldo: 0, tipo: 'Proyectado'});
+      ['entra', 'sale', 'flujo', 'saldo'].forEach((c) => { m[c] += +f[c] || 0; });
       if (f.tipo === 'Real') m.tipo = 'Real';
     });
     return Object.values(meses).sort((a, b) => a.mes < b.mes ? -1 : 1);
   }});
 dash.calc('caja_tot', {inputs: ['flujo'], title: 'Totales del flujo de caja por proyecto',
-  description: 'Suma de cobros y pagos del horizonte, saldo final y meses con saldo acumulado negativo mientras la obra tiene movimientos, por proyecto.',
+  description: 'Suma de cobros y pagos del horizonte, saldo final, meses con saldo acumulado negativo mientras la obra tiene movimientos y el mes con el flujo más negativo, por proyecto.',
   fn: (flujo) => {
     const p = {};
     flujo.slice().sort((a, b) => (a.mes < b.mes ? -1 : 1)).forEach((f) => {
-      const r = p[f.proyecto] || (p[f.proyecto] = {proyecto: f.proyecto, entra: 0, sale: 0, saldo_final: 0, meses_negativos: 0, negativos_hasta_ahora: 0});
+      const r = p[f.proyecto] || (p[f.proyecto] = {proyecto: f.proyecto, entra: 0, sale: 0, saldo_final: 0, meses_negativos: 0, negativos_hasta_ahora: 0, exposicion_mes: 0, mes_exposicion: null});
       r.entra += +f.entra || 0; r.sale += +f.sale || 0; r.saldo_final = +f.saldo || 0;
       if (+f.saldo < 0) r.negativos_hasta_ahora += 1;
+      if (+f.flujo < r.exposicion_mes) { r.exposicion_mes = +f.flujo; r.mes_exposicion = f.mes; }
       if (Math.abs(+f.entra) >= 1 || Math.abs(+f.sale) >= 1) r.meses_negativos = r.negativos_hasta_ahora;
     });
-    return Object.values(p).map((r) => ({proyecto: r.proyecto, entra: r.entra, sale: r.sale, saldo_final: r.saldo_final, meses_negativos: r.meses_negativos}));
+    return Object.values(p).map((r) => ({proyecto: r.proyecto, entra: r.entra, sale: r.sale, saldo_final: r.saldo_final, meses_negativos: r.meses_negativos, exposicion_mes: r.exposicion_mes, mes_exposicion: r.mes_exposicion}));
   }});
 dash.calc('contratos_tot', {inputs: ['subcontratos'], title: 'Totales de subcontratos por proyecto',
   description: 'Suma del monto vigente, lo valorizado y el resultado de compra de los subcontratos de cada proyecto.',
@@ -645,6 +646,11 @@ dash.calc('cambios_tot', {inputs: ['cambios'], title: 'Totales de cambios de alc
   };
   PM.fail = (el, d) => { el.replaceChildren(); const p = document.createElement('p'); p.className = 'pm-note'; p.textContent = d && d.status === 'error' ? 'No se pudo cargar' : '—'; el.appendChild(p); };
   PM.empty = (el, txt) => { el.replaceChildren(); const p = document.createElement('p'); p.className = 'pm-note'; p.textContent = txt; el.appendChild(p); };
+  // Texto centrado en x sin salirse del gráfico, con borde claro para que se lea sobre las barras.
+  PM.marca = (svg, x, y, txt, x0, x1) => {
+    const t = svg.append('text').attr('class', 'pm-lbl').attr('y', y).text(txt).style('paint-order', 'stroke').style('stroke', 'var(--color-panel)').style('stroke-width', 4), tw = t.node().getComputedTextLength();
+    t.attr('x', Math.min(Math.max(x0, x - tw / 2), x1 - tw));
+  };
   PM.tip = (el) => {
     const t = document.createElement('div'); t.className = 'pm-tip'; t.hidden = true; el.appendChild(t);
     return {
@@ -758,7 +764,7 @@ dash.draw('scatter', (el) => {
 });
 /* ---------- Semáforo ---------- */
 dash.draw('semaforo', (tb) => {
-  const d = dash.data('kpis'); tb.replaceChildren();
+  const d = dash.data('kpis'), cj = dash.data('caja_tot'), cajas = Object.fromEntries((cj.status === 'ok' && Array.isArray(cj.data) ? cj.data : []).map((r) => [r.proyecto, r])); tb.replaceChildren();
   if (d.status !== 'ok') return;
   d.data.forEach((k) => {
     const tr = document.createElement('tr'); tr.setAttribute('data-key', PM.key(k.proyecto)); tr.style.cursor = 'pointer';
@@ -770,7 +776,7 @@ dash.draw('semaforo', (tb) => {
     PM.chip(tr, has ? PM.pct(k.ppc) : '—', has && k.ppc != null ? PM.state('ppc', k.ppc) : 'na');
     PM.chip(tr, has && k.ip != null ? PM.num2(k.ip) : '—', has ? PM.state('ip', k.ip) : 'na');
     PM.chip(tr, has ? PM.pt(k.margen_vs_base_pt) : '—', has ? PM.state('margen', k.margen_vs_base_pt) : 'na');
-    PM.chip(tr, has ? PM.mon(k.exposicion_max) : '—', 'na');
+    PM.chip(tr, has && cajas[k.proyecto] ? PM.mon(cajas[k.proyecto].exposicion_mes) : '—', 'na');
     tr.addEventListener('click', () => { dash.setParams({proyecto: String(k.proyecto)}); PM.openTab('proyecto'); });
     tb.appendChild(tr);
   });
@@ -797,55 +803,39 @@ dash.draw('eacbars', (el) => {
   g.on('pointermove', (ev, k) => tip.show(ev, ['P' + k.proyecto + ' · ' + k.nombre, 'Línea base ' + PM.mon(k.venta), 'EAC ' + PM.mon(k.eac) + ' (' + PM.spct(k.eac_vs_base) + ')', 'Meta vigente ' + PM.mon(k.meta_vigente)])).on('pointerleave', () => tip.hide());
 });
 /* ---------- Caja de la cartera ---------- */
-function cajaLine(el, rows, label, opts) {
+function cajaMes(el, rows, label) {
   el.replaceChildren();
-  const {svg, w, h} = PM.svg(el, opts.h || 270, label);
-  const m = {t: 16, r: 16, b: 28, l: 48};
-  const pts = rows.map((r) => ({d: PM.pd(String(r.mes).slice(0, 10)), v: +r.saldo / 1e6, tipo: r.tipo, f: r.flujo != null ? +r.flujo / 1e6 : null}));
-  const x = d3.scaleUtc().domain(d3.extent(pts, (p) => p.d)).range([m.l, w - m.r]);
-  const lo = Math.min(0, d3.min(pts, (p) => Math.min(p.v, p.f == null ? 0 : p.f))), hi = Math.max(0, d3.max(pts, (p) => Math.max(p.v, p.f == null ? 0 : p.f)));
-  const y = d3.scaleLinear().domain([lo * 1.1, hi * 1.1 || 1]).nice().range([h - m.b, m.t]);
+  const h = 270, {svg, w} = PM.svg(el, h, label), m = {t: 16, r: 16, b: 28, l: 48};
+  let fin = rows.length - 1; while (fin > 0 && Math.abs(+rows[fin].entra) < 1 && Math.abs(+rows[fin].sale) < 1) fin -= 1;
+  const pts = rows.slice(0, fin + 1).map((r) => ({...r, v: (+r.flujo || 0) / 1e6})), meses = pts.map((p) => p.mes);
+  const x = d3.scaleBand().domain(meses).range([m.l, w - m.r]).padding(0.25);
+  const y = d3.scaleLinear().domain([Math.min(0, d3.min(pts, (p) => p.v)) * 1.18, Math.max(d3.max(pts, (p) => p.v) * 1.1, -d3.min(pts, (p) => p.v) * 0.12, 0)]).nice().range([h - m.b, m.t]);
   svg.append('g').attr('class', 'pm-grid-l').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickSize(-(w - m.l - m.r)).tickFormat(''));
-  svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickFormat((v) => d3.format('.1f')(v)));
-  svg.append('g').attr('transform', `translate(0,${h - m.b})`).call(d3.axisBottom(x).ticks(Math.max(3, Math.floor(w / 90))).tickFormat(PM.fmesc));
-  svg.append('line').attr('x1', m.l).attr('x2', w - m.r).attr('y1', y(0)).attr('y2', y(0)).style('stroke', 'var(--cds-chart-axis)');
-  if (opts.bars) {
-    const bw = Math.max(3, (w - m.l - m.r) / pts.length * 0.55);
-    svg.append('g').selectAll('rect').data(pts.filter((p) => p.f != null)).join('rect')
-      .attr('x', (p) => x(p.d) - bw / 2).attr('width', bw).attr('y', (p) => y(Math.max(0, p.f))).attr('height', (p) => Math.abs(y(p.f) - y(0)))
-      .style('fill', (p) => p.f >= 0 ? C.acc : C.red).style('opacity', (p) => p.tipo === 'Real' ? 0.9 : 0.45);
-  }
-  const lastReal = pts.filter((p) => p.tipo === 'Real').pop();
-  const line = d3.line().x((p) => x(p.d)).y((p) => y(p.v));
-  const real = pts.filter((p) => p.tipo === 'Real'), proy = pts.filter((p) => p.tipo !== 'Real');
-  if (lastReal) proy.unshift(lastReal);
-  svg.append('path').datum(real).attr('d', line).style('fill', 'none').style('stroke', C.dark).style('stroke-width', 2.2);
-  svg.append('path').datum(proy).attr('d', line).style('fill', 'none').style('stroke', C.dark).style('stroke-width', 2).style('stroke-dasharray', '5 4');
-  if (lastReal) {
-    svg.append('line').attr('x1', x(lastReal.d)).attr('x2', x(lastReal.d)).attr('y1', m.t).attr('y2', h - m.b).style('stroke', 'var(--cds-chart-reference)').style('stroke-dasharray', '3 3');
-    svg.append('text').attr('x', x(lastReal.d) + 4).attr('y', m.t + 8).text('Cierre');
+  svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickFormat(d3.format('.1f')));
+  const paso = Math.max(1, Math.ceil(meses.length / Math.max(4, Math.floor((w - m.l) / 52))));
+  svg.append('g').attr('transform', `translate(0,${h - m.b})`).call(d3.axisBottom(x).tickValues(meses.filter((mm, i) => i % paso === 0)).tickFormat((mm) => PM.fmesc(PM.pd(mm))));
+  svg.append('g').selectAll('rect').data(pts).join('rect').attr('x', (p) => x(p.mes)).attr('width', x.bandwidth())
+    .attr('y', (p) => y(Math.max(0, p.v))).attr('height', (p) => Math.abs(y(p.v) - y(0)))
+    .style('fill', (p) => (p.v >= 0 ? C.acc : C.red)).style('opacity', (p) => (p.tipo === 'Real' ? 1 : 0.55));
+  svg.append('line').attr('x1', m.l).attr('x2', w - m.r).attr('y1', y(0)).attr('y2', y(0)).style('stroke', 'var(--color-fg)');
+  const ult = pts.filter((p) => p.tipo === 'Real').pop();
+  if (ult) {
+    const xc = x(ult.mes) + x.bandwidth() + x.step() * x.paddingInner() / 2;
+    svg.append('line').attr('x1', xc).attr('x2', xc).attr('y1', m.t).attr('y2', h - m.b).style('stroke', 'var(--cds-chart-reference)').style('stroke-dasharray', '3 3');
+    svg.append('text').attr('x', xc + 4).attr('y', m.t + 8).text('Proyectado →');
   }
   const mn = pts.reduce((a, p) => (p.v < a.v ? p : a), pts[0]);
-  if (mn && mn.v < 0) {
-    svg.append('circle').attr('cx', x(mn.d)).attr('cy', y(mn.v)).attr('r', 4.5).style('fill', C.red);
-    const lbl = svg.append('text').attr('class', 'pm-lbl').attr('y', y(mn.v) + 18).text('Exposición máxima ' + PM.mon(mn.v * 1e6));
-    const tw = lbl.node().getComputedTextLength(); lbl.attr('x', Math.min(Math.max(m.l, x(mn.d) - tw / 2), w - m.r - tw));
-  }
+  if (mn && mn.v < 0) PM.marca(svg, x(mn.mes) + x.bandwidth() / 2, y(mn.v) + 15, 'Exposición máxima ' + PM.mon(mn.v * 1e6), m.l, w - m.r);
   const tip = PM.tip(el);
-  svg.append('rect').attr('x', m.l).attr('y', m.t).attr('width', w - m.l - m.r).attr('height', h - m.t - m.b).style('fill', 'transparent')
-    .on('pointermove', (ev) => {
-      const [mx] = d3.pointer(ev); const t = x.invert(mx);
-      const p = pts.reduce((a, q) => (Math.abs(q.d - t) < Math.abs(a.d - t) ? q : a), pts[0]);
-      const lines = [PM.fmes(d3.utcFormat('%Y-%m-%d')(p.d)) + ' · ' + p.tipo, 'Saldo acumulado ' + PM.mon(p.v * 1e6)];
-      if (p.f != null) lines.push('Flujo del mes ' + PM.mon(p.f * 1e6));
-      tip.show(ev, lines);
-    }).on('pointerleave', () => tip.hide());
+  svg.append('g').selectAll('rect').data(pts).join('rect').attr('x', (p) => x(p.mes) - x.step() * x.paddingInner() / 2).attr('width', x.step()).attr('y', m.t).attr('height', h - m.t - m.b).style('fill', 'transparent')
+    .on('pointermove', (ev, p) => tip.show(ev, [PM.fmes(p.mes) + ' · ' + p.tipo, 'Entra ' + PM.mon(p.entra), 'Sale ' + PM.mon(p.sale), 'Flujo del mes ' + PM.mon(p.flujo), 'Saldo acumulado ' + PM.mon(p.saldo)]))
+    .on('pointerleave', () => tip.hide());
 }
 dash.draw('cajacartera', (el) => {
   const d = dash.data('flujo_cartera');
   if (d.status !== 'ok' || !Array.isArray(d.data)) return PM.fail(el, d);
   if (!d.data.length) return PM.empty(el, 'Sin flujos cargados.');
-  cajaLine(el, d.data, 'Saldo de caja acumulado de la cartera', {});
+  cajaMes(el, d.data, 'Flujo de caja de la cartera por mes');
 });
 /* ---------- Proyecto ---------- */
 dash.draw('pnombre', (el) => PM.put(el, 'kpis', 'nombre', String));
@@ -861,8 +851,8 @@ dash.draw('p_hh', (el) => PM.put(el, 'kpis', 'hh_gp_acum', PM.hh));
 dash.draw('p_mg', (el) => PM.put(el, 'kpis', 'pct_margen', PM.pct));
 dash.draw('p_mgpt', (el) => PM.put(el, 'kpis', 'margen_vs_base_pt', PM.pt, 'margen'));
 dash.draw('p_rp', (el) => PM.put(el, 'kpis', 'resultado_pendiente', PM.mon, (v) => (v == null ? '' : (+v >= 0 ? 'ok' : 'bad'))));
-dash.draw('p_cx', (el) => PM.put(el, 'kpis', 'exposicion_max', PM.mon));
-dash.draw('p_cxm', (el) => PM.put(el, 'kpis', 'mes_exposicion', PM.fmes));
+dash.draw('p_cx', (el) => PM.put(el, 'caja_tot', 'exposicion_mes', PM.mon));
+dash.draw('p_cxm', (el) => PM.put(el, 'caja_tot', 'mes_exposicion', PM.fmes));
 dash.draw('gauges', (el) => {
   const k = PM.rowOf('kpis'); const d = dash.data('kpis');
   if (d.status !== 'ok') return PM.fail(el, d);
@@ -1048,8 +1038,8 @@ dash.draw('tabisp', (tb) => {
 });
 /* ---------- Caja ---------- */
 dash.draw('x_corte', (el) => PM.put(el, 'kpis', 'caja_corte', PM.mon, (v) => (v == null ? '' : (+v >= 0 ? 'ok' : 'bad'))));
-dash.draw('x_max', (el) => PM.put(el, 'kpis', 'exposicion_max', PM.mon));
-dash.draw('x_mes', (el) => PM.put(el, 'kpis', 'mes_exposicion', PM.fmes));
+dash.draw('x_max', (el) => PM.put(el, 'caja_tot', 'exposicion_mes', PM.mon));
+dash.draw('x_mes', (el) => PM.put(el, 'caja_tot', 'mes_exposicion', PM.fmes));
 /* ---------- Caja: dinero que entra y sale por mes ---------- */
 dash.draw('flujodet', (el) => {
   const d = dash.data('flujo_detalle'), f = dash.data('flujo');
@@ -1069,13 +1059,13 @@ dash.draw('flujodet', (el) => {
     return o;
   });
   const series = d3.stack().keys(conceptos).offset(d3.stackOffsetDiverging)(tabla);
-  const saldo = new Map(fl.map((x) => [x.mes, +x.saldo / 1e6]));
+  const neto = new Map(fl.map((x) => [x.mes, +x.flujo / 1e6])), saldo = new Map(fl.map((x) => [x.mes, +x.saldo / 1e6]));
   const h = el.clientWidth < 520 ? 300 : 340;
-  const {svg, w} = PM.svg(el, h, 'Dinero que entra y sale por mes por concepto, con el saldo acumulado');
+  const {svg, w} = PM.svg(el, h, 'Dinero que entra y sale por mes por concepto, con el flujo neto del mes');
   const m = {t: 14, r: 12, b: 30, l: 46};
   const x = d3.scaleBand().domain(meses).range([m.l, w - m.r]).padding(0.2);
   const lows = series.flatMap((s) => s.map((p) => p[0])), highs = series.flatMap((s) => s.map((p) => p[1]));
-  const sv = Array.from(saldo.values());
+  const sv = Array.from(neto.values());
   const y = d3.scaleLinear().domain([Math.min(0, d3.min(lows), d3.min(sv) || 0) * 1.08, Math.max(0, d3.max(highs), d3.max(sv) || 0) * 1.08]).nice().range([h - m.b, m.t]);
   svg.append('g').attr('class', 'pm-grid-l').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(6).tickSize(-(w - m.l - m.r)).tickFormat(''));
   svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(6).tickFormat(d3.format('.1f')));
@@ -1086,7 +1076,7 @@ dash.draw('flujodet', (el) => {
     .attr('x', (p) => x(p.data.mes)).attr('width', x.bandwidth()).attr('y', (p) => y(Math.max(p[0], p[1]))).attr('height', (p) => Math.abs(y(p[0]) - y(p[1])))
     .style('opacity', (p) => (p.data.tipo === 'Real' ? 1 : 0.5));
   svg.append('line').attr('x1', m.l).attr('x2', w - m.r).attr('y1', y(0)).attr('y2', y(0)).style('stroke', 'var(--color-fg)').style('stroke-width', 1);
-  const pts = meses.filter((mm) => saldo.has(mm)).map((mm) => ({mes: mm, v: saldo.get(mm), tipo: (tabla.find((t) => t.mes === mm) || {}).tipo}));
+  const pts = meses.filter((mm) => neto.has(mm)).map((mm) => ({mes: mm, v: neto.get(mm), tipo: (tabla.find((t) => t.mes === mm) || {}).tipo}));
   const cx = (mm) => x(mm) + x.bandwidth() / 2;
   const line = d3.line().x((p) => cx(p.mes)).y((p) => y(p.v));
   const real = pts.filter((p) => p.tipo === 'Real'), proy = pts.filter((p) => p.tipo !== 'Real');
@@ -1101,9 +1091,9 @@ dash.draw('flujodet', (el) => {
   }
   const mn = pts.reduce((a, p) => (p.v < a.v ? p : a), pts[0]);
   if (mn && mn.v < 0) {
+    const piso = d3.min(series, (s) => d3.min(s.filter((p) => p.data.mes === mn.mes), (p) => Math.min(p[0], p[1])));
     svg.append('circle').attr('cx', cx(mn.mes)).attr('cy', y(mn.v)).attr('r', 5).style('fill', C.red);
-    const lbl = svg.append('text').attr('class', 'pm-lbl').attr('y', Math.min(h - m.b - 4, y(mn.v) + 20)).text('Exposición máxima ' + PM.mon(mn.v * 1e6));
-    const tw = lbl.node().getComputedTextLength(); lbl.attr('x', Math.min(Math.max(m.l, cx(mn.mes) - tw / 2), w - m.r - tw));
+    PM.marca(svg, cx(mn.mes), Math.min(h - m.b - 4, y(piso) + 17), 'Exposición máxima ' + PM.mon(mn.v * 1e6), m.l, w - m.r);
   }
   const tip = PM.tip(el);
   svg.append('g').selectAll('rect').data(tabla).join('rect').attr('x', (t) => x(t.mes) - x.step() * x.paddingInner() / 2).attr('width', x.step())
